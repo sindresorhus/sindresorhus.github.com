@@ -28,6 +28,24 @@ struct ScriptedElementTests {
 	}
 
 	@Test
+	func `an element and its script appear together in a resource snapshot`() throws {
+		let resources = PageResources()
+		try SnapshotTicker.$beforeReturningScript.withValue({
+			let snapshot = resources.snapshot
+			#expect(snapshot.elements.isEmpty)
+			#expect(snapshot.scripts.isEmpty)
+		}) {
+			_ = try resources.collect {
+				SnapshotTicker().render()
+			}
+		}
+
+		let snapshot = resources.snapshot
+		#expect(snapshot.elements.count == 1)
+		#expect(snapshot.scripts == [SnapshotTicker.script.path])
+	}
+
+	@Test
 	func `a snapshot keeps its selected style cases when the collector is reused`() throws {
 		let resources = PageResources()
 		_ = try resources.collect {
@@ -179,6 +197,25 @@ struct ScriptedElementTests {
 	}
 
 	@Test
+	func `a rejected nested render leaves the fallback resources clean`() throws {
+		let outer = PageResources()
+		let inner = PageResources()
+
+		let html = try outer.collect {
+			#expect(throws: StyleError.self) {
+				try inner.collect {
+					(FeedTicker(config: nil).render(), div {}.style(FeedTickerStyles.root).render())
+				}
+			}
+
+			return PlainTicker().render()
+		}
+
+		#expect(html == #"<plain-ticker class="plain-ticker"></plain-ticker>"#)
+		#expect(outer.scripts == [PlainTicker.script.path])
+	}
+
+	@Test
 	func `the script of an element is added to the page once`() throws {
 		let resources = PageResources()
 		let html = try resources.collect {
@@ -262,6 +299,21 @@ private struct PlainTicker: ScriptedElement {
 		var style: Style {
 			Style().display(.block)
 		}
+	}
+}
+
+private struct SnapshotTicker: ScriptedElement {
+	@TaskLocal static var beforeReturningScript: (@Sendable () -> Void)?
+
+	static var script: ElementScript {
+		beforeReturningScript?()
+		return PlainTicker.script
+	}
+
+	typealias Styles = PlainTicker.Styles
+
+	var content: some HTML {
+		EmptyHTML()
 	}
 }
 

@@ -24,8 +24,9 @@ extension SiteContent {
 		let contentFiles = documents.map(\.file) + [sharedQuestions.file].compactMap(\.self)
 
 		// The text of the drafts of the preview of `website serve` is checked too, so a draft is not written blind (``drafts``).
+		let draftFiles = drafts.preview.map { $0.apps.map(\.file) + $0.posts.map(\.file) + $0.guides.map(\.guide.file) } ?? []
 		let checkedTextFiles = textFiles.map { textFiles in
-			(contentFiles + drafts.files).filter { file in
+			(contentFiles + draftFiles).filter { file in
 				textFiles.contains(where: file.url.isSameFileOrInside)
 			}
 		} ?? contentFiles
@@ -75,14 +76,14 @@ extension SiteContent {
 		.sorted(using: KeyPathComparator(\.index))
 
 		// A TODO note is the purpose of a draft.
-		let draftURLs = Set(drafts.files.map(\.url))
+		let draftURLs = Set(draftFiles.map(\.url))
 		let textResult = await text
 		let textWarnings = textResult.warnings.filter { $0.kind != .todo || $0.location?.file.map(draftURLs.contains) != true }
 		return (self.warnings + results.flatMap(\.warnings) + (await removedPages) + (await unlinkedPages) + textWarnings, StepTimes(results.flatMap(\.steps.steps) + textResult.steps.steps))
 	}
 
 	/**
-	The pages of the published sitemap that the build would remove, like after a page was renamed (``removedPageWarnings(publishedPaths:routes:)``). The sitemap comes through the response cache, like the App Store data, and a failed request is a warning.
+	The pages of the published sitemap that the build would remove, like after a page was renamed (``removedPageWarnings(publishedPaths:routes:)``). The sitemap comes through the response cache, like the App Store data, and a failed request or a stale fallback is a warning.
 	*/
 	private func removedPageWarnings(routes: [Route], externalData: ExternalData) async -> [Warning] {
 		guard case .fetch(let cache) = externalData else {
@@ -90,14 +91,15 @@ extension SiteContent {
 		}
 
 		let warnings = WarningCollector()
+		let sitemapCache = cache.forAnotherBuild
 
 		let publishedPaths = await warnings.value(warning: "Could not get the published sitemap, so the pages that the build would remove are not checked") {
-			try await cache.decoded(from: Sitemap.contentPath.absoluteURL(site: Site.origin)) { data in
+			try await sitemapCache.decoded(from: Sitemap.contentPath.absoluteURL(site: Site.origin)) { data in
 				try Sitemap.pagePaths(inXML: String(decoding: data, as: UTF8.self))
 			}
 		}
 
-		return removedPageWarnings(publishedPaths: publishedPaths ?? [], routes: routes) + warnings.all
+		return removedPageWarnings(publishedPaths: publishedPaths ?? [], routes: routes) + warnings.all + sitemapCache.warnings
 	}
 
 	/**
@@ -302,7 +304,7 @@ extension SiteContent {
 				func warning(_ message: String) -> Warning {
 					openSourceFile.warning(
 						.openSourceProject,
-						at: OpenSourceCatalog.key(of: group),
+						at: group,
 						index: index,
 						"\(project.name) (`\(project.repository)`) \(message)"
 					)
@@ -744,7 +746,7 @@ extension SiteContent {
 				+ [app.frontmatter.nonAppStoreVersion].compactMap(\.self).map { (version: $0.version, macOS: String($0.macOS), url: $0.url, key: App.Frontmatter.CodingKeys.nonAppStoreVersion) }
 
 			// A TestFlight trial has no file.
-			let trialFiles: [(url: AbsoluteURL, key: App.Frontmatter.CodingKeys)] = if case .download(let url, _)? = app.frontmatter.trial?.kind {
+			let trialFiles: [(url: AbsoluteURL, key: App.Frontmatter.CodingKeys)] = if case .download(let url)? = app.frontmatter.trial?.delivery {
 				[(url: url, key: .trial)]
 			} else {
 				[]
@@ -1108,8 +1110,8 @@ extension SiteContent {
 	Draft apps and posts whose `publicationDate` is before the newest published one, as setting only `isDraft` off would show them below newer items in the lists and the feeds, where a feed reader can miss them. Guides are left out, as their order in a topic does not hide them.
 	*/
 	private func oldDraftDateWarnings() -> [Warning] {
-		draftDateWarnings(drafts: datedDrafts.apps, published: apps, noun: "app")
-			+ draftDateWarnings(drafts: datedDrafts.posts, published: posts, noun: "post")
+		draftDateWarnings(drafts: drafts.apps, published: apps, noun: "app")
+			+ draftDateWarnings(drafts: drafts.posts, published: posts, noun: "post")
 	}
 
 	/**
@@ -1385,7 +1387,7 @@ extension SiteContent {
 	The System Settings paths of the text, like “System Settings › Keyboard › Keyboard Shortcuts…”, in a link or in typographic quotes:
 
 	- A path that links to two places, like with the anchor of its item (`?Privacy_AllFiles`) and without it, as only one of them opens the item. The link with an anchor, or else the first link, is the one to use.
-	- A path in quotes that is not a link although its pane is known (``SiteKit/LinkDestination/SystemSettingsPane``), as a guide is read on the Mac that it is about. A pane without a case, like “Energy”, stays plain text.
+	- A path in quotes that is not a link although its pane is known (``SiteKit/LinkDestination/SystemSettingsPane``), as a guide is read on the Mac that it is about. The warning suggests the preferred link already used for that path, or the link of its pane. A pane without a case, like “Energy”, stays plain text.
 	- An item that the content writes with and without “…”, like “Keyboard Shortcuts…”, the name of the button in System Settings. The form with “…” is the one to use.
 
 	The paths of all the checked files are compared, so a check of some files, like `website check content/apps/dato`, only compares their paths.
@@ -1447,27 +1449,31 @@ extension SiteContent {
 		}
 
 		var warnings = [Warning]()
-		let links = paths.filter { $0.destination != nil }
+		let linkedPaths = paths.filter { $0.destination != nil }
+		let preferredLinks = Dictionary(linkedPaths.map { ($0.name, $0) }) { first, next in
+			first.destination?.contains("?") == false && next.destination?.contains("?") == true ? next : first
+		}
 
-		for name in links.map(\.name).uniqued(by: \.self) {
-			let pathLinks = links.filter { $0.name == name }
-
-			guard let preferred = pathLinks.first(where: { $0.destination?.contains("?") == true }) ?? pathLinks.first else {
+		for link in linkedPaths {
+			guard
+				let destination = link.destination,
+				let preferred = preferredLinks[link.name],
+				let preferredDestination = preferred.destination,
+				destination != preferredDestination
+			else {
 				continue
 			}
 
 			let location = SiteKit.SourceLocation.file(preferred.text.file.url, line: preferred.line).description(relativeTo: project.root)
-
-			for link in pathLinks where link.destination != preferred.destination {
-				warnings.append(link.warning(.systemSettingsLinkMismatch, "“\(name)” links to `\(link.destination ?? "")` here, but to `\(preferred.destination ?? "")` in \(location). Use one link."))
-			}
+			warnings.append(link.warning(.systemSettingsLinkMismatch, "“\(link.name)” links to `\(destination)` here, but to `\(preferredDestination)` in \(location). Use one link."))
 		}
 
 		for path in paths where path.destination == nil {
 			let pathItems = path.items.dropFirst()
 
 			if let pane = LinkDestination.SystemSettingsPane.allCases.first(where: { pathItems.starts(with: $0.pathItems) }) {
-				warnings.append(path.warning(.unlinkedSystemSettingsPath, "Link “\(path.name)” to `\(pane.link)`, like the other System Settings paths, so it opens System Settings on a Mac."))
+				let destination = preferredLinks[path.name]?.destination ?? pane.link
+				warnings.append(path.warning(.unlinkedSystemSettingsPath, "Link “\(path.name)” to `\(destination)`, like the other System Settings paths, so it opens System Settings on a Mac."))
 			}
 		}
 

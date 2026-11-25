@@ -108,6 +108,9 @@ public struct PreviewServer: Sendable {
 		} catch NWError.posix(.EADDRINUSE) {
 			throw PortInUseError(port: port)
 		}
+
+		// A cancelled readiness wait also ends the stream.
+		try Task.checkCancellation()
 	}
 
 	/**
@@ -133,10 +136,37 @@ public struct PreviewServer: Sendable {
 			.run { connection in
 				// A connection that closed before sending a request gets no response, and an error of one connection does not stop the server.
 				do {
-					let request = try await connection.receive(atMost: 65_536).content
+					guard let request = try await Self.requestHeaders(on: connection) else {
+						return
+					}
+
 					try await connection.send(await response(to: request, isFromThisMac: connection.remoteEndpoint?.isLoopback == true))
 				} catch {}
 			}
+	}
+
+	/**
+	Reads the first HTTP header section from the TCP stream. An incomplete header section at the byte limit or at the end of the stream gets no response.
+	*/
+	private static func requestHeaders(on connection: NetworkConnection<TCP>) async throws -> Data? {
+		let maximumSize = 65_536
+		let terminator = Data("\r\n\r\n".utf8)
+		var request = Data()
+
+		while request.count < maximumSize {
+			let message = try await connection.receive(atMost: maximumSize - request.count)
+			request.append(message.content)
+
+			if let end = request.range(of: terminator) {
+				return request[..<end.upperBound]
+			}
+
+			if message.metadata.endOfStream {
+				break
+			}
+		}
+
+		return nil
 	}
 
 	private func response(to request: Data, isFromThisMac: Bool) async -> Data {
@@ -324,7 +354,7 @@ public struct PreviewServer: Sendable {
 		let token = projectDirectory == nil || !includesOpenToken ? "" : openToken
 		// The split has the file and the line of each location as two groups, so each location is three parts with the text before it.
 		let directories = Self.openableDirectories.joined(separator: "|")
-		let script = #"<script>{const version="\#(version)";const token="\#(token)";let revision="";let overlay;const show=error=>{overlay?.remove();overlay=undefined;if(!error){return}overlay=document.createElement("pre");const parts=token?error.split(/((?:\#(directories))\/[^\s:]+):(\d+)/):[error];for(let index=0;index<parts.length;index+=3){overlay.append(parts[index]);const file=parts[index+1];const line=parts[index+2];if(file===undefined){continue}const link=document.createElement("a");link.href='#';link.textContent=`${file}:${line}`;link.style.cssText="color:inherit;text-decoration:underline";link.addEventListener("click",event=>{event.preventDefault();fetch(`\#(Self.openPath)?${new URLSearchParams({file,line,token})}`)});overlay.append(link)}overlay.style.cssText="position:fixed;inset:auto 1rem 1rem;z-index:2147483647;max-height:50vh;overflow:auto;margin:0;padding:1rem;border-radius:.5rem;background:#991b1b;color:#fff;font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap";document.documentElement.append(overlay)};(async()=>{while(true){try{const state=await(await fetch(`\#(Self.statePath)?since=${encodeURIComponent(revision)}`)).json();if(state.version!==version){location.reload();return}revision=state.revision;show(state.error)}catch{await new Promise(resolve=>setTimeout(resolve,500))}}})()}</script>"#
+		let script = #"<script>{const version="\#(version)";const token="\#(token)";let revision="";let overlay;const show=error=>{overlay?.remove();overlay=undefined;if(!error){return}overlay=document.createElement("pre");const parts=token?error.split(/((?:\#(directories))\/[^\s:]+):(\d+)/):[error];for(let index=0;index<parts.length;index+=3){overlay.append(parts[index]);const file=parts[index+1];const line=parts[index+2];if(file===undefined){continue}const link=document.createElement("a");link.href='#';link.textContent=`${file}:${line}`;link.style.cssText="color:inherit;text-decoration:underline";link.addEventListener("click",event=>{event.preventDefault();fetch(`\#(Self.openPath)?${new URLSearchParams({file,line,token})}`)});overlay.append(link)}overlay.style.cssText="position:fixed;inset:auto 1rem 1rem;z-index:2147483647;max-height:50vh;overflow:auto;margin:0;padding:1rem;border-radius:.5rem;background:#991b1b;color:#fff;font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap";document.documentElement.append(overlay)};(async()=>{while(true){try{const state=await(await fetch(`\#(Self.statePath)?since=${encodeURIComponent(revision)}`)).json();if(state.version!==version){location.reload();return}if(state.revision===revision){continue}revision=state.revision;show(state.error)}catch{await new Promise(resolve=>setTimeout(resolve,500))}}})()}</script>"#
 		return html + Data(script.utf8)
 	}
 

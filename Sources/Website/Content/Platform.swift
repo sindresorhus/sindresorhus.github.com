@@ -66,10 +66,10 @@ enum MacOSVersion: String, ContentEnum, Encodable {
 	case v34 = "34"
 
 	/**
-	A fragment-safe ID, like `macos-10-15`.
+	The ID of the version’s section on the older downloads page, like `macos-10-15`. The chips and site search link to it.
 	*/
-	var id: String {
-		"macos-\(rawValue.replacing(".", with: "-"))"
+	var olderDownloadsSectionID: ElementID {
+		ElementID("macos-\(rawValue.replacing(".", with: "-"))")
 	}
 
 	/**

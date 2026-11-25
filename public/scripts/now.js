@@ -40,19 +40,6 @@ const relativeTime = date => {
 	return relativeTimeFormat.format(Math.round(seconds / length), unit);
 };
 
-// The time of each commit row and its date. The back/forward cache shows the page again as the visitor left it, maybe hours later, so the relative times are written again.
-const commitTimes = new Map();
-
-window.addEventListener('pageshow', event => {
-	if (!event.persisted) {
-		return;
-	}
-
-	for (const [element, date] of commitTimes) {
-		element.textContent = relativeTime(date);
-	}
-});
-
 // Commits that say nothing about the work, like a release (“8.0.0”) or “Tweaks”. The card is about what is being built now, and the releases have their own card.
 const routineCommitTitles = new Set(['tweaks', 'meta tweaks', 'update dependencies', 'more tests']);
 const isRoutineCommit = title => /^v?\d+\.\d+\.\d+\S*$/.test(title) || routineCommitTitles.has(title.toLowerCase());
@@ -72,35 +59,39 @@ const titleNodes = title => {
 	});
 };
 
-const showLatestCommits = async () => {
-	const container = document.querySelector('#latest-commits');
-	const template = document.querySelector('#commit-template');
-	const {list} = parts(container, 'the latest commits');
+const container = document.querySelector('#latest-commits');
+const template = document.querySelector('#commit-template');
+const {list} = parts(container, 'the latest commits');
 
-	// Without a token, GitHub allows 10 searches a minute for each visitor. When the request fails, an error replaces the placeholder rows, and the link to GitHub below them stays. The section is shown too, as it can be hidden until the commits load.
-	const showError = () => {
-		list.hidden = true;
-		list.removeAttribute('aria-busy');
-		document.querySelector('#latest-commits-error').hidden = false;
-		container.closest('section').hidden = false;
-	};
-
-	let items;
-
-	try {
-		const response = await fetch(`https://api.github.com/search/commits?q=author:${gitHubAccount}&sort=author-date&order=desc&per_page=30`, {
-			headers: {
-				Accept: 'application/vnd.github+json',
-			},
-			signal: AbortSignal.timeout(requestTimeout),
-		});
-
-		// More than the rows of the card, as some commits are left out.
-		items = response.ok ? (await response.json()).items : undefined;
-	} catch (error) {
-		showError();
-		throw error;
+// Each rendered commit carries its date. The back/forward cache shows the page again as the visitor left it, maybe hours later, so the relative times are written again.
+window.addEventListener('pageshow', event => {
+	if (!event.persisted) {
+		return;
 	}
+
+	for (const timestamp of list.querySelectorAll('time[datetime]')) {
+		timestamp.textContent = relativeTime(new Date(timestamp.dateTime));
+	}
+});
+
+// Without a token, GitHub allows 10 searches a minute for each visitor. When loading or rendering the commits fails, an error replaces the placeholder rows, and the link to GitHub below them stays. The section is shown too, as it can be hidden until the commits load.
+const showError = () => {
+	list.hidden = true;
+	list.removeAttribute('aria-busy');
+	document.querySelector('#latest-commits-error').hidden = false;
+	container.closest('section').hidden = false;
+};
+
+const showLatestCommits = async () => {
+	const response = await fetch(`https://api.github.com/search/commits?q=author:${gitHubAccount}&sort=author-date&order=desc&per_page=30`, {
+		headers: {
+			Accept: 'application/vnd.github+json',
+		},
+		signal: AbortSignal.timeout(requestTimeout),
+	});
+
+	// More than the rows of the card, as some commits are left out.
+	const items = response.ok ? (await response.json()).items : undefined;
 
 	const commits = (items ?? [])
 		.map(item => ({item, title: item.commit.message.split('\n')[0].trim()}))
@@ -135,8 +126,10 @@ const showLatestCommits = async () => {
 		const repositoryPrefix = `${gitHubAccount}/`;
 		repository.textContent = item.repository.full_name.startsWith(repositoryPrefix) ? item.repository.full_name.slice(repositoryPrefix.length) : item.repository.full_name;
 		const date = new Date(item.commit.author.date);
-		time.textContent = relativeTime(date);
-		commitTimes.set(time, date);
+		const timestamp = document.createElement('time');
+		timestamp.dateTime = date.toISOString();
+		timestamp.textContent = relativeTime(date);
+		time.append(timestamp);
 		return row;
 	});
 
@@ -145,9 +138,10 @@ const showLatestCommits = async () => {
 	container.closest('section').hidden = false;
 };
 
-// Network errors leave the page as the build made it. The errors are logged, so a mistake in the script, like a selector that no longer matches, is not hidden.
+// The errors are logged, so a mistake in the script, like a selector that no longer matches, is not hidden.
 try {
 	await showLatestCommits();
 } catch (error) {
+	showError();
 	console.error(error);
 }

@@ -80,8 +80,8 @@ struct NowPageTests {
 			pages: [page],
 			appData: SiteContent.AppData(releases: [
 				#repository("sindresorhus/test-meta"): [
-					GitHubRelease(tagName: "v2.0.0", publishedAt: try Date("2021-10-07T08:00:00Z", strategy: .iso8601), notes: .empty),
-					GitHubRelease(tagName: "v3.0.0", publishedAt: try Date("2021-10-07T09:00:00Z", strategy: .iso8601), notes: .empty),
+					GitHubRelease(tag: "v2.0.0", publishedAt: try Date("2021-10-07T08:00:00Z", strategy: .iso8601), notes: .empty),
+					GitHubRelease(tag: "v3.0.0", publishedAt: try Date("2021-10-07T09:00:00Z", strategy: .iso8601), notes: .empty),
 				],
 			]),
 			buildDate: Date(timeIntervalSince1970: 1_791_374_400)
@@ -173,11 +173,11 @@ struct NowPageTests {
 		let cache = try ResponseCache.npm(search: search)
 		let statistics = await NPMStatistics.load(cache: cache, warnings: WarningCollector())
 
-		func release(_ repository: GitHubRepositoryName, _ tagName: String, day: Int) throws -> OpenSourceRelease {
+		func release(_ repository: GitHubRepositoryName, _ tag: GitHubRelease.Tag, day: Int) throws -> OpenSourceRelease {
 			OpenSourceRelease(
 				repository: repository,
-				tagName: tagName,
-				url: try #require(URL(string: "https://github.com/\(repository)/releases/tag/\(tagName)")),
+				tag: tag,
+				url: try #require(URL(string: "https://github.com/\(repository)/releases/tag/\(tag.rawValue)")),
 				date: Date(timeIntervalSince1970: 1_791_374_400 - Double(day * 86_400))
 			)
 		}
@@ -506,6 +506,7 @@ struct NowPageTests {
 		(feature: #"{"$type":"app.bsky.richtext.facet#mention"}"#, link: nil),
 		(feature: #"{"$type":"app.bsky.richtext.facet#tag"}"#, link: nil),
 		(feature: #"{"$type":"app.bsky.richtext.facet#link","uri":"javascript:alert(1)"}"#, link: nil),
+		(feature: #"{"$type":"app.bsky.richtext.facet#link","uri":"https:/missing-host"}"#, link: nil),
 	])
 	func `the Bluesky feature variants link only complete supported payloads`(feature: String, link: String?) async throws {
 		let feed = #"{"feed":[{"post":{"uri":"at://did:plc:test/app.bsky.feed.post/test","record":{"text":"Link","createdAt":"2026-10-01T18:04:23Z","facets":[{"index":{"byteStart":0,"byteEnd":4},"features":[\#(feature)]}]}}}]}"#

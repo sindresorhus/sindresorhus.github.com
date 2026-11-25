@@ -225,6 +225,36 @@ struct ScriptedElementTests {
 		}
 	}
 
+	@Test(.temporaryDirectory)
+	func `element routes publish the scripts that the build read before a rename`() async throws {
+		let text = "export default class Clock {}"
+		let root = try URL.temporaryDirectory(files: [
+			"public/robots.txt": "",
+			"Sources/Website/Scripts/Clock.js": text,
+		])
+		let project = Project(root: root)
+		let site = Site(content: .test(project: project))
+		let scripts = try Site.Scripts(project: project)
+		let oldPath = #path("/scripts/elements/Clock.js")
+		let newPath = #path("/scripts/elements/Time.js")
+		try root.appending(path: "Sources/Website/Scripts/Clock.js").removeIfExists()
+		try Data(text.utf8).write(to: root.appending(path: "Sources/Website/Scripts/Time.js"))
+
+		let routes = site.routes(includesGallery: false, elementScripts: scripts.elementScripts)
+			.filter { $0.path.starts(with: #path("/scripts/elements")) }
+		#expect(routes.map(\.path) == [oldPath])
+
+		let publisher = Publisher(site: Site.origin, project: project, output: root.appending(path: "dist"))
+		let published = try await Site.Scripts.$published.withValue(scripts) {
+			try await publisher.publish(routes)
+		}
+		#expect(published.routeFiles["scripts/elements/Clock.js"] == Data(text.utf8))
+
+		let livePaths = site.routes().map(\.path)
+		#expect(livePaths.contains(newPath))
+		#expect(!livePaths.contains(oldPath))
+	}
+
 	@Test
 	func `versioned assets keep their destination and use the shared query encoder`() {
 		let destination: LinkDestination = RoutePath("/assets/site.css").versioned(content: "body {}")
@@ -588,14 +618,23 @@ struct ScriptedElementTests {
 		var checkedDataCount = 0
 
 		for page in try await Self.site.value.pages {
-			let scripts = try page.html.scriptTags.compactMap(\.source).filter { $0.hasPrefix("/") }.lazy.map { source in
-				let path = RoutePath(String(source.prefix { $0 != "?" }))
-				return try String(contentsOf: Self.scripts.first { $0.path == path }?.source ?? Project.website.publicFile(path), encoding: .utf8)
+			let scriptTags = page.html.scriptTags
+			let scripts = try scriptTags.compactMap { script -> String? in
+				if let source = script.source {
+					guard source.hasPrefix("/") else {
+						return nil
+					}
+
+					let path = RoutePath(String(source.prefix { $0 != "?" }))
+					return try String(contentsOf: Self.scripts.first { $0.path == path }?.source ?? Project.website.publicFile(path), encoding: .utf8)
+				}
+
+				return script.type == nil || script.type == "module" ? String(script.body) : nil
 			}
 			.joined(separator: "\n")
 
 			// The questions of the FAQ suggestions go to their matcher whole, so a test of `ContentTests` checks their keys, also the nested ones.
-			for script in page.html.scriptTags where script.type == "application/json" && script.id != FAQSuggestions.questionsID.rawValue {
+			for script in scriptTags where script.type == "application/json" && script.id != FAQSuggestions.questionsID.rawValue {
 				guard
 					let id = script.id,
 					let data = try JSONSerialization.jsonObject(with: Data(script.body.utf8)) as? [String: Any]
@@ -1051,6 +1090,60 @@ struct ScriptedElementTests {
 		#expect(error == nil, "\(error ?? "")")
 	}
 
+	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check project list retries."))
+	func `the project of the day shares its request and retries after a JSON HTTP error`() throws {
+		let harness = #"""
+		import assert from 'node:assert/strict';
+		import fs from 'node:fs';
+		import vm from 'node:vm';
+
+		const failedRequest = Promise.withResolvers();
+		const requests = [];
+		const errors = [];
+		const card = {
+			next: {addEventListener(name, callback) { this.click = callback; }},
+			title: {textContent: 'Project of the Day'},
+			name: {textContent: 'Today'},
+			description: {},
+			detail: {},
+		};
+		let Card;
+		const source = fs.readFileSync('Sources/Website/Components/Scripts/ProjectOfTheDay.js', 'utf8');
+		vm.runInNewContext(source.replace(/^import .*\n/gm, ''), {
+			customElements: {define(name, constructor) { Card = constructor; }},
+			HTMLElement: class {
+				dataset = {config: '{"listPath":"/repos.json","randomTitle":"Random Project"}'};
+			},
+			parts: () => card,
+			console: {error: (...messages) => errors.push(messages)},
+			fetch(url) {
+				requests.push(url);
+				return requests.length === 1 ? failedRequest.promise : Promise.resolve(Response.json([
+					{name: 'Today', url: '/today', description: 'Today’s project', detail: 'Details'},
+					{name: 'Another', url: '/another', description: 'A project', detail: 'Details'},
+				]));
+			},
+		});
+		new Card().connectedCallback();
+		const first = card.next.click();
+		const second = card.next.click();
+		assert.deepEqual(requests, ['/repos.json']);
+		failedRequest.resolve(Response.json({error: 'Unavailable'}, {status: 503}));
+		await Promise.all([first, second]);
+		assert.equal(card.title.textContent, 'Project of the Day');
+		assert.equal(errors.length, 1);
+		await card.next.click();
+		assert.equal(card.name.textContent, 'Another');
+		assert.equal(card.name.href, '/another');
+		assert.equal(card.title.textContent, 'Random Project');
+		await card.next.click();
+		assert.equal(card.name.textContent, 'Today');
+		assert.deepEqual(requests, ['/repos.json', '/repos.json']);
+		"""#
+		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
+		#expect(error == nil, "\(error ?? "")")
+	}
+
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check package pagination."))
 	func `npm packages show in batches and filtering searches the full list`() throws {
 		let harness = #"""
@@ -1082,6 +1175,7 @@ struct ScriptedElementTests {
 				},
 				parts: element => element.parts,
 				partList: (element, name) => element.partLists[name],
+				isComposingKey: () => false,
 				searchKey,
 				filterByWords,
 				history,
@@ -1164,6 +1258,10 @@ struct ScriptedElementTests {
 				status: {textContent: ''},
 				npmSearch,
 				list: {
+					children: orderedRows,
+					get firstElementChild() {
+						return orderedRows[0];
+					},
 					append(...appendedRows) {
 						orderedRows.splice(0, orderedRows.length, ...appendedRows);
 					},
@@ -1215,6 +1313,9 @@ struct ScriptedElementTests {
 			filter.listeners.input();
 			assert.equal(visible().length, 0);
 			assert.match(element.parts.status.textContent, /No package of the list matches/);
+			opened = undefined;
+			filter.listeners.keydown({key: 'Enter', isComposing: false});
+			assert.equal(opened, undefined);
 			// The search on npm keeps the maintainer and adds the words of the filter.
 			assert.equal(npmSearch.hidden, false);
 			assert.equal(npmSearch.href, 'https://www.npmjs.com/search?q=maintainer%3Asindresorhus+no+match');
@@ -1263,8 +1364,8 @@ struct ScriptedElementTests {
 					},
 				};
 				const document = {querySelector: () => canvas};
-				const startShader = () => assert.fail('No shader should start without a rendering context.');
-				new Function('document', 'prefersReducedMotion', 'startShader', \(JSONEncoder.pageJSON(script)))(document, prefersReducedMotion, startShader);
+				const createShaderProgram = () => assert.fail('No shader should start without a rendering context.');
+				new Function('document', 'prefersReducedMotion', 'createShaderProgram', \(JSONEncoder.pageJSON(script)))(document, prefersReducedMotion, createShaderProgram);
 				assert.equal(contextRequests, prefersReducedMotion ? 0 : 1);
 			});
 		}
@@ -1695,6 +1796,534 @@ struct ScriptedElementTests {
 		#expect(error == nil, "\(error ?? "")")
 	}
 
+	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check webcam ownership."))
+	func `Handheld Camera releases late webcam grants and ignores late rejections`() throws {
+		let harness = #"""
+		import assert from 'node:assert/strict';
+		import fs from 'node:fs';
+		import vm from 'node:vm';
+
+		const source = fs.readFileSync('Sources/Website/Pages/1999/Scripts/HandheldCamera.js', 'utf8');
+		const section = (start, end) => {
+			const first = source.indexOf(start);
+			const last = source.indexOf(end, first);
+			assert.ok(first >= 0 && last > first);
+			return source.slice(first, last);
+		};
+		const button = dataset => ({
+			dataset,
+			setAttribute(name, value) { this[name] = value; },
+		});
+		const webcamButton = button();
+		const powerButton = button({});
+		const musicButton = button({gbCameraMode: 'music'});
+		const shootButton = button({gbCameraMode: 'shoot'});
+		const scene = button({gbCameraScene: 'room'});
+		const window = {};
+		const state = vm.runInNewContext(`${section('const state =', 'const webcam =')} state;`, {photoWidth: 128, photoHeight: 112});
+		state.mode = 'shoot';
+		const announcements = [];
+		const listeners = new Map();
+		const requests = [];
+		const video = {play: async () => {}};
+		const camera = {
+			isVisible: true,
+			on(target, name, listener) { listeners.set(target, listener); },
+			say(message) { announcements.push(message); },
+		};
+		vm.runInNewContext(`
+			(function () {
+				${section('const webcam =', 'const storedAlbum')}
+				${section('// The webcam, only after', '// The buttons under the game console')}
+				${section('for (const button of modeButtons) {\n\t\t\tthis.on', 'const turnEye')}
+			}).call(camera);
+		`, {
+			camera, webcamButton, powerButton, state, window, sceneButtons: [scene], scenes: {room: {}},
+			modeButtons: [musicButton, shootButton], panels: [], led: button({}), printerLight: button({}), printJob: undefined,
+			sounds: {blip() {}, select() {}}, refresh() {}, stopMusic() {},
+			document: {createElement: () => video},
+			navigator: {mediaDevices: {getUserMedia() {
+				const request = Promise.withResolvers();
+				requests.push(request);
+				return request.promise;
+			}}},
+		});
+		const click = listeners.get(webcamButton);
+		const createStream = () => {
+			const track = new EventTarget();
+			track.stopCount = 0;
+			track.stop = () => { track.stopCount++; };
+			return {track, getTracks: () => [track]};
+		};
+
+		const abandoned = click();
+		await click();
+		assert.equal(requests.length, 1);
+		listeners.get(musicButton)();
+		const musicMessage = announcements.at(-1);
+		const staleMusicStream = createStream();
+		requests[0].resolve(staleMusicStream);
+		await abandoned;
+		assert.equal(staleMusicStream.track.stopCount, 1);
+		assert.equal(state.mode, 'music');
+		assert.equal(announcements.at(-1), musicMessage);
+
+		listeners.get(shootButton)();
+		const abandonedScene = click();
+		listeners.get(scene)();
+		const sceneMessage = announcements.at(-1);
+		const staleSceneStream = createStream();
+		requests[1].resolve(staleSceneStream);
+		await abandonedScene;
+		assert.equal(staleSceneStream.track.stopCount, 1);
+		assert.equal(video.srcObject, undefined);
+		assert.equal(announcements.at(-1), sceneMessage);
+		assert.equal(scene['aria-pressed'], 'true');
+
+		const abandonedDenial = click();
+		listeners.get(window)();
+		const current = click();
+		assert.equal(requests.length, 4);
+		const currentStream = createStream();
+		requests[3].resolve(currentStream);
+		await current;
+		const liveMessage = announcements.at(-1);
+		requests[2].reject({name: 'NotAllowedError'});
+		await abandonedDenial;
+		assert.equal(announcements.at(-1), liveMessage);
+		assert.equal(video.srcObject, currentStream);
+		assert.equal(webcamButton['aria-pressed'], 'true');
+		currentStream.track.dispatchEvent(new Event('ended'));
+		assert.equal(video.srcObject, undefined);
+		assert.equal(webcamButton['aria-pressed'], 'false');
+		assert.equal(scene['aria-pressed'], 'true');
+
+		for (const modeButton of [shootButton, musicButton]) {
+			listeners.get(modeButton)();
+			const abandonedPower = click();
+			listeners.get(powerButton)();
+			const stalePowerStream = createStream();
+			requests.at(-1).resolve(stalePowerStream);
+			await abandonedPower;
+			assert.equal(stalePowerStream.track.stopCount, 1);
+			assert.equal(state.mode, 'off');
+			assert.equal(state.isOn, false);
+			assert.equal(powerButton['aria-pressed'], 'false');
+			assert.equal(shootButton['aria-pressed'], 'false');
+			assert.equal(musicButton['aria-pressed'], 'false');
+		}
+		"""#
+		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
+		#expect(error == nil, "\(error ?? "")")
+	}
+
+	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check link preview retries."))
+	func `link previews share a request and retry after a JSON HTTP error`() throws {
+		let harness = #"""
+		import assert from 'node:assert/strict';
+		import fs from 'node:fs';
+		import vm from 'node:vm';
+
+		const source = fs.readFileSync('public/scripts/site.js', 'utf8');
+		const start = source.indexOf('let contentsByLink;');
+		const end = source.indexOf('const show = async request', start);
+		assert.ok(start >= 0 && end > start);
+		const requests = [];
+		const origin = 'https://example.com';
+		const contentForLink = vm.runInNewContext(`${source.slice(start, end)}\ncontentForLink`, {
+			template: {dataset: {linkPreviewData: '/link-previews.json'}}, location: new URL(origin),
+			fetch(path) {
+				assert.equal(path, '/link-previews.json');
+				const request = Promise.withResolvers();
+				requests.push(request);
+				return request.promise;
+			},
+		});
+		const dato = new URL('/dato', origin);
+		const actions = new URL('/actions#faq', origin);
+		const initial = contentForLink(dato);
+		const concurrent = contentForLink(actions);
+		assert.equal(requests.length, 1);
+		requests[0].resolve(Response.json({error: 'Unavailable'}, {status: 503}));
+		assert.deepEqual(await Promise.all([initial, concurrent]), [undefined, undefined]);
+		const retry = contentForLink(actions);
+		assert.equal(requests.length, 2);
+		requests[1].resolve(Response.json({'/actions#faq': {name: 'Questions'}, '/dato': {name: 'Dato'}}));
+		assert.equal((await retry).name, 'Questions');
+		assert.equal((await contentForLink(dato)).name, 'Dato');
+		assert.equal(requests.length, 2);
+		"""#
+		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
+		#expect(error == nil, "\(error ?? "")")
+	}
+
+	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check Movie Maker confirmations."))
+	func `Movie Maker confirms edits against the scene and movie that opened the dialog`() throws {
+		let harness = #"""
+		import assert from 'node:assert/strict';
+		import fs from 'node:fs';
+		import test from 'node:test';
+		import vm from 'node:vm';
+
+		const source = fs.readFileSync('Sources/Website/Pages/1999/Scripts/WindowsMovieMaker.js', 'utf8');
+		const section = (start, end) => {
+			const first = source.indexOf(start);
+			const last = source.indexOf(end, first);
+			assert.ok(first >= 0 && last > first);
+			return source.slice(first, last);
+		};
+		function fixture() {
+			const Movie = vm.runInNewContext(`
+				${section('const newScene =', 'const newMovie =')}
+				${section('const newMovie =', '\n\n')}
+				(class {
+					#movie = {scenes: [{set: 'First'}, {set: 'Second'}]};
+					#sceneIndex = 0;
+					#currentFrame = 0;
+					#pickedId;
+					#stopPlayback() {}
+					#remember() { this.edits++; }
+					#refresh() {}
+					#talk() {}
+					${section('#currentScene() {', '#pickedActor() {')}
+					${section('#edit(change) {', '#needsActor() {')}
+					edits = 0;
+					get currentMovie() { return this.#movie; }
+					ask() { this.prompt = Promise.withResolvers(); return this.prompt.promise; }
+					stored() { return {scenes: [{set: 'Saved 1'}, {set: 'Saved 2'}]}; }
+					on(target, name, handler) { target.click = handler; }
+					constructor() {
+						const {scenes, addScene, deleteScene, open, newMovieButton} = this.buttons = {scenes: {querySelectorAll: () => [{focus() {}}, {focus() {}}]}, addScene: {}, deleteScene: {}, open: {}, newMovieButton: {}};
+						const sceneButtons = scenes.querySelectorAll();
+						scenes.querySelectorAll = () => sceneButtons;
+						${section("this.on(scenes, 'click'", "this.on(addActor, 'click'")}
+						${section("this.on(open, 'click'", "this.on(premiere, 'click'")}
+					}
+				});
+			`, {cleanMovie: value => value, maximumScenes: 12});
+			const movie = new Movie();
+			const select = index => movie.buttons.scenes.click({target: {closest: () => movie.buttons.scenes.querySelectorAll()[index]}});
+			return {movie, select};
+		}
+
+		test('Cut Scene still cuts its original scene after an insertion', async () => {
+			const {movie, select} = fixture();
+			select(1);
+			const cut = movie.buttons.deleteScene.click();
+			select(0);
+			movie.buttons.addScene.click();
+			const [first, inserted] = movie.currentMovie.scenes;
+			movie.prompt.resolve('Yes');
+			await cut;
+			assert.deepEqual([...movie.currentMovie.scenes], [first, inserted]);
+			assert.equal(movie.edits, 2);
+		});
+
+		for (const name of ['deleteScene', 'newMovieButton']) {
+			test(`Open invalidates pending ${name}`, async () => {
+				const {movie} = fixture();
+				const edit = movie.buttons[name].click();
+				movie.buttons.open.click();
+				const saved = movie.currentMovie;
+				movie.prompt.resolve('Yes');
+				await edit;
+				assert.equal(movie.currentMovie, saved);
+				assert.deepEqual([...saved.scenes].map(scene => scene.set), ['Saved 1', 'Saved 2']);
+				assert.equal(movie.edits, 1);
+			});
+		}
+
+
+		test('New Movie still replaces the current movie when confirmed', async () => {
+			const {movie} = fixture();
+			const edit = movie.buttons.newMovieButton.click();
+			movie.prompt.resolve('Yes');
+			await edit;
+			assert.equal(movie.currentMovie.scenes.length, 1);
+			assert.equal(movie.currentMovie.scenes[0].set, 'bergen');
+			assert.equal(movie.edits, 1);
+		});
+		"""#
+		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
+		#expect(error == nil, "\(error ?? "")")
+	}
+
+	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check NetMeeting webcam ownership."))
+	func `NetMeeting releases abandoned webcam permissions and stops during playback startup`() throws {
+		let harness = #"""
+		import assert from 'node:assert/strict';
+		import fs from 'node:fs';
+		import test from 'node:test';
+		import vm from 'node:vm';
+
+		const source = fs.readFileSync('Sources/Website/Pages/1999/Scripts/WindowsNetMeeting.js', 'utf8');
+		const between = (start, end) => {
+			const first = source.indexOf(start);
+			const last = source.indexOf(end, first);
+			assert.ok(first >= 0 && last > first);
+			return source.slice(first, last);
+		};
+		const fixture = () => {
+			const permissions = [];
+			const videos = [];
+			const Webcam = vm.runInNewContext(`(class {
+				${source.match(/^\s*#webcam(?: = [^;]+)?;/m)[0]}
+				#call = {state: 'connected', token: 1};
+				#updateCallTimers() {}
+				#stopSpeaking() {}
+				#drawLocal() {}
+				#queueLine() { this.lines++; }
+				${between('#stopWebcam() {', '#videoFrame() {')}
+				${between('visibilityChanged(isVisible) {', 'if (!this.#hasOpened)')}
+				}
+				isVisible = true;
+				parts = {webcam: new Map(), localVideo: new Map()};
+				messages = [];
+				lines = 0;
+				on(target, name, callback) { this.click = callback; }
+				say(text) { this.messages.push(text); }
+				constructor() {
+					for (const part of Object.values(this.parts)) { part.setAttribute = part.set.bind(part); }
+					${between("this.on(this.parts.webcam, 'click'", "this.on(this.parts.quality, 'input'")}
+				}
+			})`, {
+				navigator: {mediaDevices: {getUserMedia() {
+					const request = Promise.withResolvers();
+					permissions.push(request);
+					return request.promise;
+				}}},
+				document: {createElement() {
+					const start = Promise.withResolvers();
+					const video = {srcObject: null, start, playCount: 0, play() { this.playCount++; return start.promise; }};
+					videos.push(video);
+					return video;
+				}},
+				stopTracks: stream => stream?.stop(),
+			});
+			const webcam = new Webcam();
+			const setVisibility = value => { webcam.isVisible = value; webcam.visibilityChanged(value); };
+			return {webcam, permissions, videos, setVisibility};
+		};
+		const stream = () => ({stops: 0, stop() { this.stops++; }});
+
+		test('a grant that returns after hiding never starts playback', async () => {
+			const {webcam, permissions, videos, setVisibility} = fixture();
+			const click = webcam.click();
+			await webcam.click();
+			assert.equal(permissions.length, 1);
+			setVisibility(false);
+			setVisibility(true);
+			const grant = stream();
+			permissions[0].resolve(grant);
+			await new Promise(resolve => setImmediate(resolve));
+			assert.equal(grant.stops, 1);
+			assert.equal(videos[0].playCount, 0);
+			await click;
+		});
+
+		test('stop takes effect before pending playback settles', async () => {
+			const {webcam, permissions, videos, setVisibility} = fixture();
+			const staleClick = webcam.click();
+			const stale = stream();
+			permissions[0].resolve(stale);
+			await new Promise(resolve => setImmediate(resolve));
+			assert.equal(videos[0].playCount, 1);
+			setVisibility(false);
+			assert.equal(stale.stops, 1);
+			assert.equal(videos[0].srcObject, null);
+			setVisibility(true);
+			const click = webcam.click();
+			const current = stream();
+			permissions[1].resolve(current);
+			videos[1].start.resolve();
+			await click;
+			const message = webcam.messages.at(-1);
+			videos[0].start.reject(new Error('Stopped'));
+			await staleClick;
+			assert.equal(webcam.messages.at(-1), message);
+			assert.equal(webcam.parts.webcam.get('aria-pressed'), 'true');
+			assert.equal(webcam.lines, 1);
+			await webcam.click();
+			assert.equal(current.stops, 1);
+			assert.equal(webcam.parts.webcam.get('aria-pressed'), 'false');
+		});
+		"""#
+		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
+		#expect(error == nil, "\(error ?? "")")
+	}
+
+	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check recording ownership."))
+	func `Sound Recorder ignores old permission and decoding callbacks`() throws {
+		let harness = #"""
+		import assert from 'node:assert/strict';
+		import fs from 'node:fs';
+		import test from 'node:test';
+		import vm from 'node:vm';
+
+		const source = fs.readFileSync('public/scripts/geocities-windows.js', 'utf8');
+		const start = source.indexOf('// Sound Recorder records');
+		const end = source.indexOf('// FreeCell,', start);
+		assert.ok(start >= 0 && end > start);
+		const settle = () => new Promise(resolve => setImmediate(resolve));
+
+		function setup({failsStartup = false} = {}) {
+			const requests = [];
+			const decodes = [];
+			const started = [];
+			const stopEvents = [];
+			const buttons = {};
+			const status = {};
+			const onClose = {};
+			const buffer = {duration: 1, getChannelData: () => new Float32Array(8)};
+			class MediaRecorder extends EventTarget {
+				state = 'inactive';
+				constructor(stream) {
+					super();
+					this.stream = stream;
+				}
+				start() {
+					if (failsStartup) {
+						failsStartup = false;
+						throw new Error('Unsupported recording');
+					}
+
+					started.push(this.stream);
+					this.state = 'recording';
+				}
+				stop() {
+					assert.equal(this.state, 'recording');
+					this.state = 'inactive';
+					stopEvents.push(() => this.dispatchEvent(new Event('stop')));
+				}
+			}
+			vm.runInNewContext(source.slice(start, end), {
+				Blob, MediaRecorder, onClose, performance,
+				reducedMotion: {matches: true},
+				navigator: {mediaDevices: {getUserMedia() {
+					const request = Promise.withResolvers();
+					requests.push(request);
+					return request.promise;
+				}}},
+				document: {
+					querySelector(selector) {
+						if (selector.endsWith('-wave')) {
+							return {width: 0, getContext: () => ({fillRect() {}, beginPath() {}, stroke() {}})};
+						}
+
+						return selector.endsWith('-status') ? status : {};
+					},
+					querySelectorAll(selector) {
+						return selector === '[data-win-sound-action]' ? ['record', 'stop'].map(action => ({
+							dataset: {winSoundAction: action},
+							addEventListener(type, callback) {
+								buttons[action] = callback;
+							},
+						})) : [];
+					},
+				},
+				audio: () => ({
+					sampleRate: 4,
+					createBuffer: () => buffer,
+					createAnalyser: () => ({fftSize: 8}),
+					createMediaStreamSource: () => ({connect() {}, disconnect() {}}),
+					decodeAudioData() {
+						const decode = Promise.withResolvers();
+						decodes.push(decode);
+						return decode.promise;
+					},
+				}),
+				announce(target, message) { target.textContent = message; },
+				setTimeout: () => 1,
+				clearTimeout() {},
+				requestAnimationFrame: () => 1,
+				cancelAnimationFrame() {},
+			});
+			return {requests, decodes, started, stopEvents, buttons, status, onClose, buffer};
+		}
+
+		function stream() {
+			return {
+				stopCount: 0,
+				getTracks() {
+					return [{stop: () => this.stopCount++}];
+				},
+			};
+		}
+
+		for (const rejects of [false, true]) {
+			test(`an old microphone request can ${rejects ? 'reject' : 'resolve'} after its replacement`, async () => {
+				const {requests, started, buttons, status, onClose} = setup();
+				const oldStream = stream();
+				const currentStream = stream();
+				buttons.record();
+				onClose.sound();
+				buttons.record();
+
+				if (rejects) {
+					requests[0].reject(new Error('Canceled permission prompt'));
+				} else {
+					requests[0].resolve(oldStream);
+				}
+				await settle();
+				assert.equal(oldStream.stopCount, rejects ? 0 : 1);
+				assert.equal(status.textContent, undefined);
+				assert.deepEqual(started, []);
+
+				requests[1].resolve(currentStream);
+				await settle();
+				assert.deepEqual(started, [currentStream]);
+				assert.match(status.textContent, /^Recording/);
+			});
+		}
+
+		test('a new recording owns the result even when an older decode finishes first', async () => {
+			const {requests, decodes, stopEvents, buttons, status, buffer} = setup();
+			const oldStream = stream();
+			const currentStream = stream();
+			buttons.record();
+			requests[0].resolve(oldStream);
+			await settle();
+			buttons.stop();
+			buttons.record();
+			assert.equal(requests.length, 1, 'The previous capture still owns cleanup until stop is delivered.');
+			stopEvents.shift()();
+			await settle();
+			assert.equal(oldStream.stopCount, 1);
+			buttons.record();
+			requests[1].resolve(currentStream);
+			await settle();
+			decodes[0].resolve(buffer);
+			await settle();
+			assert.match(status.textContent, /^Recording/);
+			buttons.stop();
+			stopEvents.shift()();
+			await settle();
+			assert.equal(currentStream.stopCount, 1);
+			decodes[1].resolve(buffer);
+			await settle();
+			assert.match(status.textContent, /^Recorded!/);
+		});
+
+		test('startup failure releases the microphone and permits a retry', async () => {
+			const {requests, started, buttons, status} = setup({failsStartup: true});
+			const failedStream = stream();
+			const currentStream = stream();
+			buttons.record();
+			requests[0].resolve(failedStream);
+			await settle();
+			assert.equal(failedStream.stopCount, 1);
+			assert.equal(status.textContent, 'Could not start recording.');
+
+			buttons.record();
+			requests[1].resolve(currentStream);
+			await settle();
+			assert.deepEqual(started, [currentStream]);
+		});
+		"""#
+		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
+		#expect(error == nil, "\(error ?? "")")
+	}
+
 	/**
 	Runs `node` with the arguments, like `--check`, and the input, and returns what it writes to the standard error when it fails, or `nil` when the script is valid.
 	*/
@@ -1971,6 +2600,79 @@ extension String {
 }
 
 extension ScriptedElementTests {
+	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check app navigation."))
+	func `app navigation reads the current footer position on every update`() throws {
+		let harness = #"""
+		import assert from 'node:assert/strict';
+		import fs from 'node:fs';
+		import vm from 'node:vm';
+
+		const hero = {};
+		let footerTop = 700;
+		const footer = {getBoundingClientRect: () => ({top: footerTop, bottom: footerTop + 200})};
+		const heading = {getBoundingClientRect: () => ({top: 100})};
+		const link = {hash: '#section'};
+		const mobileLink = {...link};
+		const observers = new Map();
+		const events = new EventTarget();
+		const header = {
+			toggleAttribute(name, value) { this[name] = value; },
+		};
+		let Navigation;
+		const source = fs.readFileSync('Sources/Website/Components/Scripts/AppSecondaryNavigation.js', 'utf8');
+		vm.runInNewContext(source.replace(/^import .*\n/gm, ''), {
+			AbortController, addEventListener: events.addEventListener.bind(events),
+			HTMLElement: class {
+				closest() { return header; }
+			},
+			customElements: {define(name, constructor) { Navigation = constructor; }},
+			document: {
+				documentElement: {clientHeight: 600},
+				getElementById: name => ({'app-hero': hero, 'site-footer': footer})[name],
+			},
+			getComputedStyle: () => ({scrollPaddingTop: '50px'}),
+			partList: (root, name) => {
+				assert.equal(name, 'sectionLink');
+				return root === header ? [mobileLink] : [link];
+			},
+			elementForFragment: () => heading,
+			IntersectionObserver: class {
+				constructor(callback) { this.callback = callback; }
+				observe(target) { observers.set(target, this.callback); }
+			},
+		});
+		new Navigation().connectedCallback();
+		const heroVisible = {intersectionRatio: 0.4, boundingClientRect: {top: 0}};
+		const heroAbove = {intersectionRatio: 0, boundingClientRect: {top: -100}};
+		observers.get(hero)([heroVisible, heroAbove]);
+		assert.equal(header['data-app-hero-scrolled-away'], true);
+		observers.get(hero)([heroAbove, heroVisible]);
+		assert.equal(header['data-app-hero-scrolled-away'], false);
+
+		const footerVisible = {isIntersecting: true};
+		const footerHidden = {isIntersecting: false};
+		footerTop = 600;
+		observers.get(footer)([footerHidden, footerVisible]);
+		assert.equal(link.ariaCurrent, 'location');
+		assert.equal(mobileLink.ariaCurrent, 'location');
+
+		// Scroll completion can run before the observer reports that the footer left the viewport.
+		footerTop = 700;
+		events.dispatchEvent(new Event('scrollend'));
+		assert.equal(link.ariaCurrent, null);
+		assert.equal(mobileLink.ariaCurrent, null);
+		observers.get(footer)([footerVisible]);
+		assert.equal(mobileLink.ariaCurrent, null);
+
+		footerTop = 550;
+		observers.get(footer)([footerVisible, footerHidden]);
+		assert.equal(link.ariaCurrent, 'location');
+		assert.equal(mobileLink.ariaCurrent, 'location');
+		"""#
+		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
+		#expect(error == nil, "\(error ?? "")")
+	}
+
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check state transitions."))
 	func `WebGL backgrounds own their animation frames and restored uniforms`() throws {
 		let harness = #"""
@@ -2050,14 +2752,17 @@ extension ScriptedElementTests {
 				});
 				vm.runInContext(fs.readFileSync('public/scripts/webgl.js', 'utf8').replaceAll('export function', 'function'), context);
 				vm.runInContext(fs.readFileSync(`public/scripts/${name}.js`, 'utf8').replace(/^import .*\n/gm, ''), context);
+				const drawFrame = timestamp => {
+					const [frame, callback] = frames.entries().next().value;
+					frames.delete(frame);
+					callback(timestamp);
+				};
 				resized();
-				intersected([{isIntersecting: true}]);
+				intersected([{isIntersecting: false}, {isIntersecting: true}]);
 				assert.equal(frames.size, 1);
 				intersected([{isIntersecting: true}]);
 				assert.equal(frames.size, 1);
-				const [frame, callback] = frames.entries().next().value;
-				frames.delete(frame);
-				callback(2000);
+				drawFrame(2000);
 				assert.equal(frames.size, 1);
 				assert.ok(draws > 0);
 				document.hidden = true;
@@ -2066,8 +2771,11 @@ extension ScriptedElementTests {
 				document.hidden = false;
 				document.dispatchEvent(new Event('visibilitychange'));
 				assert.equal(frames.size, 1);
-				canvas.dispatchEvent(new Event('webglcontextlost', {cancelable: true}));
+				const lostContext = new Event('webglcontextlost', {cancelable: true});
+				canvas.dispatchEvent(lostContext);
+				assert.equal(lostContext.defaultPrevented, true);
 				assert.equal(frames.size, 0);
+				assert.equal(canvas.dataset.state, undefined);
 				const previousDraws = draws;
 				resized();
 				assert.equal(draws, previousDraws);
@@ -2075,11 +2783,19 @@ extension ScriptedElementTests {
 				canvas.dispatchEvent(new Event('webglcontextrestored'));
 				intersected([{isIntersecting: true}]);
 				assert.equal(frames.size, 0);
+				assert.equal(draws, previousDraws);
+				assert.equal(canvas.dataset.state, undefined);
 				links = true;
 				generation++;
 				canvas.dispatchEvent(new Event('webglcontextrestored'));
 				assert.equal(frames.size, 1);
-				intersected([{isIntersecting: false}]);
+				if (name === 'apps-glass') {
+					assert.equal(canvas.dataset.state, 'drawing');
+				}
+
+				drawFrame(3000);
+				assert.ok(draws > previousDraws);
+				intersected([{isIntersecting: true}, {isIntersecting: false}]);
 				assert.equal(frames.size, 0);
 			});
 		}
@@ -2304,10 +3020,17 @@ extension ScriptedElementTests {
 				}
 			};
 			press(1);
-			assert.equal(tones.length, 1);
+			press(1);
+			assert.equal(tones.length, 2);
+			waits.shift().resolve();
+			await new Promise(setImmediate);
+			assert.equal(pads[1].dataset.state, 'lit');
+			waits.shift().resolve();
+			await new Promise(setImmediate);
+			assert.equal(pads[1].dataset.state, undefined);
 			start();
 			press(1);
-			assert.equal(tones.length, 1);
+			assert.equal(tones.length, 2);
 			assert.equal(parts.simonStart.disabled, true);
 			await finishShowing();
 			press(0);
@@ -2345,6 +3068,8 @@ extension ScriptedElementTests {
 			document.visibilityState = 'visible';
 			const frames = new Map();
 			const observers = [];
+			const target = {};
+			const visibilityChanges = [];
 			let nextFrame = 0;
 			let steps = 0;
 			let stops = 0;
@@ -2381,22 +3106,28 @@ extension ScriptedElementTests {
 			vm.runInContext(source, context);
 			class Demo extends context.Component {
 				connected() {
+					this.targetVisibility = this.watchVisibility(target, isVisible => {
+						visibilityChanges.push(['target', isVisible]);
+					});
 					this.animation = this.loop(() => {
 						steps++;
 					}, {while: () => shouldRun, stopped: () => {
 						stops++;
 					}});
 				}
+				visibilityChanged(isVisible) {
+					visibilityChanges.push(['element', isVisible]);
+				}
 			}
 			const element = new Demo();
 			const connect = async () => {
 				element.isConnected = true;
 				await element.connectedCallback();
-				observers.at(-1)([{target: element, isIntersecting: true}]);
+				observers.at(-1)([{target: element, isIntersecting: true}, {target, isIntersecting: true}]);
 			};
 			await connect();
 			return {
-				element, frames, connect,
+				element, frames, connect, visibilityChanges,
 				get steps() {
 					return steps;
 				},
@@ -2450,12 +3181,27 @@ extension ScriptedElementTests {
 			view.element.disconnectedCallback();
 			assert.equal(view.frames.size, 0);
 			await view.connect();
+			previous.requestStep();
+			assert.equal(view.frames.size, 0);
 			view.runFrame();
 			assert.equal(view.steps, 0);
 			view.element.animation.requestStep();
 			view.runFrame();
 			assert.equal(view.steps, 1);
 			assert.equal(view.stops, 0);
+		});
+
+		test('disconnect reports the end of visibility for every visible watch', async () => {
+			const view = await setUp();
+			const target = view.element.targetVisibility;
+			assert.equal(target.isVisible, true);
+			view.element.isConnected = false;
+			view.element.disconnectedCallback();
+			assert.equal(target.isVisible, false);
+			assert.deepEqual(view.visibilityChanges, [['target', true], ['element', true], ['target', false], ['element', false]]);
+			await view.connect();
+			assert.equal(view.element.targetVisibility.isVisible, true);
+			assert.equal(target.isVisible, false);
 		});
 		"""#
 		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
@@ -2464,6 +3210,96 @@ extension ScriptedElementTests {
 }
 
 extension ScriptedElementTests {
+	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check World Cup chant ownership."))
+	func `only the current World Cup chant can start when audio resumes`() throws {
+		let harness = #"""
+		import assert from 'node:assert/strict';
+		import fs from 'node:fs';
+		import test from 'node:test';
+		import vm from 'node:vm';
+
+		const source = fs.readFileSync('Sources/Website/Pages/1999/Scripts/WorldCup.js', 'utf8');
+		const state = source.match(/^\s*#(?:isChanting|chant\w*)(?: = [^;]+)?;/gm).join('\n');
+		const methods = source.slice(source.indexOf('\t#startChant() {'), source.indexOf('\t// The voices:'));
+		const settle = () => new Promise(resolve => setImmediate(resolve));
+
+		const setUp = () => {
+			const requests = [];
+			const rounds = [];
+			const timers = new Map();
+			const music = [];
+			let nextTimer = 0;
+			const context = {currentTime: 0, resume() {
+				const request = Promise.withResolvers();
+				requests.push(request);
+				return request.promise;
+			}};
+			const audio = {context, output: {}, start: () => true, hiss(_, {destination}) {
+				rounds.push(destination);
+			}};
+			class AudioNode {
+				gain = {setValueAtTime() {}, linearRampToValueAtTime() {}};
+				connect(next) { return next; }
+				start() {}
+				stop() {}
+				disconnect() { this.disconnected = true; }
+			}
+			const Chant = vm.runInNewContext(`(class {
+				${state}
+				#audio = audio;
+				#updateButtons() {}
+				sound() {}
+				music(value) { music.push(value); }
+				start() { this.#startChant(); }
+				stop() { this.#stopChant(); }
+				${methods}
+			})`, {
+				audio, music, GainNode: AudioNode, OscillatorNode: AudioNode, BiquadFilterNode: AudioNode,
+				midiFrequency: () => 440,
+				setTimeout(callback) { timers.set(++nextTimer, callback); return nextTimer; },
+				clearTimeout(timer) { timers.delete(timer); },
+			});
+			return {chant: new Chant(), requests, rounds, timers, music};
+		};
+
+		test('Start Stop Start schedules one chant and Stop retires its continuation', async () => {
+			const {chant, requests, rounds, timers, music} = setUp();
+			chant.start();
+			chant.stop();
+			chant.start();
+			requests[0].resolve();
+			requests[1].resolve();
+			await settle();
+			assert.equal(rounds.length, 1);
+			assert.equal(timers.size, 1);
+			const [continuation] = timers.values();
+			chant.stop();
+			assert.equal(rounds[0].disconnected, true);
+			assert.equal(timers.size, 0);
+			continuation();
+			assert.equal(rounds.length, 1);
+			assert.deepEqual(music, [true, false, true, false]);
+		});
+
+		test('only a failure to resume the current chant stops it', async () => {
+			const {chant, requests, rounds, timers, music} = setUp();
+			chant.start();
+			chant.stop();
+			chant.start();
+			requests[0].reject(new Error('Audio unavailable'));
+			await settle();
+			assert.deepEqual(music, [true, false, true]);
+			requests[1].reject(new Error('Audio unavailable'));
+			await settle();
+			assert.deepEqual(music, [true, false, true, false]);
+			assert.equal(rounds.length, 0);
+			assert.equal(timers.size, 0);
+		});
+		"""#
+		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
+		#expect(error == nil, "\(error ?? "")")
+	}
+
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check state transitions."))
 	func `turntable preparation belongs to the current drag and connection`() throws {
 		let harness = #"""
@@ -2476,7 +3312,9 @@ extension ScriptedElementTests {
 			const rendering = Promise.withResolvers();
 			const sources = [];
 			const listeners = new Map();
+			const timers = new Map();
 			const controller = new AbortController();
+			let stopAll;
 			const control = () => ({
 				style: {}, attributes: {},
 				setAttribute(name, value) {
@@ -2494,6 +3332,7 @@ extension ScriptedElementTests {
 				}
 			}
 			class Source {
+				playbackRate = {setValueAtTime() {}, linearRampToValueAtTime() {}};
 				constructor(_, options) {
 					this.buffer = options.buffer;
 					sources.push(this);
@@ -2504,8 +3343,9 @@ extension ScriptedElementTests {
 				start() {
 					this.started = true;
 				}
-				stop() {
+				stop(time) {
 					this.stopped = true;
+					this.stopTime = time;
 				}
 			}
 			const audioContext = {currentTime: 0};
@@ -2531,17 +3371,24 @@ extension ScriptedElementTests {
 				performance: {now: () => 1000},
 				connectVolume() {}, startAudio: () => true,
 				makeBus: () => ({gain: {value: 0}}),
-				startPlaying() {}, stopPlaying() {}, addStopHandler() {},
+				startPlaying() {}, stopPlaying() {},
+				addStopHandler(handler) {
+					stopAll = handler;
+				},
 				drums: {kick() {}, snare() {}, hat() {}},
 				pluck() {}, voice() {}, midiFrequency: () => 1,
 				clamp: (value, minimum, maximum) => Math.min(Math.max(value, minimum), maximum),
 			});
 			vm.runInContext(fs.readFileSync('Sources/Website/Pages/1999/Scripts/DJBooth.js', 'utf8').replace(/^import .*\n/gm, ''), context);
 			const element = {
-				parts, signal: controller.signal, isConnected: true,
+				parts, signal: controller.signal, isConnected: true, reducedMotion: true,
 				querySelectorAll: () => [],
 				loop: () => ({start() {}, stop() {}}),
 				say() {},
+				timeout(delay, callback) {
+					timers.set(delay, callback);
+					return {cancel: () => timers.delete(delay)};
+				},
 				on(target, type, callback) {
 					if (!listeners.has(target)) {
 						listeners.set(target, new Map());
@@ -2551,11 +3398,17 @@ extension ScriptedElementTests {
 			};
 			context.Component.prototype.connected.call(element);
 			return {
-				element, sources, parts, controller,
+				element, sources, parts, controller, stopAll, timers,
 				finishRendering() {
 					rendering.resolve(new Buffer());
 				},
 				play: () => listeners.get(parts.play).get('click')(),
+				rewind: () => listeners.get(parts.rewind).get('click')(),
+				finishRewind() {
+					const finish = timers.get(850);
+					timers.delete(850);
+					finish();
+				},
 				pointer(type, pointerId = 1, clientX = 100, clientY = 50) {
 					return listeners.get(parts.record).get(type)({pointerId, pointerType: 'mouse', button: 0, clientX, clientY, preventDefault() {}});
 				},
@@ -2573,6 +3426,22 @@ extension ScriptedElementTests {
 			assert.equal(deck.sources[0].started, true);
 			assert.equal(deck.sources[0].stopped, undefined);
 			assert.equal(deck.parts.play.attributes['aria-pressed'], 'true');
+		});
+
+		test('a rewind replaces any beat started before it finishes', async () => {
+			const deck = setUp();
+			const rewinding = deck.rewind();
+			deck.finishRendering();
+			await rewinding;
+			await deck.play();
+			const runningSources = () => deck.sources.filter(source => source.started && !source.stopped);
+			assert.equal(runningSources().length, 1);
+
+			deck.finishRewind();
+			assert.equal(runningSources().length, 1);
+
+			await deck.play();
+			assert.equal(runningSources().length, 0);
 		});
 
 		test('an active drag scratches and only its pointer can release and resume the beat', async () => {
@@ -2608,6 +3477,51 @@ extension ScriptedElementTests {
 			await playing;
 			assert.equal(deck.sources.length, 0);
 			assert.equal(deck.parts.play.attributes['aria-pressed'], undefined);
+		});
+
+		test('Stop All cancels the first Play while its record is rendering', async () => {
+			const deck = setUp();
+			const playing = deck.play();
+			deck.stopAll();
+			deck.finishRendering();
+			await playing;
+			assert.equal(deck.sources.length, 0);
+			assert.notEqual(deck.parts.play.attributes['aria-pressed'], 'true');
+		});
+
+		test('a fresh Play can use the render after Stop All has canceled Rewind', async () => {
+			const deck = setUp();
+			const rewinding = deck.rewind();
+			deck.stopAll();
+			const playing = deck.play();
+			deck.finishRendering();
+			await Promise.all([playing, rewinding]);
+			assert.equal(deck.sources.length, 1);
+			assert.equal(deck.sources[0].started, true);
+			assert.equal(deck.timers.has(850), false);
+			assert.equal(deck.parts.play.attributes['aria-pressed'], 'true');
+		});
+
+		test('Stop All cancels both the rewind sound and its restart timer', async () => {
+			const deck = setUp();
+			const rewinding = deck.rewind();
+			deck.finishRendering();
+			await rewinding;
+			assert.equal(deck.sources[0].stopTime, 0.85);
+			assert.equal(deck.timers.has(850), true);
+			deck.stopAll();
+			assert.equal(deck.sources[0].stopTime, undefined);
+			assert.equal(deck.timers.has(850), false);
+		});
+
+		test('removing the turntable stops its live beat', async () => {
+			const deck = setUp();
+			const playing = deck.play();
+			deck.finishRendering();
+			await playing;
+			deck.controller.abort();
+			assert.equal(deck.sources[0].stopped, true);
+			assert.equal(deck.parts.play.attributes['aria-pressed'], 'false');
 		});
 		"""#
 		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
@@ -2736,6 +3650,36 @@ extension ScriptedElementTests {
 		assert.equal(failures.length, 1);
 		assert.deepEqual(failures[0], ['Share failed:', 'DataError']);
 		assert.equal(location.href, '');
+
+		// Finishing an earlier share must not close a reopened menu or show its old fallback.
+		for (const denied of [false, true]) {
+			events.length = 0;
+			const sharing = Promise.withResolvers();
+			navigator.share = () => sharing.promise;
+			element.popover = {
+				hidePopover() {
+					events.push('hide');
+					delete element.popover;
+				},
+			};
+			menu.selectedOptions = [option];
+			menu.value = '#share';
+			const previous = choose({target: menu});
+
+			menu.selectedOptions = [{dataset: {}, hasAttribute: () => false}];
+			menu.value = '#guides';
+			await choose({target: menu});
+			assert.equal(location.href, '#guides');
+			element.popover = {hidePopover: () => events.push('hide-reopened')};
+			if (denied) {
+				sharing.reject(Object.assign(new Error('Denied'), {name: 'NotAllowedError'}));
+			} else {
+				sharing.resolve();
+			}
+
+			await previous;
+			assert.deepEqual(events, ['menu-focus', 'hide']);
+		}
 
 		const ShareButton = constructors.get('share-button');
 		const button = new ShareButton();

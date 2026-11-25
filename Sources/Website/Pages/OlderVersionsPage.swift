@@ -26,6 +26,7 @@ struct OlderVersionsPage: Page {
 	var body: some HTML {
 		// In the order of the alphabet, as a visitor looks for one app by its name.
 		let alphabeticalApps = content.listedApps.sorted(using: KeyPathComparator(\.title, comparator: .localizedStandard))
+		let versions = content.macOSVersionsWithOlderDownloads
 
 		ProsePage(title: .plain("Older Versions", intro: "Free versions of my Mac apps for older macOS versions, also of the paid apps.")) {
 			// How to install the zip files, like below the “Older Versions” section of an app page.
@@ -35,13 +36,13 @@ struct OlderVersionsPage: Page {
 			.style(ProseStyles.sideNote)
 
 			// A link to each version, as the page is long, and a visitor only needs the version of their Mac.
-			ChipNavigation(label: "macOS versions", links: versions.map { LabeledLink($0.title, destination: .fragment($0.id)) }, scrollsOnPhones: true)
+			ChipNavigation(label: "macOS versions", links: versions.map { LabeledLink($0.title, destination: .fragment($0.olderDownloadsSectionID)) }, scrollsOnPhones: true)
 				.style {
 					$0.textAlign(.leading)
 				}
 
 			for version in versions {
-				Section(version.title, id: ElementID(version.id)) {
+				Section(version.title, id: version.olderDownloadsSectionID) {
 					ul {
 						for app in alphabeticalApps {
 							if let olderVersion = content.listing(of: app).olderVersion(for: version) {
@@ -71,12 +72,5 @@ struct OlderVersionsPage: Page {
 				}
 			}
 		}
-	}
-
-	/**
-	The versions that have older app versions, newest first. The site search has a section for each (``SiteSearch/Index``).
-	*/
-	var versions: [MacOSVersion] {
-		MacOSVersion.allCases.reversed().filter(Set(content.listedApps.flatMap(\.olderVersions).map(\.macOS)).contains)
 	}
 }

@@ -36,11 +36,8 @@ struct Guide: ContentDocument {
 	/**
 	The ``task`` of the guide with the slug, from the frontmatter of its file, like “Find Screenshots on Mac” for `find-screenshots-mac`, so a “Guide” tag is named with it while the documents load, before the guides are loaded (``SiteKit/MarkdownDocument/LinkTag``). `nil` for a guide that does not exist or whose frontmatter has a mistake, which the build reports.
 	*/
-	static func task(slug: String, project: Project) -> String? {
-		guard
-			let slug = try? ContentSlug(validating: slug),
-			let file = sourceFile(for: slug, in: project)
-		else {
+	static func task(slug: ContentSlug, project: Project) -> String? {
+		guard let file = sourceFile(for: slug, in: project) else {
 			return nil
 		}
 
@@ -429,6 +426,29 @@ extension Guide {
 	}
 
 	/**
+	The guides of one topic, in the order of the list that supplied them. Every group has at least one guide.
+	*/
+	struct TopicGroup<Item: Sendable>: Sendable {
+		let topic: Topic
+		let guides: [Item]
+
+		private init(topic: Topic, guides: [Item]) {
+			self.topic = topic
+			self.guides = guides
+		}
+
+		/**
+		The nonempty groups in the order of the topics, with the original order of the guides within each group.
+		*/
+		static func grouping(_ guides: [Item], by keyPath: KeyPath<Item, Topic>) -> [Self] {
+			let guidesByTopic = Dictionary(grouping: guides) { $0[keyPath: keyPath] }
+			return Topic.allCases.compactMap { topic in
+				guidesByTopic[topic].map { Self(topic: topic, guides: $0) }
+			}
+		}
+	}
+
+	/**
 	The people that a list of guides is for, besides the topics, like the people who come from Windows, or the people who look for the built-in keyboard shortcuts. Each has a page with its guides (``AudienceGuidesPage``), and a guide is on it by its frontmatter, like `isForWindowsUsers: true` or a `shortcut`. The guides stay in their topics.
 	*/
 	enum Audience: CaseIterable {
@@ -521,14 +541,27 @@ extension Guide {
 		}
 
 		/**
-		Whether the table above the guides has a row for each guide (``introTable(guides:)``), like the shortcuts, so the page shows the guides only in the table, not twice.
+		The content of an audience page. A table with a row for each guide, like the shortcuts, replaces the list.
 		*/
-		var tableHasEachGuide: Bool {
-			switch self {
-			case .windowsUsers, .newMacOwners:
-				false
-			case .keyboardShortcuts:
-				true
+		enum Presentation {
+			case list([Guide.Resolved], introTable: String? = nil)
+			case table(String)
+
+			var guideList: [Guide.Resolved]? {
+				guard case .list(let guides, _) = self else {
+					return nil
+				}
+
+				return guides
+			}
+
+			var tableMarkdown: String? {
+				switch self {
+				case .list(_, let introTable):
+					introTable
+				case .table(let markdown):
+					markdown
+				}
 			}
 		}
 
@@ -559,7 +592,7 @@ extension Guide {
 		}
 
 		/**
-		The Markdown of a table above the guides of the page, or `nil` for none. A guide in a row is a tag or a link by its slug, like `<guide:cut-and-paste-files-mac>`, which the page resolves (``AudienceGuidesPage``).
+		How the page shows its guides, shared by HTML and Markdown. A guide in a table row is a tag or a link by its slug, like `<guide:cut-and-paste-files-mac>`, which the page resolves (``AudienceGuidesPage``).
 
 		For people who come from Windows, it has the names on a Mac of the things that they know, like Finder for File Explorer, as the guides use the names of the Mac, from the guide of Apple for people who switched from Windows and the keyboard shortcuts of Apple. A row with a guide about the same habit has its tag. The keys of Windows are text, as the keys of the site are the keys of a Mac.
 
@@ -567,14 +600,14 @@ extension Guide {
 
 		- Parameter guides: The guides of the page.
 		*/
-		func introTable(guides: [Guide.Resolved]) -> String? {
+		func presentation(guides: [Guide.Resolved]) -> Presentation {
 			switch self {
 			case .windowsUsers:
 				func tagIfPublished(_ slug: ContentSlug) -> String {
 					guides.contains { $0.guide.slug == slug } ? " <guide:\(slug)>" : ""
 				}
 
-				return """
+				let table = """
 				## The Mac Words for What You Know
 
 				The names of the same things on a Mac, from [Apple’s guide for people who switched from Windows](https://support.apple.com/guide/imac/apdd88fdad7a/mac) and [Apple’s keyboard shortcuts](https://support.apple.com/102650).
@@ -594,8 +627,10 @@ extension Guide {
 				| Delete to delete a file | ++Command+Delete++ moves it to the Trash <guide:delete-files-delete-key-mac> |
 				| Ctrl+Alt+Delete to force quit | ++Option+Command+Esc++\(tagIfPublished("force-quit-app-mac")) |
 				"""
+
+				return .list(guides, introTable: table)
 			case .newMacOwners:
-				return nil
+				return .list(guides)
 			case .keyboardShortcuts:
 				// By task, so a visitor finds a task in the alphabet.
 				let shortcutRows = guides.sorted(using: KeyPathComparator(\.guide.task, comparator: .localizedStandard)).compactMap { resolved -> String? in
@@ -606,13 +641,13 @@ extension Guide {
 					return "| ++\(shortcut)++ | [\(resolved.guide.task)](guide:\(resolved.guide.slug)) |"
 				}
 
-				return """
+				return .table("""
 				## The Shortcuts
 
 				| Shortcut | Task |
 				| --- | --- |
 				\(shortcutRows.joined(separator: "\n"))
-				"""
+				""")
 			}
 		}
 	}
@@ -628,7 +663,7 @@ extension Guide {
 		var number: Number
 
 		/**
-		What the screenshot shows, for screen readers (the `alt` text).
+		What the screenshot shows. The page uses it in the caption that screen readers read.
 		*/
 		@PlainText var description: String
 

@@ -145,20 +145,19 @@ struct StoreReview: Hashable {
 			}
 
 			var reviewsByApp = [AppStoreID: Set<Self>]()
-			var feedReviewCounts = [Int]()
+			var feedReviewCount: Int?
 
 			for await result in group {
 				reviewsByApp[result.id, default: []].formUnion(result.reviews)
 
 				if let count = result.feedReviewCount {
-					feedReviewCounts.append(count)
+					feedReviewCount = (feedReviewCount ?? 0) + count
 				}
 			}
 
 			if
 				!Task.isCancelled,
-				!feedReviewCounts.isEmpty,
-				feedReviewCounts.allSatisfy({ $0 == 0 })
+				feedReviewCount == 0
 			{
 				warnings.add(Warning(.failedRequest, "App Store review feeds returned no entries, so the pages have no App Store reviews."))
 			}

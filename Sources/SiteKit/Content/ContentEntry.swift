@@ -51,9 +51,9 @@ public enum ContentLoad<Entry: ContentEntry>: Sendable {
 		public let drafts: [Entry]
 
 		/**
-		The slugs of the files with mistakes, so the caller can leave out the checks that need an entry that did not load.
+		The valid slugs of the files with mistakes, so the caller can leave out the checks that need an entry that did not load.
 		*/
-		public let failedSlugs: Set<String>
+		public let failedSlugs: Set<ContentSlug>
 
 		public let errors: [ContentError]
 	}
@@ -149,7 +149,7 @@ extension ContentEntry {
 	}
 
 	/**
-	Loads the entries like ``load(from:lastCommitDates:)``, but makes each entry with the closure, like with a value that all the entries share, which the caller loads once, and returns the mistakes instead of throwing them. A `.loaded` result contains the entries of files without mistakes; `.unavailable` means the directory could not be read, so the caller leaves out checks against it. `failedSlugs` are the slugs of the files with mistakes, so the caller can check the entries against each other in the same run, and leave out the checks that need an entry that did not load.
+	Loads the entries like ``load(from:lastCommitDates:)``, but makes each entry with the closure, like with a value that all the entries share, which the caller loads once, and returns the mistakes instead of throwing them. A `.loaded` result contains the entries of files without mistakes; `.unavailable` means the directory could not be read, so the caller leaves out checks against it. `failedSlugs` are the valid slugs of the files with mistakes, so the caller can check the entries against each other in the same run, and leave out the checks that need an entry that did not load.
 
 	```swift
 	let loadedApps = await App.load(from: project) { file in
@@ -172,18 +172,18 @@ extension ContentEntry {
 			return .unavailable(ContentErrors(converting: error, file: directoryURL))
 		}
 
-		let markdownFiles = files.filter(\.isMarkdownFile).map { (url: $0, slug: MarkdownFile.slug(of: $0, relativeTo: directoryURL)) }
+		let markdownFiles = files.filter(\.isMarkdownFile).map { url in
+			let rawSlug = MarkdownFile.slug(of: url, relativeTo: directoryURL)
+			return (url: url, rawSlug: rawSlug, slug: try? ContentSlug(validating: rawSlug))
+		}
+		let filesByRawSlug = Dictionary(grouping: markdownFiles, by: \.rawSlug)
 
 		// The files are loaded in parallel, and every file is loaded, so all mistakes are reported at once. The results are put back in path order (``Foundation/URL/filesRecursively()`` sorts by path), so entries with the same sort key always come out in the same order.
-		var entriesByIndex = [Self?](repeating: nil, count: markdownFiles.count)
-		var failedSlugs = Set<String>()
-		var errors = [ContentError]()
-
-		let outcomes = await markdownFiles.concurrentMap { url, slug -> ContentEntryOutcome<Self> in
+		let outcomes = await markdownFiles.concurrentMap { url, rawSlug, slug -> ContentEntryOutcome<Self> in
 			do {
-				guard allows(slug: slug) else {
+				guard allows(slug: rawSlug) else {
 					let name = url.lastPathComponent
-					let folder = slug.split(separator: "/").dropLast().joined(separator: "/")
+					let folder = rawSlug.split(separator: "/").dropLast().joined(separator: "/")
 
 					// A file below the folder of a page.
 					guard !folder.contains("/") else {
@@ -191,7 +191,7 @@ extension ContentEntry {
 					}
 
 					// By the list of the files, not the disk, which can ignore case, so `Index.md` is not the `index.md` of the folder.
-					guard markdownFiles.contains(where: { $0.slug == folder && $0.url.isPageBundleIndex }) else {
+					guard filesByRawSlug[folder]?.contains(where: { $0.url.isPageBundleIndex }) == true else {
 						throw ContentError(file: url, reason: "The page of a folder is its `index.md`. Rename `\(name)` to `index.md`, or move it out of the folder.")
 					}
 
@@ -199,8 +199,8 @@ extension ContentEntry {
 				}
 
 				// The slug is the path of the page, and the paths of GitHub Pages are case-sensitive, so a link with another case would not find it.
-				guard slug.wholeMatch(of: ContentSlug.pattern) != nil else {
-					throw ContentError(file: url, reason: "The path of the file is the URL of its page, so its names can only have lowercase letters, digits, and hyphens. \(renameInstruction(of: url, slug: slug))")
+				guard slug != nil else {
+					throw ContentError(file: url, reason: "The path of the file is the URL of its page, so its names can only have lowercase letters, digits, and hyphens. \(renameInstruction(of: url, slug: rawSlug))")
 				}
 
 				var file = try MarkdownFile(url: url, relativeTo: directoryURL)
@@ -211,35 +211,40 @@ extension ContentEntry {
 			}
 		}
 
-		for (index, outcome) in outcomes.enumerated() {
+		var entries = [Self]()
+		var failedSlugs = Set<ContentSlug>()
+		var errors = [ContentError]()
+
+		for (file, outcome) in zip(markdownFiles, outcomes) {
 			switch outcome {
 			case .loaded(let entry):
-				entriesByIndex[index] = entry
+				if filesByRawSlug[file.rawSlug]?.count == 1 {
+					entries.append(entry)
+				}
 			case .failed(let failure):
 				errors += failure.errors
-				failedSlugs.insert(markdownFiles[index].slug)
+				if let slug = file.slug {
+					failedSlugs.insert(slug)
+				}
 			}
 		}
 
 		// Two files can be the same page, like `a.md` and `a/index.md`. Neither is an entry, so the page is not reported again as two documents with one path.
-		for (slug, indexes) in Dictionary(grouping: markdownFiles.indices, by: { markdownFiles[$0].slug }) where indexes.count > 1 {
-			for index in indexes.dropFirst() {
-				errors.append(ContentError(file: markdownFiles[index].url, reason: "It is the same page as `\(markdownFiles[indexes[0]].url.path(relativeTo: project.root))`. Rename or remove one of them."))
+		for files in filesByRawSlug.values where files.count > 1 {
+			let first = files[0]
+			for file in files.dropFirst() {
+				errors.append(ContentError(file: file.url, reason: "It is the same page as `\(first.url.path(relativeTo: project.root))`. Rename or remove one of them."))
 			}
 
-			for index in indexes {
-				entriesByIndex[index] = nil
+			if let slug = first.slug {
+				failedSlugs.insert(slug)
 			}
-
-			failedSlugs.insert(slug)
 		}
 
 		errors.sort(using: ContentError.locationOrder)
 
 		// The sort is stable, so ties keep the path order.
-		let entries = entriesByIndex
-			.compactMap(\.self)
-			.sorted(using: sortOrder)
+		entries.sort(using: sortOrder)
 
 		return .loaded(ContentLoad.Loaded(
 			entries: entries.filter { !$0.isDraft },

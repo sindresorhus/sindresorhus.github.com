@@ -55,6 +55,21 @@ struct EscapingTests {
 		let hasRawQuoteWithMark = zip(scalars, scalars.dropFirst()).contains { $0 == "\"" && $1.value == 0x301 }
 		#expect(!hasRawQuoteWithMark)
 	}
+
+	@Test(arguments: [
+		("&amp;\u{301}", "&\u{301}"),
+		("&lt;\u{301}", "<\u{301}"),
+		("&gt;\u{301}", ">\u{301}"),
+		("&quot;\u{301}", "\"\u{301}"),
+		("&#39;\u{301}", "'\u{301}"),
+		("&amp;lt;\u{301}", "&lt;\u{301}"),
+		("&#X2d;\u{301}", "-\u{301}"),
+		("&#128;", "€"),
+		("&#0;", "\u{FFFD}"),
+	])
+	func `HTML character references decode once and preserve adjacent text`(escaped: String, decoded: String) {
+		#expect(escaped.decodingHTMLEscapes == decoded)
+	}
 }
 
 struct HTMLAttributeTests {

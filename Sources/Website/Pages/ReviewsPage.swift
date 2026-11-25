@@ -107,6 +107,11 @@ struct ReviewsPage: Page {
 
 					// The reviews of each app go at even steps through the wall, from a random start for each app, so the cards of one app are not near each other: the k-th of the n reviews of an app goes at (k + start) / n.
 					const spread = [...Map.groupBy(reviews, card => card.dataset.app).values()].flatMap(group => {
+						for (let index = group.length - 1; index > 0; index--) {
+							const other = Math.floor(random() * (index + 1));
+							[group[index], group[other]] = [group[other], group[index]];
+						}
+
 						const start = random();
 						return group.map((card, index) => ({card, position: (index + start) / group.length}));
 					});

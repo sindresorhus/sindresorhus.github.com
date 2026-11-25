@@ -92,26 +92,16 @@ export default class ScriptedElement extends HTMLElement {
 			return;
 		}
 
-		const wasVisible = this.isVisible;
-
 		// A loop with a target keeps its watch, so it must not run when a timer starts it after the element was removed.
 		for (const watch of this.#watches.values()) {
 			watch.isOnScreen = false;
-			watch.isVisible = false;
 		}
+
+		// Stop loops and notify every visible watch in the same order as when it scrolls away.
+		this.#updateVisibility();
 
 		// `connected()` makes its loops again when the element comes back.
-		for (const loop of this.#loops) {
-			loop.stop();
-		}
-
 		this.#loops.clear();
-
-		// A removed element is not visible either, so the cleanup of `visibilityChanged(false)` runs, in the same order as when it scrolls away, and `disconnected()` does not repeat it.
-		if (wasVisible) {
-			this.visibilityChanged(false);
-		}
-
 		this.#controller.abort();
 		this.#controller = undefined;
 		this.#observer = undefined;
@@ -318,10 +308,11 @@ export default class ScriptedElement extends HTMLElement {
 		let frame;
 		let singleFrame;
 		let last;
+		const {signal} = this;
 		const targetWatch = target === undefined ? undefined : this.#watch(target);
 
-		// The watch of the `visibilityTarget` is made after `connected()`, where the loops are made, so it is looked up each time.
-		const isVisible = () => (targetWatch ?? this.#visibility)?.isVisible ?? false;
+		// The watch of the `visibilityTarget` is made after `connected()`, so look it up while this connection owns the loop.
+		const isVisible = () => signal?.aborted === false && ((targetWatch ?? this.#visibility)?.isVisible ?? false);
 
 		const tick = time => {
 			// Cleared first, so `start()` works again after the loop stops here.

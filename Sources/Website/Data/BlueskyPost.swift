@@ -104,7 +104,8 @@ private struct AuthorFeed: Decodable {
 					guard
 						let uri,
 						let url = URL(string: uri),
-						["http", "https"].contains(url.scheme)
+						["http", "https"].contains(url.scheme),
+						url.host()?.isEmpty == false
 					else {
 						self = .ignored
 						return
@@ -169,7 +170,7 @@ private struct AuthorFeed: Decodable {
 	}
 
 	/**
-	The text split into the parts with and without links. Facets that overlap an earlier one or are outside the text are ignored.
+	The text split into the parts with and without links. Facets that overlap an earlier one, are outside the text, or split a UTF-8 character are ignored.
 	*/
 	private static func segments(of text: String, facets: [Facet]) -> [BlueskyPost.Segment] {
 		let bytes = Array(text.utf8)
@@ -185,7 +186,8 @@ private struct AuthorFeed: Decodable {
 				facet.index.byteStart >= position,
 				facet.index.byteStart < facet.index.byteEnd,
 				facet.index.byteEnd <= bytes.count,
-				let link = facet.features.lazy.compactMap(\.link).first
+				let link = facet.features.lazy.compactMap(\.link).first,
+				let facetText = String(bytes: bytes[facet.index.byteStart..<facet.index.byteEnd], encoding: .utf8)
 			else {
 				continue
 			}
@@ -194,7 +196,7 @@ private struct AuthorFeed: Decodable {
 				segments.append(.init(text: slice(position..<facet.index.byteStart), link: nil))
 			}
 
-			segments.append(.init(text: linkText(slice(facet.index.byteStart..<facet.index.byteEnd), link: link), link: link))
+			segments.append(.init(text: linkText(facetText, link: link), link: link))
 			position = facet.index.byteEnd
 		}
 

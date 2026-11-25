@@ -1,10 +1,31 @@
 import Foundation
 import ImageIO
 import SiteKit
+import TestSupport
 import Testing
 @testable import Website
 
 struct OpenGraphCardTests {
+	@Test(.temporaryDirectory)
+	func `a social card updates when its linked artwork changes`() async throws {
+		let directory = try URL.temporaryDirectory()
+		let target = directory.appending(path: "artwork.png")
+		let link = directory.appending(path: "linked-artwork.png")
+		let originalImage = try Data(contentsOf: Project.website.publicFile(#path("/dato/icon.png")))
+		let replacementImage = try Data(contentsOf: Project.website.publicFile(#path("/aiko/icon.png")))
+		try originalImage.write(to: target)
+		try FileManager().createSymbolicLink(at: link, withDestinationURL: target)
+
+		let card = OpenGraphCard(path: #path("/og/test.jpg"), title: "Title", subtitle: "Subtitle", artwork: .image(link), description: "Test")
+		let originalCard = try await card.route.renderedFile()
+		let originalURL = SocialImage.card(card).url
+
+		try replacementImage.write(to: target, options: .atomic)
+
+		#expect(try await card.route.renderedFile() != originalCard)
+		#expect(SocialImage.card(card).url != originalURL)
+	}
+
 	private static var calendarArtwork: OpenGraphCard.Artwork {
 		// Fixed valid JSON supplies the decoded day for this large artwork fixture.
 		let day = try! ContributionCalendar.Day(json: #"{"date":"2026-01-06","contributionCount":1}"#)

@@ -20,21 +20,10 @@ protocol ContentDocument: ContentEntry where Frontmatter: DocumentFrontmatter {
 	static var formattingKeys: [Frontmatter.CodingKeys] { get }
 
 	/**
-	The path of the page of a file, by its slug, like `/dato` for `dato`.
-	*/
-	static func path(slug: ContentSlug) -> RoutePath
-
-	/**
-	The content file, for reporting mistakes at their line.
-	*/
-	var file: MarkdownFile { get }
-
-	/**
 	The source and its validated frontmatter, kept together from decoding through rendering and keyed diagnostics.
 	*/
 	var decodedFile: DecodedMarkdownFile<Frontmatter> { get }
 
-	var frontmatter: Frontmatter { get }
 	var markdown: MarkdownDocument { get }
 }
 
@@ -125,6 +114,9 @@ The content types that have pages, in the order the build loads them, so the pat
 let contentDocumentTypes: [any ContentDocument.Type] = [App.self, BlogPost.self, Guide.self, MarkdownPage.self]
 
 extension ContentDocument {
+	/**
+	The content file, for reporting mistakes at their line.
+	*/
 	var file: MarkdownFile {
 		decodedFile.source
 	}
@@ -155,6 +147,9 @@ extension ContentDocument {
 		.root
 	}
 
+	/**
+	The path of the page of a file, by its slug, like `/dato` for `dato`.
+	*/
 	static func path(slug: ContentSlug) -> RoutePath {
 		pageRoute.appending(path: slug.value)
 	}
@@ -273,7 +268,7 @@ extension Project {
 		for file in files {
 			do {
 				// Routing and formatting recognize the same content directories.
-				let orderedKeys = contentDocumentTypes.first { file.isInside($0.directory.fileURL(in: root)) }?.formattingKeys ?? []
+				let orderedKeys = documentType(of: file)?.formattingKeys ?? []
 
 				let contents = try String(contentsOf: file, encoding: .utf8)
 				let formatted = try MarkdownFile.formattingFrontmatter(in: contents, orderedKeys: orderedKeys)
@@ -301,6 +296,13 @@ extension Project {
 	public static func site(root: URL) -> Self {
 		Self(root: root, pageRoutes: Dictionary(uniqueKeysWithValues: contentDocumentTypes.map { ($0.directory, $0.pageRoute) }))
 	}
+
+	/**
+	The content type that owns the file's directory, for routing and frontmatter formatting.
+	*/
+	fileprivate func documentType(of file: URL) -> (any ContentDocument.Type)? {
+		contentDocumentTypes.first { file.isInside($0.directory.fileURL(in: root)) }
+	}
 }
 
 extension RoutePath {
@@ -310,27 +312,21 @@ extension RoutePath {
 	Limitation: Apps, posts, and guides are flat, so a file in a subdirectory of `content/apps`, `content/blog`, or `content/guides` has no page, except for the `index.md` of a page bundle, like `content/apps/dato/index.md`.
 	*/
 	init?(contentFile file: URL, project: Project) {
-		for type in contentDocumentTypes {
-			let directory = type.directory.fileURL(in: project.root)
-
-			guard file.isInside(directory) else {
-				continue
-			}
-
-			let slug = MarkdownFile.slug(of: file, relativeTo: directory)
-
-			guard
-				type.allows(slug: slug),
-				let slug = try? ContentSlug(validating: slug)
-			else {
-				return nil
-			}
-
-			self = type.path(slug: slug)
-			return
+		guard let type = project.documentType(of: file) else {
+			return nil
 		}
 
-		return nil
+		let directory = type.directory.fileURL(in: project.root)
+		let rawSlug = MarkdownFile.slug(of: file, relativeTo: directory)
+
+		guard
+			type.allows(slug: rawSlug),
+			let slug = try? ContentSlug(validating: rawSlug)
+		else {
+			return nil
+		}
+
+		self = type.path(slug: slug)
 	}
 }
 
@@ -387,7 +383,14 @@ enum LinkTagScheme: String, CaseIterable {
 		switch self {
 		case .guide:
 			.init("Guide") { target in
-				project.flatMap { Guide.task(slug: String(target.prefix { $0 != "#" }), project: $0) }
+				guard
+					let project,
+					let reference = try? Guide.LinkReference(target: target[...])
+				else {
+					return nil
+				}
+
+				return Guide.task(slug: reference.slug, project: project)
 			}
 		case .section:
 			.init("Details")
@@ -397,6 +400,58 @@ enum LinkTagScheme: String, CaseIterable {
 				let name = SourceSite(link: target)?.name ?? "Source"
 				return (name, "\(name)’s instructions")
 			}
+		}
+	}
+}
+
+extension Guide {
+	/**
+	A link by guide slug, with the original fragment spelling, like `guide:find-screenshots-mac#steps`.
+	*/
+	struct LinkReference {
+		let slug: ContentSlug
+		private let fragment: Substring
+
+		/**
+		Parses the part after `guide:`. The fragment includes its delimiter and retains any percent escapes from the source. When resolving a content file, checks that the guide source exists and suggests the closest slug for an unknown guide, like after a rename.
+		*/
+		init(target: Substring, checkingSourceIn project: Project? = nil) throws(ContentError) {
+			let rawSlug = String(target.prefix { $0 != "#" })
+
+			guard
+				let slug = try? ContentSlug(validating: rawSlug),
+				project.map({ Guide.sourceFile(for: slug, in: $0) != nil }) ?? true
+			else {
+				let closestSlug = project.flatMap { project in
+					let directory = Guide.directory.fileURL(in: project.root)
+					let files = directory.files.filter(\.isMarkdownFile) + directory.directories.map(\.pageBundleIndex).filter(\.isFile)
+					return rawSlug.closest(in: files.map { MarkdownFile.slug(of: $0, relativeTo: directory) })
+				}
+				let suggestion = closestSlug.map { " Did you mean `\(LinkTagScheme.guide.rawValue):\($0)`?" } ?? ""
+				throw ContentError(reason: "The link `\(LinkTagScheme.guide.rawValue):\(rawSlug)` goes to a guide that does not exist.\(suggestion)")
+			}
+
+			self.slug = slug
+			self.fragment = target.dropFirst(rawSlug.count)
+		}
+
+		private var path: RoutePath {
+			Guide.path(slug: slug)
+		}
+
+		/**
+		The destination on the website, with any section supplied by the author.
+		*/
+		var href: String {
+			"\(path)\(fragment)"
+		}
+
+		/**
+		The absolute destination in a Markdown copy. A link to a section goes to the HTML page, which has its ID.
+		*/
+		func markdownHref(copiedPages: MarkdownCopy.Index) -> String {
+			let destination = fragment.isEmpty ? copiedPages[path] ?? path : path
+			return destination.absoluteURL.absoluteString + fragment
 		}
 	}
 }
@@ -449,20 +504,24 @@ extension MarkdownFile {
 	The page that a link of the file goes to, like `/dato` for `../apps/dato/index.md#faq`, or `nil` for a link to another site, and for a link that is not valid, which the build already reported.
 	*/
 	func linkedPagePath(_ destination: String, project: Project) -> RoutePath? {
-		(try? resolvingLink(destination, project: project)).flatMap { try? LinkDestination(validating: $0) }?.sitePath
+		resolvedDestination(destination, project: project)?.sitePath
+	}
+
+	/**
+	The typed link after resolving a content-file link. Returns `nil` for relative browser links or invalid content links.
+	*/
+	func resolvedDestination(_ destination: String, project: Project) -> LinkDestination? {
+		(try? resolvingLink(destination, project: project)).flatMap { try? LinkDestination(validating: $0) }
 	}
 
 	/**
 	A link in the file, with a link to another content file, like `dato.md` or `../pages/about.md`, or to a guide by its slug, like `guide:find-screenshots-mac`, as the path of its page, a link to a section by its ID, like `section:dock-folder-click`, as the fragment, like `#dock-folder-click`, a source tag, like `source:https://support.apple.com/102430`, as its link, and a link to a file of its page bundle, like `screenshot.png`, as the path of the published file. Other links stay as they are, and every link is checked as a ``LinkDestination``, except a relative link without an extension, like `donate`, which the browser resolves, as ``LinkDestination`` has no relative case. So a malformed URL or a path with `.` or `..` is an error, and so is a relative link with a file extension to a file that does not exist, like a typo in a file name.
 	*/
 	func resolvingLink(_ destination: String, project: Project) throws(ContentError) -> String {
-		let path = String(destination.prefix { $0 != "#" })
-		let fragment = destination.dropFirst(path.count)
-
 		if let tag = LinkTagScheme.split(destination) {
 			switch tag.scheme {
 			case .guide:
-				return try resolvingGuideLink(slug: String(tag.target.prefix { $0 != "#" }), fragment: fragment, project: project)
+				return try Guide.LinkReference(target: tag.target, checkingSourceIn: project).href.checkedAsLink
 			case .section:
 				return try "#\(tag.target)".checkedAsLink
 			case .source:
@@ -476,20 +535,27 @@ extension MarkdownFile {
 			}
 		}
 
+		let (path, suffix) = LinkDestination.splitPathAndSuffix(in: destination)
+
+		if path.isEmpty, suffix.utf8.first == UInt8(ascii: "?") {
+			return destination
+		}
+
 		guard
 			!path.isEmpty,
-			!path.contains(":"),
-			!path.hasPrefix("/")
+			!path.unicodeScalars.contains(":"),
+			path.utf8.first != UInt8(ascii: "/")
 		else {
 			return try destination.checkedAsLink
 		}
 
-		let target = url.deletingLastPathComponent().appending(path: path).standardizedFileURL
+		let filePath = path.removingPercentEncoding ?? path
+		let target = url.deletingLastPathComponent().appending(path: filePath).standardizedFileURL
 
 		// A file of the page bundle, like `screenshot.png` next to `index.md`.
-		guard path.hasSuffix(".md") else {
+		guard filePath.hasSuffix(".md") else {
 			if let publicPath = project.publicPath(ofContentFile: target) {
-				return try "\(publicPath.description)\(fragment)".checkedAsLink
+				return publicPath.percentEncodedPath + suffix
 			}
 
 			// A link with a file extension goes to a file, so a missing one is a mistake, like a typo. A link without one, like `donate`, goes to a page, so it stays relative, and the browser resolves it against the page's own path.
@@ -509,28 +575,10 @@ extension MarkdownFile {
 			target.isFile,
 			let route = RoutePath(contentFile: target, project: project)
 		else {
-			throw ContentError(reason: "The link `\(destination)` goes to a content file that does not exist.\(closestContentLink(to: path, target: target).map { " Did you mean `\($0)`?" } ?? "")")
+			throw ContentError(reason: "The link `\(destination)` goes to a content file that does not exist.\(closestContentLink(to: filePath, target: target).map { " Did you mean `\($0)`?" } ?? "")")
 		}
 
-		return try "\(route.description)\(fragment)".checkedAsLink
-	}
-
-	/**
-	The page of a guide by its slug (``LinkTagScheme/guide``), like `/guides/find-screenshots-mac` for `guide:find-screenshots-mac`. A slug without a guide is an error with the closest slug, like after the rename of a guide, so no link goes to an old slug.
-	*/
-	private func resolvingGuideLink(slug: String, fragment: Substring, project: Project) throws(ContentError) -> String {
-		guard
-			let validSlug = try? ContentSlug(validating: slug),
-			Guide.sourceFile(for: validSlug, in: project) != nil
-		else {
-			let directory = Guide.directory.fileURL(in: project.root)
-			let files = directory.files.filter(\.isMarkdownFile) + directory.directories.map(\.pageBundleIndex).filter(\.isFile)
-			let slugs = files.map { MarkdownFile.slug(of: $0, relativeTo: directory) }
-			let suggestion = slug.closest(in: slugs).map { " Did you mean `\(LinkTagScheme.guide.rawValue):\($0)`?" } ?? ""
-			throw ContentError(reason: "The link `\(LinkTagScheme.guide.rawValue):\(slug)` goes to a guide that does not exist.\(suggestion)")
-		}
-
-		return try "\(Guide.path(slug: validSlug).description)\(fragment)".checkedAsLink
+		return try "\(route)\(suffix)".checkedAsLink
 	}
 
 	/**

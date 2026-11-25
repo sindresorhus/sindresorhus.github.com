@@ -2,7 +2,7 @@ import Elementary
 import SiteKit
 
 /**
-The sticky site navigation, with the search of the site (``SiteSearch``). On small screens, the links are in a popover behind a menu button, which works without JavaScript, and closes with the Escape key or a click outside. On an app page, the popover also has the sections of the app. Its script also closes it when the keyboard focus moves out of it, after a tap on a section of the page, or when the window becomes as wide as a tablet, like a phone that rotates, and when it opens, it marks the section that the visitor is in. The “…” menu of the app closes it after a choice (``OverflowMenu``).
+The sticky site navigation, with the search of the site (``SiteSearch``). On small screens, the links are in a popover behind a menu button, which works without JavaScript, and closes with the Escape key or a click outside. On an app page, the popover also has the sections of the app, and ``AppSecondaryNavigation`` marks the section that the visitor is in. The header script also closes the popover when the keyboard focus moves out of it, after a tap on a section of the page, or when the window becomes as wide as a tablet, like a phone that rotates. The “…” menu of the app closes it after a choice (``OverflowMenu``).
 */
 struct SiteHeader: ScriptedElement {
 	static let script = ElementScript()
@@ -129,7 +129,7 @@ struct SiteHeader: ScriptedElement {
 								for link in app.links {
 									li {
 										Link(link)
-											.attributes(.part(Parts.appSectionLink))
+											.attributes(.part(Parts.sectionLink), when: link.destination.isFragment)
 											.style(Styles.appSectionLink)
 									}
 								}
@@ -218,7 +218,7 @@ extension SiteHeader {
 
 	enum Parts: String, ElementPartSet {
 		case menu
-		case appSectionLink
+		case sectionLink
 	}
 
 	enum Styles: String, ElementStyleSet {

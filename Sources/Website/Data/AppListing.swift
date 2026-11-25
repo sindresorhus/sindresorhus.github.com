@@ -101,7 +101,14 @@ struct AppListing {
 	The lowest OS version (``minimumOSVersion``) with the platforms, like “macOS 26 or later”. An app on several platforms names them once, like “macOS, iOS, or visionOS 26 or later”, as the platforms share their version numbers.
 	*/
 	var requirement: OSRequirement? {
-		minimumOSVersion.map { OSRequirement(platforms: app.platforms, version: $0) }
+		requirement(for: app.platforms)
+	}
+
+	/**
+	The same lowest OS version for the platforms shown in a particular context, like macOS for a download trial.
+	*/
+	func requirement(for platforms: [Platform]) -> OSRequirement? {
+		minimumOSVersion.map { OSRequirement(platforms: platforms, version: $0) }
 	}
 
 	/**
@@ -115,8 +122,7 @@ struct AppListing {
 			return nil
 		}
 
-		let appRequirement = trial.isMacOnly ? minimumOSVersion.map(OSRequirement.macOS) : requirement
-		card.requirement = card.requirement ?? appRequirement?.sentence
+		card.requirement = card.requirement ?? requirement(for: trial.isMacOnly ? [.macOS] : app.platforms)
 		return card
 	}
 
@@ -321,7 +327,7 @@ struct AppListing {
 	}
 
 	/**
-	The size of the download (``fileSize``) as text, like “6 MB” or “2.87 GB”, in whole megabytes below a gigabyte. A universal app has the size of each version, as they are often far apart, like “2.87 GB on Mac” and “1.84 GB on iPhone and iPad” for Aiko, with the Mac first, as most visitors use a Mac. Empty when the size is unknown.
+	The size of the download (``fileSize``) as text, like “6 MB” or “2.87 GB”, in whole megabytes below a gigabyte. A universal app has the known sizes of its versions, as they are often far apart, like “2.87 GB on Mac” and “1.84 GB on iPhone and iPad” for Aiko, with the Mac first, as most visitors use a Mac. Empty when no sizes are known.
 	*/
 	var fileSizeTexts: [String] {
 		func text(_ size: Int64) -> String {
@@ -333,29 +339,27 @@ struct AppListing {
 			return size.formatted(.siteFileSize)
 		}
 
-		guard let fileSize else {
-			return []
-		}
-
-		guard let iOSFileSize = appStoreInfo?.iOSFileSize else {
-			return [text(fileSize)]
+		guard case .universal(_, let mobileSize)? = appStoreInfo?.downloadSizes else {
+			return fileSize.map { [text($0)] } ?? []
 		}
 
 		return [
-			"\(text(fileSize)) on Mac",
-			"\(text(iOSFileSize)) on iPhone and iPad",
-		]
+			fileSize.map { "\(text($0)) on Mac" },
+			mobileSize.map { "\(text($0)) on iPhone and iPad" },
+		].compactMap(\.self)
 	}
 
 	/**
 	The size of the app as the Size fact of its page and its Markdown copy show it: the size of the download (``fileSizeTexts``), and then the model that the app downloads at its first launch (`downloadedModelSize`), like “66 MB” and “plus the 16 GB model” for Imago, as a visitor with little free space must see the large download before the purchase. Empty when the size of the download is unknown.
 	*/
 	var sizeLines: [String] {
-		guard !fileSizeTexts.isEmpty else {
+		let sizes = fileSizeTexts
+
+		guard !sizes.isEmpty else {
 			return []
 		}
 
-		return fileSizeTexts + [app.frontmatter.downloadedModelSize.map { "plus the \(Int64($0.value).formatted(.siteFileSize)) model" }].compactMap(\.self)
+		return sizes + [app.frontmatter.downloadedModelSize.map { "plus the \(Int64($0.value).formatted(.siteFileSize)) model" }].compactMap(\.self)
 	}
 }
 
@@ -365,6 +369,57 @@ The rating that an app page shows (``AppListing/rating(at:)``): an average of st
 enum AppRating {
 	case store(StoreRating)
 	case setapp(SetappRating)
+
+	/**
+	The rating source, as named in `/apps.json` and linked from the app facts.
+	*/
+	enum Source: String, Encodable {
+		case appStore
+		case gumroad
+		case setapp
+
+		/**
+		The name shown before the rating, like “Gumroad rating”.
+		*/
+		var label: String {
+			switch self {
+			case .appStore:
+				"US App Store rating"
+			case .gumroad:
+				"Gumroad rating"
+			case .setapp:
+				"Setapp rating"
+			}
+		}
+
+		/**
+		The page for the app on the store that supplied the rating. App Store ratings come from the US storefront.
+		*/
+		func destination(for app: App) -> LinkDestination? {
+			switch self {
+			case .appStore:
+				app.appStoreID.map { .url(#URL("https://apps.apple.com/us/app").appending(path: "id\($0)")) }
+			case .gumroad:
+				app.purchase.gumroad.map { .url($0.id.url) }
+			case .setapp:
+				app.setappID.map { .url($0.pageURL) }
+			}
+		}
+	}
+
+	var source: Source {
+		switch self {
+		case .store(let rating):
+			switch rating.store {
+			case .appStore:
+				.appStore
+			case .gumroad:
+				.gumroad
+			}
+		case .setapp:
+			.setapp
+		}
+	}
 
 	/**
 	The number of ratings on the selected source.
@@ -379,31 +434,41 @@ enum AppRating {
 	}
 
 	/**
-	The source of the rating, like “Gumroad rating”, which the facts of the app page and its Markdown copy show before the value (``value``).
-	*/
-	var label: String {
-		switch self {
-		case .store(let rating):
-			switch rating.store {
-			case .appStore:
-				"US App Store rating"
-			case .gumroad:
-				"Gumroad rating"
-			}
-		case .setapp:
-			"Setapp rating"
-		}
-	}
-
-	/**
 	The rating with the number of ratings, like “4.8/5 (120 ratings)”, or “99% positive (878 ratings)” on Setapp.
 	*/
 	var value: String {
+		let score = switch self {
+		case .store(let rating):
+			"\(rating.formattedAverage)/5"
+		case .setapp(let rating):
+			"\(rating.formattedPercentage) positive"
+		}
+
+		return "\(score) (\(count.formatted(counting: "rating")))"
+	}
+}
+
+extension AppRating: Encodable {
+	private enum CodingKeys: String, CodingKey {
+		case store
+		case average
+		case percentPositive
+		case count
+	}
+
+	/**
+	The rating in `/apps.json`, with exactly one score: an average of stars rounded to one decimal, like `4.9`, or a whole percent on Setapp.
+	*/
+	func encode(to encoder: any Encoder) throws {
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		try container.encode(source, forKey: .store)
+		try container.encode(count, forKey: .count)
+
 		switch self {
 		case .store(let rating):
-			"\(rating.formattedAverage)/5 (\(rating.count.formatted(counting: "rating")))"
+			try container.encode(rating.roundedAverage, forKey: .average)
 		case .setapp(let rating):
-			"\(rating.formattedPercentage) positive (\(rating.count.formatted(counting: "rating")))"
+			try container.encode(rating.percentPositive, forKey: .percentPositive)
 		}
 	}
 }

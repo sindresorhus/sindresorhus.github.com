@@ -18,12 +18,7 @@ AppIcon(decorative: app, size: 32)
 ```
 */
 struct AppIcon: HTML {
-	private let path: RoutePath
-
-	/**
-	The smaller JPEG XL copy of the icon, which browsers that show JPEG XL load instead.
-	*/
-	private var jpegXL: JPEGXLCopy?
+	private let artwork: App.IconImage
 
 	/**
 	The name of the app, for the text of the image. `nil` for an icon that screen readers skip, as the name of the app is next to it.
@@ -54,8 +49,7 @@ struct AppIcon: HTML {
 		imageID: ElementID? = nil,
 		shadow: ShadowSize = .small
 	) {
-		self.path = app.iconPath
-		self.jpegXL = app.iconJPEGXL
+		self.artwork = app.iconImage
 		self.title = app.title
 		self.size = size
 		self.isAboveFold = isAboveFold
@@ -72,28 +66,22 @@ struct AppIcon: HTML {
 		isAboveFold: Bool = false,
 		shadow: ShadowSize = .small
 	) {
-		self.init(
-			decorative: app.iconPath,
-			jpegXL: app.iconJPEGXL,
-			size: size,
-			isAboveFold: isAboveFold
-		)
+		self.init(decorative: app.iconImage, size: size, isAboveFold: isAboveFold)
 		self.shadowSize = shadow
 	}
 
 	/**
 	The icon of an app without a page, like a tiny app, or of an app before its page is loaded, like before a link to it in the text, which screen readers skip, because the name of the app is next to it.
-
-	- Parameter jpegXL: The JPEG XL copy of the icon, when it is known.
 	*/
-	init(
-		decorative path: RoutePath,
-		jpegXL: JPEGXLCopy? = nil,
-		size: Int,
-		isAboveFold: Bool = false
-	) {
-		self.path = path
-		self.jpegXL = jpegXL
+	init(decorative path: RoutePath, size: Int, isAboveFold: Bool = false) {
+		self.init(decorative: App.IconImage(path: path), size: size, isAboveFold: isAboveFold)
+	}
+
+	/**
+	A decorative icon with its path and JPEG XL copy. Browsers that support JPEG XL prefer the smaller copy.
+	*/
+	init(decorative artwork: App.IconImage, size: Int, isAboveFold: Bool = false) {
+		self.artwork = artwork
 		self.title = nil
 		self.size = size
 		self.isAboveFold = isAboveFold
@@ -101,7 +89,7 @@ struct AppIcon: HTML {
 
 	var body: some HTML<HTMLTag.span> {
 		span {
-			JPEGXLPicture(copy: jpegXL) {
+			JPEGXLPicture(copy: artwork.jpegXL) {
 				image
 			}
 		}
@@ -110,7 +98,7 @@ struct AppIcon: HTML {
 
 	private var image: some HTML<HTMLTag.img> {
 		img(
-			.src(path),
+			.src(artwork.path),
 			.width(size),
 			.height(size),
 			.alt(title.map { "\($0) app icon" } ?? "")

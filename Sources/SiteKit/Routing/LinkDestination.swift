@@ -47,8 +47,17 @@ public enum LinkDestination: ValidatedValue, Hashable, Sendable, CustomStringCon
 	*/
 	case fragment(String)
 
+	/**
+	Splits off the query and fragment without changing their spelling. URL delimiters are ASCII scalars, even when a combining mark follows one.
+	*/
+	public static func splitPathAndSuffix(in link: String) -> (path: String, suffix: String) {
+		let scalars = link.unicodeScalars
+		let path = scalars.prefix { $0 != "?" && $0 != "#" }
+		return (String(path), String(scalars[path.endIndex...]))
+	}
+
 	public init(validating string: String) throws(ContentError) {
-		if string.hasPrefix("#") {
+		if string.utf8.first == UInt8(ascii: "#") {
 			guard let components = URLComponents(string: string) else {
 				throw ContentError(reason: "Must have a valid fragment, got “\(string)”.")
 			}
@@ -58,17 +67,17 @@ public enum LinkDestination: ValidatedValue, Hashable, Sendable, CustomStringCon
 		}
 
 		if
-			string.hasPrefix("/"),
-			!string.hasPrefix("//")
+			string.utf8.first == UInt8(ascii: "/"),
+			!string.utf8.starts(with: "//".utf8)
 		{
 			// The route path ends at the query or the fragment.
-			let path = string.prefix { $0 != "?" && $0 != "#" }
+			let (path, suffix) = Self.splitPathAndSuffix(in: string)
 
-			guard let components = URLComponents(string: String(string.dropFirst(path.count))) else {
+			guard let components = URLComponents(string: suffix) else {
 				throw ContentError(reason: "Must have a valid query and fragment, got “\(string)”.")
 			}
 
-			self = .path(try RoutePath(validating: String(path)), query: components.queryItems ?? [], fragment: components.fragment)
+			self = .path(try RoutePath(validating: path), query: components.queryItems ?? [], fragment: components.fragment)
 			return
 		}
 
@@ -82,10 +91,11 @@ public enum LinkDestination: ValidatedValue, Hashable, Sendable, CustomStringCon
 
 		// The preview runs on this Mac, so a link that is copied from the browser while writing is broken for every visitor.
 		// `website serve --local-network` prints the Bonjour name of this Mac, like `http://Sindres-MacBook-Pro.local:4321`, which only resolves on the local network. Only for web links, as another scheme can name a device of the reader, like `smb://nas.local/Media`.
-		let host = url.host()?.lowercased()
+		// A fully qualified DNS name can end in a dot, and Foundation returns IPv6 hosts without their brackets.
+		let host = url.host()?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
 		let isLocalNetworkPreview = ["http", "https"].contains(scheme.lowercased()) && host?.hasSuffix(".local") == true
 
-		if ["localhost", "127.0.0.1"].contains(host) || isLocalNetworkPreview {
+		if ["localhost", "127.0.0.1", "::1"].contains(host) || isLocalNetworkPreview {
 			throw ContentError(reason: "The link “\(string)” goes to the preview on this Mac. Use the site path, like `/dato`.")
 		}
 
@@ -111,7 +121,7 @@ public enum LinkDestination: ValidatedValue, Hashable, Sendable, CustomStringCon
 			}
 		}
 
-		self = .url(url)
+		self = .url(try AbsoluteURL(validating: url))
 	}
 
 	/**

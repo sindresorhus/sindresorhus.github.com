@@ -117,7 +117,7 @@ extension Item {
 	Errors name the item by its title, so it can be found.
 	*/
 	func validate() throws(FeedValidationError) {
-		guard !title.isEmpty else {
+		guard !title.removingCharactersNotAllowedInXML.isEmpty else {
 			throw .emptyItemTitle
 		}
 
@@ -176,6 +176,15 @@ public enum GUID: Hashable, Sendable {
 	}
 
 	/**
+	The identifier a reader gets after the writer drops forbidden characters and XML normalizes CR and CRLF to LF.
+	*/
+	var valueInXML: String {
+		value.removingCharactersNotAllowedInXML
+			.replacing("\r\n", with: "\n")
+			.replacing("\r", with: "\n")
+	}
+
+	/**
 	The URL of a permalink GUID, or else `nil`.
 	*/
 	var permalink: URL? {
@@ -190,12 +199,7 @@ public enum GUID: Hashable, Sendable {
 	Writes the discriminator with the value it describes, so an identifier can never accidentally be declared a permalink.
 	*/
 	func write(to writer: inout XMLWriter) {
-		switch self {
-		case .permalink(let url):
-			writer.element("guid", attributes: [("isPermaLink", "true")], text: url.absoluteString)
-		case .identifier(let identifier):
-			writer.element("guid", attributes: [("isPermaLink", "false")], text: identifier)
-		}
+		writer.element("guid", attributes: [("isPermaLink", permalink == nil ? "false" : "true")], text: valueInXML)
 	}
 }
 

@@ -39,16 +39,13 @@ struct GuidesPage: Page {
 	}
 
 	var body: some HTML {
-		let topics = Guide.Topic.allCases.map { topic in
-			(topic: topic, guides: content.guides(of: topic))
-		}
-		.filter { !$0.guides.isEmpty }
+		let groups = content.guideTopicGroups
 
 		return section {
 			PageHeader(title: "Guides", intro: Self.intro)
 
 			// A link to each topic, as the page is long, and then the pages with the guides for an audience, like for people who come from Windows, that have guides, and a random guide, like the random app, so a visitor can find a useful trick by chance.
-			let topicLinks = topics.map { LabeledLink($0.topic.title, destination: .fragment($0.topic.id)) }
+			let topicLinks = groups.map { LabeledLink($0.topic.title, destination: .fragment($0.topic.id)) }
 			let audienceLinks = content.audiencesWithGuides.map { ChipNavigation.PageLink(link: LabeledLink($0.chipTitle, destination: .path($0.path))) }
 			let randomLink = ChipNavigation.PageLink(link: LabeledLink("Random Guide", destination: .path(.randomGuide)), icon: .shuffle)
 
@@ -69,11 +66,14 @@ struct GuidesPage: Page {
 				}
 			}
 
-			for (topic, guides) in topics {
+			for group in groups {
+				let topic = group.topic
+				let guides = group.guides
+
 				// The title links to the page of the topic (``GuideTopicPage``).
 				Section(topic.title, id: topic.id, link: topic.path) {
 					// The first rows of the first section are in view when the page opens, also on phones.
-					GuideList(guides: guides, headingLevel: .h3, isAboveFold: content.mostReadGuides.isEmpty && topic == topics.first?.topic)
+					GuideList(guides: guides, headingLevel: .h3, isAboveFold: content.mostReadGuides.isEmpty && topic == groups.first?.topic)
 						.style(Styles.shortOnPhones, when: guides.count > Self.phoneGuideLimit)
 
 					// On phones, a topic with many guides shows its first guides and a link to the page of the topic, so the page is not many screens tall for each topic. The other guides stay in the HTML.

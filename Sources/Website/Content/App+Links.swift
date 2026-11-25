@@ -45,7 +45,7 @@ extension App {
 		var extraLinks = [LabeledLink]()
 
 		if let invitation = frontmatter.testFlight {
-			extraLinks.append(LabeledLink("TestFlight", url: invitation.url))
+			extraLinks.append(LabeledLink("TestFlight", url: invitation.destination))
 		}
 
 		if !frontmatter.isArchived {
@@ -280,7 +280,7 @@ enum DownloadOption: Hashable {
 	case sourceCode(AbsoluteURL)
 
 	/**
-	The “Free Trial” button, which links to the trial section of the app page at its path, so it also works on another page, like a guide. On the app page, it opens the trial card over the page instead (``DownloadOptions/trialDialogID``).
+	The “Free Trial” button, which links to the trial section of the app page at its path, so it also works on another page, like a guide. On the app page, it opens the trial card over the page instead (``DownloadOptions/trialPresentation``).
 	*/
 	case trial(appPath: RoutePath)
 

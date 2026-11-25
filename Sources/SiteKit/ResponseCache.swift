@@ -10,7 +10,7 @@ A cached response is used while it is younger than `maximumAge`. After that, it 
 Local builds use a maximum age of an hour, so rebuilds are fast and work offline once the cache has the responses. Deploy builds use a maximum age of zero, so the data is fresh. When a request fails, every build uses the cached response with a warning, so one failed request does not fail a deploy or leave data out of the pages. A build without a cache needs the network.
 */
 public struct ResponseCache: Sendable {
-	private struct Entry: Codable {
+	private struct Entry: Codable, Equatable {
 		let etag: String?
 		let date: Date
 		let body: Data
@@ -29,9 +29,9 @@ public struct ResponseCache: Sendable {
 	private var staleResponses = StaleResponses()
 
 	/**
-	The decoded values of the responses, so a process that builds several times, like `website serve` after each edit, does not read and decode the files again while the responses are fresh. It is shared by the copies of the cache.
+	The response files and their decoded values, shared by copies of the cache. A process that builds several times, like `website serve` after each edit, can reuse fresh decoded values.
 	*/
-	private let decodedValues = DecodedValues()
+	private let files = ResponseFiles()
 
 	/**
 	The session for the requests. It has no `URLCache`, as the cache of Foundation would keep each response a second time, and hide `304 Not Modified` responses: it answers a request itself while the response is fresh by its `Cache-Control` header, like for 60 seconds on GitHub, and turns a 304 into a 200 with its own copy of the body. So the ETag check below would never get a 304.
@@ -137,6 +137,8 @@ public struct ResponseCache: Sendable {
 	Fetches the body and reads it with the function, like the names in a JavaScript file, with the caching of ``decoded(_:from:maximumAge:keepsCached:)``. The function throws for a body that it cannot read, so the body is not saved, and the cached response is used.
 
 	A cached response that is used because its request failed is kept in memory with the time of the failure, so the later builds of the process, like each rebuild of `website serve`, use it without asking again until it is outdated, like a fresh response. Each of them still warns about it, as its data is still old.
+
+	Cancelling a read leaves existing responses available to later callers.
 	*/
 	public func decoded<Value: Sendable>(
 		from request: URLRequest,
@@ -152,13 +154,21 @@ public struct ResponseCache: Sendable {
 			Date.now.timeIntervalSince(date) < maximumAge / .seconds(1)
 		}
 
-		// By the type too, as the same response could be read as another type.
-		let requestKey = cacheIdentity.map { SHA256.hash(data: Data($0.utf8)).hexString } ?? request.responseCacheKey
-		let file = request.url == nil ? nil : directory?.appending(path: "\(requestKey).json")
+		let storage: CachedResponse?
 
 		if
-			let decodedValue = decodedValues.value(for: requestKey, as: Value.self),
-			isFresh(decodedValue.date)
+			let directory,
+			request.url != nil
+		{
+			let key = cacheIdentity.map { SHA256.hash(data: Data($0.utf8)).hexString } ?? request.responseCacheKey
+			storage = files.response(at: directory.appending(path: "\(key).json"))
+		} else {
+			storage = nil
+		}
+
+		if
+			let decodedValue = storage?.value(as: Value.self),
+			isFresh(decodedValue.freshnessDate)
 		{
 			// The data is still old, so each build says it.
 			if let failure = decodedValue.failure {
@@ -168,17 +178,21 @@ public struct ResponseCache: Sendable {
 			return decodedValue.value
 		}
 
-		let entry = file.flatMap { try? JSONDecoder().decode(Entry.self, from: Data(contentsOf: $0)) }
+		let entry = storage?.entry
 
 		if
+			let storage,
 			let entry,
 			isFresh(entry.date)
 		{
 			do {
 				let value = try decode(entry.body)
-				return decodedValues.remember(value, date: entry.date, for: requestKey)
+				try Task.checkCancellation()
+				storage.remember(value, responseDate: entry.date)
+				return value
 			} catch {
-				try? file?.removeIfExists()
+				// Report the fresh response's own decode error on this read. The next read can fetch it again.
+				try storage.discard(entry)
 				throw error
 			}
 		}
@@ -187,6 +201,7 @@ public struct ResponseCache: Sendable {
 		let cached = entry.flatMap { entry in
 			(try? decode(entry.body)).map { (entry: entry, value: $0) }
 		}
+		try Task.checkCancellation()
 
 		var request = request
 
@@ -195,13 +210,23 @@ public struct ResponseCache: Sendable {
 		}
 
 		// A failed request, an error status like a rate limit, or a response that cannot be decoded, uses the cached response. The reason is a sentence, like “the request failed: Could not connect to the server.”
-		func cachedValue(because failure: FailureCause) throws -> Value {
+		func cachedValue(because failure: FailureCause, underlyingError: (any Error)? = nil) throws -> Value {
+			try Task.checkCancellation()
+
 			guard let cached else {
-				throw RequestError(url: request.url, failure: failure)
+				throw RequestError(url: request.url, failure: failure, underlyingError: underlyingError)
 			}
 
 			staleResponses.add(url: request.url, failure: failure)
-			return decodedValues.remember(cached.value, date: .now, failure: failure, for: requestKey)
+			storage?.remember(cached.value, responseDate: cached.entry.date, failure: failure)
+			return cached.value
+		}
+
+		// Persist before remembering the decoded value. A failed disk write must not leave a success visible only in memory.
+		func save(_ entry: Entry, value: Value, replacing previousResponseDate: Date? = nil) throws -> Value {
+			try Task.checkCancellation()
+			try storage?.save(entry, value: value, replacing: previousResponseDate)
+			return value
 		}
 
 		let data: Data
@@ -210,8 +235,7 @@ public struct ResponseCache: Sendable {
 		do {
 			(data, response) = try await Self.session.httpData(for: request)
 		} catch {
-			try Task.checkCancellation()
-			return try cachedValue(because: .requestFailed(error.descriptiveMessage))
+			return try cachedValue(because: .requestFailed(error.descriptiveMessage), underlyingError: error)
 		}
 
 		let statusCode = response.statusCode
@@ -221,7 +245,7 @@ public struct ResponseCache: Sendable {
 			let cached
 		{
 			let refreshed = Entry(etag: cached.entry.etag, date: .now, body: cached.entry.body)
-			return try save(refreshed, value: cached.value, for: requestKey, to: file)
+			return try save(refreshed, value: cached.value, replacing: cached.entry.date)
 		}
 
 		guard (200..<300).contains(statusCode) else {
@@ -234,7 +258,8 @@ public struct ResponseCache: Sendable {
 			value = try decode(data)
 		} catch {
 			// The localized description of a decoding error does not say what is wrong, like which key is missing.
-			return try cachedValue(because: .unreadableBody((error as? DecodingError)?.readableDescription(root: "response") ?? error.descriptiveMessage))
+			let message = (error as? DecodingError)?.readableDescription(root: "response") ?? error.descriptiveMessage
+			return try cachedValue(because: .unreadableBody(message), underlyingError: error)
 		}
 
 		// The new response is not saved, so the cached response stays for the next build.
@@ -246,7 +271,7 @@ public struct ResponseCache: Sendable {
 		}
 
 		let fetched = Entry(etag: response.value(forHTTPHeaderField: "ETag"), date: .now, body: data)
-		return try save(fetched, value: value, for: requestKey, to: file)
+		return try save(fetched, value: value)
 	}
 
 	/**
@@ -268,18 +293,6 @@ public struct ResponseCache: Sendable {
 				return Warning(.staleResponse, "Using cached responses for \(urls.count) URLs of \(responses[0].url?.host() ?? "an unknown host"), like \(example), because \(reason)")
 			}
 			.sorted(using: KeyPathComparator(\.description, comparator: .localizedStandard))
-	}
-
-	/**
-	Persists a usable response before remembering its decoded value, so a failed disk write never leaves a success visible only in memory.
-	*/
-	private func save<Value: Sendable>(_ entry: Entry, value: Value, for request: String, to file: URL?) throws -> Value {
-		if let file {
-			try file.deletingLastPathComponent().createDirectory()
-			try JSONEncoder().encode(entry).write(to: file, options: .atomic)
-		}
-
-		return decodedValues.remember(value, date: entry.date, for: request)
 	}
 }
 
@@ -334,45 +347,133 @@ extension ResponseCache {
 	}
 
 	/**
-	The decoded values by the key of their request and their type, with the dates of their responses, so the cache uses a value while its response is fresh, like the file of the response. A value of a cached response that was used because its request failed has the reason of the failure (`failure`), and the date of the failure.
+	The decoded values by request and exact type. Each request keeps only the values from its latest response. A value reused because a request failed has the reason and the date of that failure for freshness checks.
 
-	Limitation: A response file that another process changes, like `website check` while `website serve` runs, or that is removed, is not seen until the value is outdated.
+	Limitation: When a separate cache instance changes or removes a response file, like `website check` while `website serve` runs, an in-memory value stays usable until it is outdated.
 	*/
-	private final class DecodedValues: Sendable {
+	private final class ResponseFiles: Sendable {
+		private let responses = Mutex<[URL: CachedResponse]>([:])
+
 		/**
-		The request and exact result type, as unrelated types can have the same displayed name.
+		Gives all mutations of one response file the same owner without blocking mutations of other files.
 		*/
-		private struct Key: Hashable {
-			let request: String
-			let type: ObjectIdentifier
+		func response(at file: URL) -> CachedResponse {
+			responses.withLock { responses in
+				if let response = responses[file] {
+					return response
+				}
+
+				let response = CachedResponse(file: file)
+				responses[file] = response
+				return response
+			}
+		}
+	}
+
+	private final class CachedResponse: Sendable {
+		/**
+		All types decoded from one cached response. Unrelated types can have the same displayed name, so the type key is its identity.
+		*/
+		private struct Snapshot {
+			let date: Date
+			var values = [ObjectIdentifier: any Sendable]()
 		}
 
 		/**
 		The type belongs to the entire entry, so its value and identity cannot be assembled independently by a caller.
 		*/
 		struct CachedValue<Value: Sendable>: Sendable {
-			let date: Date
+			let freshnessDate: Date
 			let value: Value
 			let failure: FailureCause?
 		}
 
-		private let values = Mutex<[Key: any Sendable]>([:])
+		private let snapshot = Mutex<Snapshot?>(nil)
+		private let file: URL
+
+		init(file: URL) {
+			self.file = file
+		}
+
+		/**
+		Reads the response at once. The cache writes a complete replacement atomically.
+		*/
+		var entry: Entry? {
+			try? JSONDecoder().decode(Entry.self, from: Data(contentsOf: file))
+		}
+
+		/**
+		Removes an unreadable entry only while it is still the response on disk. A decoder can fail after another request has saved a replacement.
+		*/
+		func discard(_ rejected: Entry) throws {
+			try snapshot.withLock { _ in
+				try Task.checkCancellation()
+
+				if entry == rejected {
+					try? file.removeIfExists()
+				}
+			}
+		}
 
 		/**
 		Reads an entry using the same exact Swift type that defines its key. Erasure stays behind this boundary.
 		*/
-		func value<Value: Sendable>(for request: String, as type: Value.Type) -> CachedValue<Value>? {
-			values.withLock { $0[Key(request: request, type: ObjectIdentifier(type))] as? CachedValue<Value> }
+		func value<Value: Sendable>(as type: Value.Type) -> CachedValue<Value>? {
+			snapshot.withLock { $0?.values[ObjectIdentifier(type)] as? CachedValue<Value> }
 		}
 
 		/**
-		Remembers the value with its freshness and optional stale reason, returning it for the request's success path.
+		Remembers a value from the latest response. A concurrent read of an older response can still finish, but cannot put its value back into the cache.
 		*/
-		func remember<Value: Sendable>(_ value: Value, date: Date, failure: FailureCause? = nil, for request: String) -> Value {
-			values.withLock {
-				$0[Key(request: request, type: ObjectIdentifier(Value.self))] = CachedValue(date: date, value: value, failure: failure)
+		func remember<Value: Sendable>(
+			_ value: Value,
+			responseDate: Date,
+			failure: FailureCause? = nil
+		) {
+			snapshot.withLock { snapshot in
+				if let current = snapshot {
+					guard current.date <= responseDate else {
+						return
+					}
+				}
+
+				if snapshot?.date != responseDate {
+					snapshot = Snapshot(date: responseDate)
+				}
+
+				snapshot?.values[ObjectIdentifier(Value.self)] = CachedValue(
+					freshnessDate: failure == nil ? responseDate : .now,
+					value: value,
+					failure: failure
+				)
 			}
-			return value
+		}
+
+		/**
+		Commits the disk and memory update in order. A late HTTP 304 can renew only the response that was revalidated.
+		*/
+		func save<Value: Sendable>(
+			_ entry: Entry,
+			value: Value,
+			replacing previousResponseDate: Date?
+		) throws {
+			let data = try JSONEncoder().encode(entry)
+			try file.deletingLastPathComponent().createDirectory()
+
+			try snapshot.withLock { snapshot in
+				try Task.checkCancellation()
+
+				if
+					let current = snapshot,
+					current.date > (previousResponseDate ?? entry.date)
+				{
+					return
+				}
+
+				try data.write(to: file, options: .atomic)
+				let cached = CachedValue(freshnessDate: entry.date, value: value, failure: nil)
+				snapshot = Snapshot(date: entry.date, values: [ObjectIdentifier(Value.self): cached])
+			}
 		}
 	}
 
@@ -430,6 +531,11 @@ extension ResponseCache {
 		*/
 		public let failure: FailureCause
 
+		/**
+		The original error from fetching or reading the response, when one was thrown. The failure keeps the description used for warnings.
+		*/
+		public let underlyingError: (any Error)?
+
 		public var description: String {
 			"Could not get \(url, default: "an unknown URL"), because \(failure)"
 		}
@@ -441,9 +547,13 @@ HTTP-specific requests through Foundation's URL session.
 */
 extension URLSession {
 	/**
-	The data and checked HTTP response of a request. Every HTTP status is returned, including errors and `304 Not Modified`, so the caller can apply its own status handling. A non-HTTP response throws `URLError.badServerResponse`; request errors and cancellation propagate unchanged.
+	The data and checked HTTP response of a request. Every HTTP status is returned, including errors and `304 Not Modified`, so the caller can apply its own status handling. An already cancelled task throws `URLError.cancelled` before starting the request. A non-HTTP response throws `URLError.badServerResponse`; request errors and cancellation propagate unchanged.
 	*/
 	public func httpData(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+		guard !Task.isCancelled else {
+			throw URLError(.cancelled)
+		}
+
 		let (data, response) = try await data(for: request)
 
 		guard let response = response as? HTTPURLResponse else {

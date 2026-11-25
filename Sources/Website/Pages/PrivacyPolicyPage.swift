@@ -4,6 +4,7 @@ import SiteKit
 
 struct PrivacyPolicyPage: Page {
 	let app: App
+	nonisolated(unsafe) private static let shellApostrophe = /'/.matchingSemantics(.unicodeScalar)
 
 	var path: RoutePath {
 		app.privacyPolicyPath
@@ -56,7 +57,9 @@ struct PrivacyPolicyPage: Page {
 				}
 				.style(ProseStyles.leadIn)
 
-				CodeBlock(source: "codesign -d --entitlements - \"/Applications/\(app.title).app\"", language: .console)
+				// Close the shell quotes to escape an apostrophe in the literal path, then reopen them.
+				let appPath = "/Applications/\(app.title).app".replacing(Self.shellApostrophe, with: "'\\''")
+				CodeBlock(source: "codesign -d --entitlements - '\(appPath)'", language: .console)
 
 				p {
 					"The output does not have "

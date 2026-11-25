@@ -301,9 +301,8 @@ const wantsMoon = (game, seat) => {
 };
 
 class GeoCitiesWindowsHearts extends GeoCitiesElement {
+	// Each new game gets its own object, so the opponents of a game that was given up stop playing.
 	#game;
-	// Each game has a number, so the opponents of a game that was given up stop playing.
-	#gameRun = 0;
 	#focusedIndex = 0;
 	#slowTimer;
 	#scoreElements;
@@ -406,7 +405,7 @@ class GeoCitiesWindowsHearts extends GeoCitiesElement {
 				opener: newGame,
 			});
 
-			if (answer === 'Yes') {
+			if (answer === 'Yes' && game === this.#game) {
 				this.#newGame();
 			}
 		});
@@ -732,7 +731,6 @@ class GeoCitiesWindowsHearts extends GeoCitiesElement {
 
 	async #beginPlay() {
 		const game = this.#game;
-		const run = this.#gameRun;
 		this.#hideAction();
 		game.leader = game.hands.findIndex(hand => hand.includes(twoOfClubs));
 		// Nobody has a turn in the pause before the first trick.
@@ -744,14 +742,13 @@ class GeoCitiesWindowsHearts extends GeoCitiesElement {
 
 		await this.#wait(900);
 
-		if (run === this.#gameRun) {
+		if (game === this.#game) {
 			this.#nextTurn();
 		}
 	}
 
 	async #nextTurn() {
 		const game = this.#game;
-		const run = this.#gameRun;
 
 		if (game.trick.length === 4) {
 			this.#finishTrick();
@@ -772,7 +769,7 @@ class GeoCitiesWindowsHearts extends GeoCitiesElement {
 			// My little sister has no patience.
 			this.#slowTimer?.cancel();
 			this.#slowTimer = this.timeout(15_000, () => {
-				if (run === this.#gameRun && this.#isMyTurn) {
+				if (game === this.#game && this.#isMyTurn) {
 					this.#speak(1, randomItem(lines.slow));
 				}
 			});
@@ -789,7 +786,7 @@ class GeoCitiesWindowsHearts extends GeoCitiesElement {
 
 		await this.#wait(thinkingTime[game.turn]);
 
-		if (run !== this.#gameRun) {
+		if (game !== this.#game) {
 			return;
 		}
 
@@ -820,7 +817,6 @@ class GeoCitiesWindowsHearts extends GeoCitiesElement {
 
 	async #finishTrick() {
 		const game = this.#game;
-		const run = this.#gameRun;
 		game.phase = 'wait';
 		this.#renderHand();
 		const winner = winningPlay(game.trick);
@@ -866,7 +862,7 @@ class GeoCitiesWindowsHearts extends GeoCitiesElement {
 		this.#renderScores();
 		await this.#wait(1100);
 
-		if (run !== this.#gameRun) {
+		if (game !== this.#game) {
 			return;
 		}
 
@@ -949,7 +945,6 @@ class GeoCitiesWindowsHearts extends GeoCitiesElement {
 	}
 
 	#newGame() {
-		this.#gameRun++;
 		this.#slowTimer?.cancel();
 		this.#game = {scores: [0, 0, 0, 0], history: [], handNumber: 0};
 		this.#renderSheet();

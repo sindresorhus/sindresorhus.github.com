@@ -49,8 +49,19 @@ struct FeedbackData: Encodable {
 
 	struct OlderVersion: Encodable {
 		let version: NonEmptyString
-		let macOS: MacOSVersion
+
+		/**
+		The visitor’s macOS version. A compatible download can have an older minimum version.
+		*/
+		let requestedMacOS: MacOSVersion
+
 		let url: AbsoluteURL
+
+		private enum CodingKeys: String, CodingKey {
+			case version
+			case requestedMacOS = "macOS"
+			case url
+		}
 	}
 
 	let apps: [AppData]
@@ -83,7 +94,7 @@ struct FeedbackData: Encodable {
 				faqURL: app.faqDestination,
 				repositoryURL: app.repositoryURL,
 				olderVersions: MacOSVersion.allCases.compactMap { macOS in
-					listing.olderVersion(for: macOS).map { OlderVersion(version: $0.version, macOS: macOS, url: $0.url) }
+					listing.olderVersion(for: macOS).map { OlderVersion(version: $0.version, requestedMacOS: macOS, url: $0.url) }
 				},
 				isOnMac: app.platforms.contains(.macOS),
 				newestOSVersions: app.platforms.newestVersions

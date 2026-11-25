@@ -158,7 +158,7 @@ struct GumroadProductID: ValidatedValue, Hashable, CustomStringConvertible {
 		let store = GumroadProduct.storeURL
 
 		guard
-			url.host() == store.host(),
+			url.host()?.lowercased() == store.host(),
 			url.pathComponents.count > store.pathComponents.count,
 			url.pathComponents.starts(with: store.pathComponents),
 			let id = try? Self(validating: url.pathComponents[store.pathComponents.count])

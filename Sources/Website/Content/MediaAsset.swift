@@ -1,5 +1,7 @@
 import Foundation
+import ImageIO
 import SiteKit
+import UniformTypeIdentifiers
 
 /**
 A screenshot or video of an app, with its pixel size so the page does not shift while loading.
@@ -56,19 +58,11 @@ enum MediaAsset: Hashable {
 	}
 
 	var isImage: Bool {
-		if case .image = self {
-			true
-		} else {
-			false
-		}
+		screenshot != nil
 	}
 
 	var isVideo: Bool {
-		if case .video = self {
-			true
-		} else {
-			false
-		}
+		video != nil
 	}
 
 	/**
@@ -102,28 +96,70 @@ enum MediaAsset: Hashable {
 		await project.firstCommitDates(matching: [":(icase)*.mp4"])
 	}
 
+	private enum FileKind: String {
+		case video
+		case screenshot
+
+		var extensions: Set<String> {
+			switch self {
+			case .video:
+				["mp4"]
+			case .screenshot:
+				["png", "jpg", "jpeg"]
+			}
+		}
+
+		/**
+		How to fix the format of a file whose name was meant for this kind of media.
+		*/
+		func formatError(for file: URL) -> ContentError {
+			let name = file.lastPathComponent
+			let reason = switch self {
+			case .video:
+				"The page shows only MP4 videos. Encode \(name) as MP4, like the other videos (`~/dev/project-extras/Website`)."
+			case .screenshot:
+				"The page shows only PNG and JPEG screenshots. Convert \(name) to JPEG."
+			}
+
+			return ContentError(file: file, reason: reason)
+		}
+	}
+
 	/**
 	The videos (`video1.mp4`) and then the screenshots (`screenshot1.png/jpg`) in the directory, each in natural order. A video without its poster, two screenshots with the same name in other formats, like `screenshot6.png` and `screenshot6.jpg`, another name, like `screenshot1 copy.jpg` from a copy in Finder or `Screenshot7.jpg` with a capital letter, and another format, like `screenshot7.heic` or `video1.mov`, are content errors, as the page would silently show one item less.
 
 	- Parameter videoPublicationDates: The dates the site loaded for every video in one pass. When `nil`, read them only if this app has a video.
 	*/
 	static func discover(in directory: RoutePath, project: Project, videoPublicationDates: [URL: Date]?) async throws -> [Self] {
-		let directoryFiles = project.publicFile(directory).files
+		let sourceDirectory = project.publicFile(directory)
+		let directoryFiles = sourceDirectory.files
 
 		// The name is the prefix and a number, like `screenshot7`, or only the prefix, like the one screenshot of an old app. Another name with the prefix would be one more item, like a copy in Finder, and it would move the numbers that the guides use.
 		// Each file whose name starts with the prefix, in any case, is meant as an item, so one in another format, like `screenshot7.heic` or the `video1.mov` of a screen recording, or with a capital letter, like `Screenshot7.jpg`, is an error, not a file that the page leaves out. The poster of a video is not an item.
-		func files(prefix: String, extensions: Set<String>, formatFix: (_ name: String) -> String) throws -> [URL] {
+		func files(of kind: FileKind) throws -> [(file: URL, suffix: Substring)] {
+			let prefix = kind.rawValue
+			let extensions = kind.extensions
 			let files = directoryFiles.filter { $0.lastPathComponent.lowercased().hasPrefix(prefix) && $0.lastPathComponent.wholeMatch(of: videoPosterName) == nil }
 
 			if let file = files.first(where: { !extensions.contains($0.pathExtension.lowercased()) }) {
-				throw ContentError(file: file, reason: formatFix(file.lastPathComponent))
+				throw kind.formatError(for: file)
 			}
 
-			if let file = files.first(where: { !$0.nameWithoutExtension.hasPrefix(prefix) || !$0.nameWithoutExtension.dropFirst(prefix.count).allSatisfy({ $0.isASCII && $0.isNumber }) }) {
-				throw ContentError(file: file, reason: "Name the file like “\(prefix)7.\(file.pathExtension)”, in lowercase. The page shows each file whose name starts with “\(prefix)”, in the order of their numbers.")
+			let namedFiles = try files.map { file in
+				let name = file.nameWithoutExtension
+				let suffix = name.dropFirst(prefix.count)
+
+				guard
+					name.hasPrefix(prefix),
+					suffix.allSatisfy({ $0.isASCII && $0.isNumber })
+				else {
+					throw ContentError(file: file, reason: "Name the file like “\(prefix)7.\(file.pathExtension)”, in lowercase. The page shows each file whose name starts with “\(prefix)”, in the order of their numbers.")
+				}
+
+				return (file: file, suffix: suffix)
 			}
 
-			return files.sorted(using: KeyPathComparator(\.lastPathComponent, comparator: .localizedStandard))
+			return namedFiles.sorted(using: KeyPathComparator(\.file.lastPathComponent, comparator: .localizedStandard))
 		}
 
 		/**
@@ -139,9 +175,7 @@ enum MediaAsset: Hashable {
 
 		var assets = [Self]()
 
-		let videos = try files(prefix: "video", extensions: ["mp4"]) { name in
-			"The page shows only MP4 videos. Encode \(name) as MP4, like the other videos (`~/dev/project-extras/Website`)."
-		}
+		let videos = try files(of: .video)
 
 		// Only an app with a video runs git, as few apps have one.
 		let uploadDates: [URL: Date] = if let videoPublicationDates {
@@ -152,11 +186,22 @@ enum MediaAsset: Hashable {
 			await Self.videoPublicationDates(in: project)
 		}
 
-		for file in videos {
+		for (file, _) in videos {
 			let posterName = "\(file.nameWithoutExtension)-poster.jpg"
 
-			guard directoryFiles.contains(where: { $0.lastPathComponent == posterName }) else {
+			guard let poster = directoryFiles.first(where: { $0.lastPathComponent == posterName }) else {
 				throw ContentError(file: file, reason: "The video has no poster. Add its first frame next to it as “\(posterName)”.")
+			}
+
+			// A standalone JPEG ends with its end-of-image marker. ImageIO can decode a partial image without it.
+			guard
+				let bytes = try? Data(contentsOf: poster),
+				bytes.suffix(2).elementsEqual([0xFF, 0xD9]),
+				let image = CGImageSource.read(bytes),
+				image.contentType == .jpeg,
+				image.firstImage != nil
+			else {
+				throw ContentError(file: poster, reason: "The video poster must be a readable JPEG. Export the first frame of the video as “\(posterName)”.")
 			}
 
 			assets.append(.video(VideoAsset(
@@ -167,25 +212,31 @@ enum MediaAsset: Hashable {
 			)))
 		}
 
-		let screenshots = try files(prefix: "screenshot", extensions: ["png", "jpg", "jpeg"]) { name in
-			"The page shows only PNG and JPEG screenshots. Convert \(name) to JPEG."
+		// Names that differ only by extension would have the same JPEG XL copy, like `screenshot6.jxl`. Names with the same number would match the same guide reference. In the order of the files, so the error is the same on each build.
+		let screenshots = try files(of: .screenshot).map { file, suffix in
+			// The suffix is either empty or only digits, which `files(of:)` checked.
+			let number = Int(suffix)
+
+			guard suffix.isEmpty || number != nil else {
+				throw ContentError(file: file, reason: "The screenshot number is too large. Use a smaller number, like `screenshot7.\(file.pathExtension)`.")
+			}
+
+			return (file: file, number: number)
+		}
+		let screenshotsByNumber = Dictionary(grouping: screenshots, by: \.number)
+
+		if let duplicates = screenshots.lazy.compactMap({ screenshotsByNumber[$0.number] }).first(where: { $0.count > 1 }) {
+			let names = duplicates.map(\.file.lastPathComponent).formattedList(.and)
+			throw ContentError(file: sourceDirectory, reason: "The files \(names) identify the same screenshot. Keep one.")
 		}
 
-		// Both would have the same number on the page, and the same JPEG XL copy, like `screenshot6.jxl`. In the order of the files, so the error is the same on each build.
-		let screenshotsByName = Dictionary(grouping: screenshots) { $0.nameWithoutExtension }
-
-		if let sameName = screenshots.map({ screenshotsByName[$0.nameWithoutExtension] ?? [] }).first(where: { $0.count > 1 }) {
-			let names = sameName.map(\.lastPathComponent).formattedList(.and)
-			throw ContentError(file: project.publicFile(directory), reason: "The screenshots \(names) have the same name. Keep one.")
-		}
-
-		for file in screenshots {
-			let jpegXL = try await JPEGXLCopy(of: directory.appending(file.lastPathComponent), project: project)
+		for (file, number) in screenshots {
+			let path = directory.appending(file.lastPathComponent)
+			let jpegXL = try await JPEGXLCopy(ofFile: file, publishedAt: path, project: project)
 			let size = await file.cachedValue(using: .imageSize)
 			assets.append(.image(ScreenshotAsset(
-				path: directory.appending(file.lastPathComponent),
-				// The name is `screenshot` and then only digits, which `files(prefix:extensions:formatFix:)` checked.
-				number: Int(file.nameWithoutExtension.dropFirst("screenshot".count)),
+				path: path,
+				number: number,
 				size: try checkedSize(size, of: file),
 				jpegXL: jpegXL
 			)))
@@ -271,6 +322,23 @@ struct JPEGXLCopy: Hashable {
 		guard
 			await image.cachedValue(using: .imageSize) != nil,
 			let file = try await image.cachedValue(using: .jpegXLVersion(cacheDirectory: project.root.appending(path: ".cache/jpeg-xl")))
+		else {
+			return nil
+		}
+
+		self.path = imagePath.replacingPathExtension("jxl")
+		self.file = file
+	}
+
+	/**
+	The copy of captured image bytes that the site publishes at the path. The image check and conversion both use those bytes.
+	*/
+	init?(ofData image: Data, publishedAt imagePath: RoutePath, project: Project) async throws {
+		let source = project.root.appending(path: imagePath.relativePath)
+
+		guard
+			CGImageSource.read(image)?.metadata != nil,
+			let file = try await source.jpegXLVersion(of: image, cacheDirectory: project.root.appending(path: ".cache/jpeg-xl"))
 		else {
 			return nil
 		}

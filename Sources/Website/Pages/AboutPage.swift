@@ -173,7 +173,7 @@ struct AboutPage: Page {
 	}
 
 	/**
-	The numbers of the apps of all the years, like “64 apps”, the free apps, “6M+ users”, “12 years of craft”, the ratings on the App Store, the support emails, and the reports to Apple in public, which link to the reports. The reports are left out when the numbers of the GitHub account could not be got, like without the network.
+	The numbers of the apps of all the years, like “64 apps”, the free apps, “6M+ users”, “12 years of craft”, the ratings on the App Store, the support emails, and the reports to Apple in public, which link to the reports. The reports are left out when their count is unavailable.
 	*/
 	private var appStats: [Stat] {
 		// All the apps on the App Store, also the archived ones, as their ratings are part of all the years.
@@ -193,7 +193,7 @@ struct AboutPage: Page {
 				suffix: "answered",
 				isApproximate: true
 			),
-			content.gitHubAccount.map { Stat(count: $0.appleReportCount, label: "reports to Apple in public").linked(to: GitHub.appleReportsURL) },
+			content.gitHubAccount?.appleReportCount.map { Stat(count: $0, label: "reports to Apple in public").linked(to: GitHub.appleReportsURL) },
 		]
 
 		return stats.compactMap(\.self)

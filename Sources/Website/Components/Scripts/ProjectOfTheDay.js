@@ -17,7 +17,7 @@ A project in the file of the projects, encoded by ProjectOfTheDay.Project in Swi
 
 class ProjectOfTheDay extends HTMLElement {
 	// The request for the projects, so more clicks while it loads wait for it, instead of loading the file again.
-	/** @type {Promise<Project[]> | undefined} */
+	/** @type {Promise<Project[] | undefined> | undefined} */
 	#projects;
 
 	connectedCallback() {
@@ -28,15 +28,22 @@ class ProjectOfTheDay extends HTMLElement {
 	#showAnother = async () => {
 		// Swift supplies the required configuration attribute.
 		const {listPath, randomTitle} = /** @type {ProjectOfTheDayConfig} */ (JSON.parse(/** @type {string} */ (this.dataset.config)));
-		this.#projects ??= fetch(listPath).then(response => response.json());
-		let projects;
+		this.#projects ??= fetch(listPath)
+			.then(response => {
+				if (!response.ok) {
+					throw new Error(`The project list did not load: ${response.status}`);
+				}
 
-		try {
-			projects = await this.#projects;
-		} catch (error) {
-			// The project of the day stays, and the next click tries again.
-			this.#projects = undefined;
-			console.error('Could not load the projects:', error);
+				return response.json();
+			})
+			.catch(error => {
+				// The project of the day stays, and the next click tries again.
+				this.#projects = undefined;
+				console.error('Could not load the projects:', error);
+			});
+		const projects = await this.#projects;
+
+		if (!projects) {
 			return;
 		}
 

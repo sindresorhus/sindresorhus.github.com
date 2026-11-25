@@ -879,7 +879,7 @@ Just moved to macOS from Windows? Supercharge helps you feel at home:
 - Restore all app windows when focusing an app — like taskbar behavior in Windows. <guide:command-tab-minimized-windows-mac>
 - “Delete Immediately” in Finder’s right-click menu — like ++Shift+Delete++ in Windows. <guide:delete-files-without-trash-mac>
 - Minimize all windows or all but the frontmost — same as ++Win+M++ or ++Win+Home++. <guide:minimize-all-windows-mac>
-- Shift-click Dock icons to open a new window — just like Shift+clicking taskbar icons. <guide:open-new-window-from-dock-mac>
+- ++Shift++-click Dock icons to open a new window, just like ++Shift++-clicking taskbar icons. <guide:open-new-window-from-dock-mac>
 - ++Command+Q++ (kinda) quits Finder — like closing Explorer in Windows.
 - Finder shows a new window when activated with no windows open — Windows Explorer always shows a window when launched.
 - Click Dock folders to open them in Finder — like clicking taskbar folders in Windows, which opens Explorer. <guide:dock-folder-open-in-finder-mac>

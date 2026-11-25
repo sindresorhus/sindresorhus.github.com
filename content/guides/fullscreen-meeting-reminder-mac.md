@@ -9,7 +9,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	A Calendar notification is small and easy to miss. To make it stay until you close it, set the notifications of Calendar to “Persistent”. For a reminder that covers the screen, with a button to join the video call, use [Dato](/dato).
+	A Calendar notification is small and easy to miss. To make it stay until you close it, set the notifications of Calendar to “Persistent”. For a reminder that covers the screen, with a button to join the call, use [Dato](/dato).
 }
 
 ## With Dato
@@ -17,11 +17,11 @@ apps: [
 @Steps {
 1. Open the settings of [Dato](/dato), and click “Events”.
 1. In the “Notifications” section, turn on “Fullscreen notification for events & reminders”. The first time, its settings open. Later, click “Customize…” to open them.
-1. Choose the calendars, and when the notification shows, like 1 minute before the event. Turn on “Show for video call events only” if you only want it for calls.
+1. Choose the calendars, and when the notification shows, like 1 minute before the event. Turn on “Show only for events with call links” if you only want it for calls.
 1. Click “Example Notification” to see what it looks like.
 }
 
-For a video call, press ++Return++ to join the call. Press ++Esc++ to dismiss the notification. The notification also shows in Do Not Disturb and other Focus modes. To pause it in a Focus, add the Dato Focus Filter to that Focus in “[System Settings › Focus](x-apple.systempreferences:com.apple.Focus-Settings.extension)”.
+For an event with a call link, press ++Return++ to join the call. Press ++Esc++ to dismiss the notification. The notification also shows in Do Not Disturb and other Focus modes. To pause it in a Focus, add the Dato Focus Filter to that Focus in “[System Settings › Focus](x-apple.systempreferences:com.apple.Focus-Settings.extension)”.
 
 ## Without an app
 

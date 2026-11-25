@@ -118,11 +118,8 @@ struct Shortcut: Sendable {
 			maximumAge: .seconds(60 * 60 * 24 * 365)
 		) { $0 }
 
-		// `cjxl` reads a file, so the icon is also a file in the cache of the build.
-		let iconFile = project.root.appending(path: ".cache/shortcut-icons/\(id).png")
-		try iconFile.deletingLastPathComponent().createDirectory()
-		try icon.write(to: iconFile, options: .atomic)
-		self.iconJPEGXL = try await JPEGXLCopy(ofFile: iconFile, publishedAt: id.iconPath, project: project)
+		// Use the same bytes for the PNG and the JPEG XL cache, even when another page loads this shortcut.
+		self.iconJPEGXL = try await JPEGXLCopy(ofData: icon, publishedAt: id.iconPath, project: project)
 	}
 
 	/**

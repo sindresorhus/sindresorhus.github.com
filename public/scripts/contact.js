@@ -56,7 +56,7 @@ if (!prefersReducedMotion) {
 	// The address tilts toward the pointer, and eases there every frame.
 	const tilt = {x: 0, y: 0};
 	const targetTilt = {x: 0, y: 0};
-	let tiltFrame = 0;
+	let frame = 0;
 
 	const animateTilt = () => {
 		tilt.x += (targetTilt.x - tilt.x) * 0.09;
@@ -65,18 +65,20 @@ if (!prefersReducedMotion) {
 		email.style.setProperty('--tilt-y', tilt.y);
 
 		if (Math.abs(targetTilt.x - tilt.x) >= 0.02 || Math.abs(targetTilt.y - tilt.y) >= 0.02) {
-			tiltFrame = requestAnimationFrame(animateTilt);
+			frame = requestAnimationFrame(animateTilt);
 		}
 	};
 
-	const setTilt = (x, y) => {
-		targetTilt.x = x;
-		targetTilt.y = y;
-		cancelAnimationFrame(tiltFrame);
-		tiltFrame = requestAnimationFrame(animateTilt);
+	// One pending frame owns the pointer update. Lift changes once, then tilt can keep easing toward that same target.
+	const updateMotion = (pointerX, pointerY, tiltX, tiltY) => {
+		targetTilt.x = tiltX;
+		targetTilt.y = tiltY;
+		cancelAnimationFrame(frame);
+		frame = requestAnimationFrame(() => {
+			lift(pointerX, pointerY);
+			animateTilt();
+		});
 	};
-
-	let liftFrame = 0;
 
 	// Only for a mouse, as a tap also moves the pointer, but nothing tells when the finger leaves, so the letters would stay lifted.
 	document.addEventListener('pointermove', event => {
@@ -86,26 +88,16 @@ if (!prefersReducedMotion) {
 
 		email.dataset.rainbow = '';
 
-		cancelAnimationFrame(liftFrame);
-		liftFrame = requestAnimationFrame(() => {
-			lift(event.pageX, event.pageY);
-		});
-
 		const rect = email.getBoundingClientRect();
 		const horizontal = (event.clientX - rect.left - (rect.width / 2)) / (rect.width * 0.6);
 		const vertical = (event.clientY - rect.top - (rect.height / 2)) / (rect.height * 3);
-		setTilt(Math.max(-6, Math.min(6, vertical * -10)), Math.max(-10, Math.min(10, horizontal * 14)));
+		updateMotion(event.pageX, event.pageY, Math.max(-6, Math.min(6, vertical * -10)), Math.max(-10, Math.min(10, horizontal * 14)));
 	});
 
 	document.addEventListener('mouseleave', () => {
 		delete email.dataset.rainbow;
 
-		cancelAnimationFrame(liftFrame);
-		liftFrame = requestAnimationFrame(() => {
-			lift(Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY);
-		});
-
-		setTilt(0, 0);
+		updateMotion(Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY, 0, 0);
 	});
 
 	// Sparkles fly out from a click on the address.

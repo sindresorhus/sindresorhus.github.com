@@ -184,6 +184,15 @@ struct DraftPage<Wrapped: Page>: Page {
 		self.wrapped = wrapped
 	}
 
+	/**
+	Publishes the draft and its social card, with the original Markdown file as the source of the page route.
+	*/
+	func routes(from file: URL) -> [Route] {
+		RouteBuilder.buildExpression(self).map { route in
+			route.path == path ? route.source(.page(file: file)) : route
+		}
+	}
+
 	var path: RoutePath {
 		wrapped.path
 	}

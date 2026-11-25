@@ -9,7 +9,20 @@ struct HTMLRenderer: MarkupWalker {
 	let style: MarkdownDocument.Style
 	let options: MarkdownDocument.Options
 	private(set) var html = ""
-	private(set) var headings = [Heading]()
+	// Unpublished headings reserve their authored IDs and keep links to later headings stable across dates.
+	private var headingRecords = [(heading: Heading, isPublished: Bool)]()
+
+	var headings: [Heading] {
+		headingRecords.filter(\.isPublished).map(\.heading)
+	}
+
+	private var currentHeadingIndex: Int? {
+		headingRecords.lastIndex(where: \.isPublished)
+	}
+
+	private var currentHeading: Heading? {
+		currentHeadingIndex.map { headingRecords[$0].heading }
+	}
 
 	/**
 	The names of the block directives below the last heading, so only the first directive of each name gets the ID of the heading (``MarkdownDocument/Options/BlockDirectiveRenderer/Context/headingID``).
@@ -80,11 +93,6 @@ struct HTMLRenderer: MarkupWalker {
 	Whether the renderer is in the text of a heading, where each word with a hyphen stays on one line (``MarkdownElement/hyphenatedWord``).
 	*/
 	private var isInHeading = false
-
-	/**
-	How many of the next nodes are already rendered: the text and the end tag of a raw `<kbd>`, which are rendered as keys with the start tag.
-	*/
-	private var renderedKeyboardNodes = 0
 
 	/**
 	Where the source is in its file, which gives the lines of its problems and links.
@@ -234,7 +242,7 @@ struct HTMLRenderer: MarkupWalker {
 					let heading = children[index] as? Markdown.Heading,
 					let startHeadingID = sections.startHeadingID
 				{
-					if headings.last?.id == startHeadingID {
+					if currentHeading?.id == startHeadingID {
 						isInSections = true
 					} else if heading.headingLevel < sections.level {
 						isInSections = false
@@ -323,7 +331,7 @@ struct HTMLRenderer: MarkupWalker {
 
 		let kind: MarkdownDocument.Block.Kind = switch block {
 		case is Markdown.Heading:
-			headings.last.map { .heading(level: $0.level, id: $0.id) } ?? .other
+			currentHeading.map { .heading(level: $0.level, id: $0.id) } ?? .other
 		case let directive as BlockDirective:
 			.directive(name: directive.name, lines: lines(of: directive))
 		case is HTMLBlock:
@@ -440,21 +448,22 @@ struct HTMLRenderer: MarkupWalker {
 
 		// The ID is made before the checks below, as a second section with the same text often has the same ID as the first, and one problem is enough.
 		let id = ElementID(customID ?? slugger.slug(for: text))
+		let authoredHeadings = headingRecords.lazy.map(\.heading)
 
 		// A second section with the text of another one shows the text twice in the section navigation, and gets an ID with a number, like `tips-1`, which changes when the first section is renamed. A heading whose ID is another heading's, like a custom ID that is the slug of another heading, is reported below instead, as that error names both headings.
 		if
 			heading.headingLevel == .h2,
 			customID == nil,
 			!text.isEmpty,
-			!headings.contains(where: { $0.id == id }),
-			let other = headings.first(where: { $0.level == .h2 && $0.text == text })
+			!authoredHeadings.contains(where: { $0.id == id }),
+			let other = authoredHeadings.first(where: { $0.level == .h2 && $0.text == text })
 		{
 			let otherPlace = other.line.map { " (line \($0))" } ?? ""
 			reportProblem("The page already has a section “\(other.text)”\(otherPlace). Give the sections different headings.", line: line(of: heading) ?? other.line)
 		}
 
 		// The error names both headings. A heading that the build adds, like a shared question, has no line, so the error is then at the other heading, which is the one to change.
-		if let other = headings.first(where: { $0.id == id }) {
+		if let other = authoredHeadings.first(where: { $0.id == id }) {
 			if
 				line(of: heading) == nil,
 				let otherLine = other.line
@@ -472,7 +481,7 @@ struct HTMLRenderer: MarkupWalker {
 			identity: customID == nil ? .generated(id) : .authored(id),
 			line: line(of: heading)
 		)
-		headings.append(recorded)
+		headingRecords.append((recorded, isPublished: true))
 		directiveNamesBelowHeading = []
 		return recorded
 	}
@@ -568,7 +577,6 @@ struct HTMLRenderer: MarkupWalker {
 		}
 
 		var openSpan = false
-		var isLineStart = false
 
 		for child in paragraph.children {
 			if child is SoftBreak || child is LineBreak {
@@ -578,14 +586,14 @@ struct HTMLRenderer: MarkupWalker {
 				}
 
 				visit(child)
-				isLineStart = true
 				continue
 			}
 
 			if
-				isLineStart,
 				let text = child as? Text,
-				let (marker, rest) = ListLineMarker.split(text.string)
+				let (marker, rest) = ListLineMarker.split(text.string),
+				let previous = child.previousSibling,
+				previous is SoftBreak || previous is LineBreak
 			{
 				html += "<span\(theme.classAttribute(marker.element))>"
 				openSpan = true
@@ -593,8 +601,6 @@ struct HTMLRenderer: MarkupWalker {
 			} else {
 				visit(child)
 			}
-
-			isLineStart = false
 		}
 
 		if openSpan {
@@ -618,11 +624,7 @@ struct HTMLRenderer: MarkupWalker {
 	mutating func visitCodeBlock(_ codeBlock: CodeBlock) {
 		reportUnclosedFence(of: codeBlock)
 
-		// The language is the first word of the info string, like GitHub, and the rest is the name of the file of the code, like `swift Badge.swift`.
-		let info = codeBlock.language?.split(maxSplits: 1, whereSeparator: \.isWhitespace)
-		let language = info?.first.map(String.init)
-		let fileName = info?.dropFirst().first.map { $0.trimmingCharacters(in: .whitespaces) }
-
+		let (language, fileName) = codeBlock.fenceInfo
 		let code = codeBlock.code(removingListTabPaddingFrom: sourceLines(of: codeBlock))
 
 		if let render = options.codeBlock {
@@ -654,12 +656,15 @@ struct HTMLRenderer: MarkupWalker {
 			return
 		}
 
-		// A closing fence has the character of the opening one, and at least as many.
+		// The parser leaves a closing fence out of the code. A fence-like line with too much indentation stays in it.
 		if
 			lines.count > 1,
-			let closing = lines.last?.fenceRun,
+			codeBlock.code.utf8.count(where: { $0 == UInt8(ascii: "\n") }) == lines.count - 2,
+			let closingLine = lines.last,
+			let closing = closingLine.fenceRun,
 			closing.character == opening.character,
-			closing.count >= opening.count
+			closing.count >= opening.count,
+			closingLine.blockContent.dropFirst(closing.count).allSatisfy({ $0 == " " || $0 == "\t" })
 		{
 			return
 		}
@@ -777,7 +782,7 @@ struct HTMLRenderer: MarkupWalker {
 	Every table is a region, so its container can be scrolled with the keyboard. Tables have no caption to name them, so the region is named after the heading above it, and a second table under the same heading gets a number, as each region needs a unique name. A table without a heading with text above it is named “Table”.
 	*/
 	private mutating func tableLabel() -> String {
-		let heading = headings.last?.text ?? ""
+		let heading = currentHeading?.text ?? ""
 		let label = heading.isEmpty ? "Table" : heading
 		let count = tableLabelCounts[label, default: 0] + 1
 		tableLabelCounts[label] = count
@@ -867,8 +872,7 @@ struct HTMLRenderer: MarkupWalker {
 	// MARK: Inlines
 
 	mutating func visitText(_ text: Text) {
-		guard renderedKeyboardNodes == 0 else {
-			renderedKeyboardNodes -= 1
+		guard style != .extended || !text.isRawKeyboardShortcut else {
 			return
 		}
 
@@ -1068,7 +1072,7 @@ struct HTMLRenderer: MarkupWalker {
 		problems += renderer.problems
 		links += renderer.links
 
-		for heading in renderer.headings {
+		for (heading, _) in renderer.headingRecords {
 			reportProblem("A footnote or a note cannot have headings, like “\(heading.text)”, as their IDs could be the same as other IDs of the page.", line: heading.line)
 		}
 
@@ -1392,23 +1396,51 @@ struct HTMLRenderer: MarkupWalker {
 			return
 		}
 
-		let headingID = directiveNamesBelowHeading.insert(blockDirective.name).inserted ? headings.last?.id : nil
-		let iconsBeforeContent = shownLinkIcons
-		let contentHTML = capturingHTML { renderer in
-			for block in content {
-				renderer.visit(block)
+		let render: MarkdownDocument.Options.BlockDirectiveRenderer.WrapContent
+
+		switch renderer.rendering {
+		case .wrap(let wrap):
+			render = wrap
+		case .replace(let replace):
+			do {
+				if let replacement = try replace(arguments) {
+					validateUnpublishedBlocks(content)
+					for attribute in replacement.linkAttributes {
+						recordLink(attribute.value, of: blockDirective)
+					}
+					html += replacement.rawValue + "\n"
+				} else {
+					visitBlocks(content)
+					html += "\n"
+				}
+			} catch {
+				visitBlocks(content)
+				reportProblem("`@\(blockDirective.name)`: \(error)", line: line(of: blockDirective))
 			}
+			return
 		}
 
-		do {
-			let directiveHTML = try renderer.render(arguments, contentHTML, .init(documentOptions: options, headingID: headingID))
+		let headingID = directiveNamesBelowHeading.insert(blockDirective.name).inserted ? currentHeading?.id : nil
+		let iconsBeforeContent = shownLinkIcons
+		let contentHTML = capturingHTML { $0.visitBlocks(content) }
 
-			// An icon of the content that the directive does not show, like a link in a block that shows its content only on some days, is not on the page, so the next link with the icon gets it.
+		do {
+			let directiveHTML = try render(arguments, contentHTML, .init(documentOptions: options, headingID: headingID))
+
+			// An icon that the wrapper leaves out is not on the page, so the next link with the icon gets it.
 			shownLinkIcons = iconsBeforeContent.union(shownLinkIcons.subtracting(iconsBeforeContent).filter { directiveHTML.rawValue.contains($0.rawValue) })
 
 			// The links that the directive renders from its arguments, like the icon of `@TinyApp`, are at its line, so a broken one names it. The content has recorded its own links.
-			for match in (contentHTML.rawValue.isEmpty ? directiveHTML.rawValue : directiveHTML.rawValue.replacing(contentHTML.rawValue, with: "")).matches(of: Self.rawLinkAttribute) {
-				recordLink(String(match.2).decodingHTMLEscapes, of: blockDirective)
+			var childLinks = Dictionary(contentHTML.linkAttributes.map { ($0.value, 1) }, uniquingKeysWith: +)
+
+			for attribute in directiveHTML.linkAttributes {
+				let destination = attribute.value
+				if let count = childLinks[destination], count > 0 {
+					childLinks[destination] = count - 1
+					continue
+				}
+
+				recordLink(destination, of: blockDirective)
 			}
 
 			html += directiveHTML.rawValue + "\n"
@@ -1416,6 +1448,28 @@ struct HTMLRenderer: MarkupWalker {
 			reportProblem("`@\(blockDirective.name)`: \(error)", line: line(of: blockDirective))
 			html += contentHTML.rawValue
 		}
+	}
+
+	private mutating func visitBlocks(_ blocks: [any BlockMarkup]) {
+		for block in blocks {
+			visit(block)
+		}
+	}
+
+	/**
+	Checks the authored content with the same renderer state. Keep links, source diagnostics, and authored heading and footnote identities, so later content can still detect collisions. The hidden output has its own resources and does not publish headings or consume footnote numbers.
+	*/
+	private mutating func validateUnpublishedBlocks(_ blocks: [any BlockMarkup]) {
+		var hidden = self
+		hidden.html = ""
+		PageResources.$current.withValue(PageResources()) {
+			hidden.visitBlocks(blocks)
+		}
+		problems = hidden.problems
+		links = hidden.links
+		definedFootnoteIDs = hidden.definedFootnoteIDs
+		slugger = hidden.slugger
+		headingRecords.append(contentsOf: hidden.headingRecords.dropFirst(headingRecords.count).map { ($0.heading, isPublished: false) })
 	}
 
 	/**
@@ -1506,23 +1560,25 @@ struct HTMLRenderer: MarkupWalker {
 	}
 
 	mutating func visitInlineHTML(_ inlineHTML: InlineHTML) {
-		guard renderedKeyboardNodes == 0 else {
-			renderedKeyboardNodes -= 1
-			return
-		}
-
 		let rawHTML = inlineHTML.rawHTML
 
 		// A raw `<kbd>Cmd+K</kbd>` is three nodes: the start tag, the text, and the end tag. Like GitHub, its keys are split.
 		if
 			style == .extended,
 			rawHTML == "<kbd>",
-			let parent = inlineHTML.parent,
-			let text = parent.child(at: inlineHTML.indexInParent + 1) as? Text,
-			(parent.child(at: inlineHTML.indexInParent + 2) as? InlineHTML)?.rawHTML == "</kbd>"
+			let text = inlineHTML.nextSibling as? Text,
+			text.isRawKeyboardShortcut
 		{
 			html += keyboardShortcutHTML(text.string, line: line(of: inlineHTML)).rawValue
-			renderedKeyboardNodes = 2
+			return
+		}
+
+		if
+			style == .extended,
+			rawHTML == "</kbd>",
+			let text = inlineHTML.previousSibling as? Text,
+			text.isRawKeyboardShortcut
+		{
 			return
 		}
 
@@ -1546,27 +1602,19 @@ struct HTMLRenderer: MarkupWalker {
 	}
 
 	/**
-	The raw HTML with the `href` and `src` of its tags resolved like the destinations of Markdown links (``resolvedDestination(_:of:)``), so a file of the page bundle, like `<img src="screenshot1.jpg">`, works, and the links are recorded at the line of the HTML, which a broken link then names. Limitation: only values in double quotes are found, as the HTML is not parsed.
+	The raw HTML with the `href` and `src` of its tags resolved like the destinations of Markdown links (``resolvedDestination(_:of:)``), so a file of the page bundle, like `<img src="screenshot1.jpg">`, works, and the links are recorded at the line of the HTML, which a broken link then names.
 	*/
 	private mutating func resolvingRawLinks(in rawHTML: String, of markup: any Markup) -> String {
-		guard
-			style == .extended,
-			rawHTML.contains("href=") || rawHTML.contains("src=")
-		else {
+		guard style == .extended else {
 			return rawHTML
 		}
 
-		return rawHTML.replacing(Self.rawLinkAttribute) { match in
-			let destination = String(match.2).decodingHTMLEscapes
+		return HTMLFragment(rawValue: rawHTML).replacingLinkAttributes { attribute in
+			let destination = attribute.value
 			let resolved = resolvedDestination(destination, of: markup)
-			return resolved == destination ? String(match.output.0) : "\(match.1)\(resolved.escapedForHTML)\""
-		}
+			return resolved == destination ? nil : #""\#(resolved.escapedForHTML)""#
+		}.rawValue
 	}
-
-	/**
-	An `href` or `src` attribute of raw HTML in double quotes, like ` src="screenshot1.jpg"`, with the part before the value and the value.
-	*/
-	nonisolated(unsafe) private static let rawLinkAttribute = /(\s(?:href|src)=")([^"]*)"/
 
 	mutating func visitLineBreak(_ lineBreak: LineBreak) {
 		html += "<br>\n"
@@ -1683,7 +1731,7 @@ struct HTMLRenderer: MarkupWalker {
 			return
 		}
 
-		let isBelowHeading = isOnlyDirectives && htmlBlock.followsHeading && !headings.isEmpty
+		let headingIndex = isOnlyDirectives && htmlBlock.followsHeading ? currentHeadingIndex : nil
 		let firstLine = line(of: htmlBlock)
 
 		for (index, comment) in comments.enumerated() {
@@ -1701,13 +1749,13 @@ struct HTMLRenderer: MarkupWalker {
 				continue
 			}
 
-			guard isBelowHeading else {
+			guard let headingIndex else {
 				reportProblem(comment.misplacedMessage, line: line)
 				continue
 			}
 
 			// A second directive with the name would replace the values of the first, like keywords on two lines.
-			guard !headings[headings.count - 1].contains(directive) else {
+			guard !headingRecords[headingIndex].heading.contains(directive) else {
 				reportProblem("The heading already has `@\(comment.name)`. Put all its values in one directive.", line: line)
 				continue
 			}
@@ -1719,7 +1767,7 @@ struct HTMLRenderer: MarkupWalker {
 			}
 
 			do {
-				try headings[headings.count - 1].setDirective(directive, values: comment.values)
+				try headingRecords[headingIndex].heading.setDirective(directive, values: comment.values)
 			} catch {
 				reportProblem("The values of `@\(comment.name)` are invalid: \(error.reason)", line: line)
 			}
@@ -1846,13 +1894,13 @@ extension Markdown.Heading {
 		// Only in text, like when rendering, as code like `` `{#id}` `` is shown as written.
 		guard
 			text.contains("{#"),
-			child(at: childCount - 1) is Text,
-			let match = text.firstMatch(of: String.customHeadingID)
+			let lastText = child(at: childCount - 1) as? Text,
+			let match = lastText.plainString.firstMatch(of: String.customHeadingID)
 		else {
 			return (text.trimmingCharacters(in: .whitespaces), nil)
 		}
 
-		let title = String(text[..<match.range.lowerBound]).trimmingCharacters(in: .whitespaces)
+		let title = text.dropLast(match.0.count).trimmingCharacters(in: .whitespaces)
 		let id = match.1
 
 		guard id.wholeMatch(of: String.customHeadingIDCharacters) != nil else {
@@ -2187,7 +2235,25 @@ extension Substring {
 	}
 }
 
+private extension Text {
+	/**
+	The text and the end tag of a raw keyboard shortcut are rendered with its start tag.
+	*/
+	var isRawKeyboardShortcut: Bool {
+		(previousSibling as? InlineHTML)?.rawHTML == "<kbd>"
+		&& (nextSibling as? InlineHTML)?.rawHTML == "</kbd>"
+	}
+}
+
 extension CodeBlock {
+	/**
+	The language is the first word of the info string, like GitHub, and the rest is the name of the file of the code, like `swift Badge.swift`.
+	*/
+	public var fenceInfo: (language: String?, fileName: String?) {
+		let words = language?.split(maxSplits: 1, whereSeparator: \.isWhitespace)
+		return (words?.first.map(String.init), words?.dropFirst().first.map { $0.trimmingCharacters(in: .whitespaces) })
+	}
+
 	/**
 	The code without the padding left by a partially consumed list indentation tab. Compare with the source so the code keeps any indentation written after the tab.
 	*/

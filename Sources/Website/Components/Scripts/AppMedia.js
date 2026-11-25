@@ -1,6 +1,9 @@
 import {parts, prefersReducedMotion} from '/scripts/dom.js';
 
 class AppMedia extends HTMLElement {
+	// The videos that the visitor paused, which stay paused when they come back into view.
+	#pausedByVisitor = new WeakSet();
+
 	// Stops the observer and the listeners when the element is removed, so connecting it again does not add them twice.
 	#abortController;
 
@@ -14,51 +17,79 @@ class AppMedia extends HTMLElement {
 		this.#abortController.abort();
 	}
 
-	// Demo videos play while they are visible, unless the visitor prefers reduced motion. A click, or Enter or Space, pauses and plays a video, so it can always be stopped (WCAG 2.2.2).
+	// Demo videos play while they are visible in the active tab, unless the visitor prefers reduced motion. A click, or Enter or Space, pauses and plays a video, so it can always be stopped (WCAG 2.2.2).
 	#playVideosInView() {
 		const {signal} = this.#abortController;
 		const videos = this.querySelectorAll('video');
 
-		// The videos that the visitor paused, which stay paused when they come back into view.
-		const pausedByVisitor = new WeakSet();
+		const videosInView = new WeakSet();
 
 		const toggle = video => {
 			if (video.paused) {
-				pausedByVisitor.delete(video);
+				this.#pausedByVisitor.delete(video);
 				video.play().catch(() => {});
 			} else {
-				pausedByVisitor.add(video);
+				this.#pausedByVisitor.add(video);
 				video.pause();
 			}
 		};
 
-		const observer = new IntersectionObserver(entries => {
-			// By the ratio, as the observer also reports when a video starts to show, like the next item that peeks in on phones.
-			for (const {target: video, intersectionRatio} of entries) {
-				const isInView = intersectionRatio >= 0.5;
+		const updatePlayback = video => {
+			if (document.hidden || !videosInView.has(video)) {
+				video.pause();
+			} else if (!prefersReducedMotion && !this.#pausedByVisitor.has(video)) {
+				video.play().catch(() => {});
+			}
+		};
 
-				if (isInView && !prefersReducedMotion && !pausedByVisitor.has(video)) {
-					video.play().catch(() => {});
-				} else if (!isInView) {
-					video.pause();
+		const observer = new IntersectionObserver(entries => {
+			// A batch can report several changes for one video. Only its last ratio controls playback.
+			const latestRatios = new Map(entries.map(({target, intersectionRatio}) => [target, intersectionRatio]));
+			// By the ratio, as the observer also reports when a video starts to show, like the next item that peeks in on phones.
+			for (const [video, intersectionRatio] of latestRatios) {
+				if (intersectionRatio >= 0.5) {
+					videosInView.add(video);
+				} else {
+					videosInView.delete(video);
 				}
+
+				updatePlayback(video);
 			}
 		}, {threshold: 0.5});
 
+		document.addEventListener('visibilitychange', () => {
+			for (const video of videos) {
+				updatePlayback(video);
+			}
+		}, {signal});
+
 		signal.addEventListener('abort', () => {
 			observer.disconnect();
+			// Disconnect stops new observations, but a queued report can still reach the old callback.
+			observer.takeRecords();
+
+			for (const video of videos) {
+				if (!video.paused) {
+					video.pause();
+				}
+			}
 		});
 
 		for (const video of videos) {
 			observer.observe(video);
 
 			// The item shows a play icon while its video is paused.
-			video.addEventListener('play', () => {
-				delete video.parentElement.dataset.state;
-			}, {signal});
-			video.addEventListener('pause', () => {
-				video.parentElement.dataset.state = 'paused';
-			}, {signal});
+			const slide = video.parentElement;
+			const updateIcon = () => {
+				if (video.paused) {
+					slide.dataset.state = 'paused';
+				} else {
+					delete slide.dataset.state;
+				}
+			};
+			updateIcon();
+			video.addEventListener('play', updateIcon, {signal});
+			video.addEventListener('pause', updateIcon, {signal});
 
 			video.addEventListener('click', () => toggle(video), {signal});
 			video.addEventListener('keydown', event => {
@@ -91,6 +122,18 @@ class AppMedia extends HTMLElement {
 		let currentIndex = 0;
 
 		const visibleIndex = () => {
+			// The browser clamps unreachable snap positions to the ends, where the endpoint item can be off-center.
+			const end = carousel.scrollWidth - carousel.clientWidth;
+			if (end > 0) {
+				if (carousel.scrollLeft <= 0) {
+					return 0;
+				}
+
+				if (carousel.scrollLeft >= end - 1) {
+					return items.length - 1;
+				}
+			}
+
 			const center = carousel.getBoundingClientRect().left + (carousel.offsetWidth / 2);
 			let closestIndex = 0;
 			let closestDistance = Number.POSITIVE_INFINITY;

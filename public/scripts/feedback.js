@@ -1,4 +1,4 @@
-import {cloneTemplate, finePointer, isMac, parts, scriptData} from '/scripts/dom.js';
+import {cloneTemplate, finePointer, isComposingKey, isMac, parts, scriptData} from '/scripts/dom.js';
 import {searchKey, filterByWords, wordStarts} from '/scripts/edit-distance.js';
 import {intendedDomain} from '/scripts/email-typos.js';
 
@@ -230,8 +230,12 @@ function addHiddenField(form, name, value) {
 async function addHiddenFields(form) {
 	// The time is set when the form is sent.
 	addHiddenField(form, 'timestamp', '');
+	// The real title of the app, also when the link has its slug, another case, or more than one product parameter.
+	if (parameters.has('product')) {
+		addHiddenField(form, 'product', product);
+	}
 
-	// Every URL parameter is sent along, and some fill in the form.
+	// URL parameters are sent along when their names are available, and some fill in the form.
 	for (const [key, value] of parameters) {
 		if (key === 'emailField') {
 			// The default value, so the address of the link comes back when the form empties itself after Back from the sent message.
@@ -241,11 +245,8 @@ async function addHiddenFields(form) {
 			form.elements.message.setSelectionRange(0, 0);
 			// Setting the value fires no `input` event, so the related help and the crash warning would wait for the visitor to type.
 			form.elements.message.dispatchEvent(new Event('input'));
-		} else if (key === 'product') {
-			// The real title of the app, also when the link has its slug or another case.
-			addHiddenField(form, key, product);
-		} else if (key !== 'metadata' && !form.elements.namedItem(key)) {
-			// Not a parameter with the name of a field of the form, like `email` or `timestamp`, as a second field with the name would replace the value of the visitor, and `form.elements.email` would be a list.
+		} else if (key !== 'metadata' && !(key in form) && !form.elements.namedItem(key)) {
+			// A second field with a name like `email` would turn `form.elements.email` into a list. A field named `reset` would hide the method on the form itself.
 			addHiddenField(form, key, value);
 		}
 	}
@@ -282,7 +283,7 @@ function setUpEmailTypoDetection(emailInput) {
 
 		const incorrectWarning = isDone ? 'Your email address looks incorrect.' : undefined;
 		const localPart = email.slice(0, atIndex);
-		if (localPart.endsWith('-') || localPart.startsWith('.') || localPart.endsWith('.') || localPart.includes('..')) {
+		if (localPart.startsWith('.') || localPart.endsWith('.') || localPart.includes('..')) {
 			return incorrectWarning;
 		}
 
@@ -383,7 +384,7 @@ function setUpAppFilter() {
 
 	// Enter opens the first app that shows, like a search. Not while an input method composes a word, or without a filter.
 	filter.addEventListener('keydown', event => {
-		if (event.key === 'Enter' && !event.isComposing && filter.value.trim()) {
+		if (event.key === 'Enter' && !isComposingKey(event) && filter.value.trim()) {
 			shownItems[0]?.item.querySelector('a').click();
 		}
 	});
@@ -493,10 +494,11 @@ if (document.documentElement.hasAttribute('data-sent')) {
 	}
 
 	window.addEventListener('pageshow', event => {
-		if (!event.persisted) {
+		if (!event.persisted || submitButton.dataset.state !== 'sending') {
 			return;
 		}
 
+		// Back from a send clears its state. Pending browser details still own the initial disabled state.
 		enableSubmitButton();
 
 		// After Back from the sent message, the form is emptied, so the visitor does not send the same message again. A send that failed, like when the browser is offline, keeps the text.

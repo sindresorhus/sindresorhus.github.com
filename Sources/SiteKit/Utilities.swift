@@ -5,6 +5,7 @@ import ImageIO
 import Subprocess
 import Synchronization
 import System
+import UniformTypeIdentifiers
 
 extension Sequence<UInt8> {
 	/**
@@ -292,7 +293,7 @@ extension URL {
 	Whether the URL is in the directory or its subdirectories. Symbolic links of the directories are resolved first, like in ``path(relativeTo:)``, so a symbolic link to a file is where the link is.
 	*/
 	public func isInside(_ directory: URL) -> Bool {
-		pathWithResolvedParent.hasPrefix(directory.resolvedDirectoryPath)
+		pathWithResolvedParent.index(afterPathPrefix: directory.resolvedDirectoryPath) != nil
 	}
 
 	/**
@@ -314,19 +315,18 @@ extension URL {
 	*/
 	public func path(relativeTo directory: URL) -> String {
 		let path = pathWithResolvedParent
-		let directoryPath = directory.resolvedDirectoryPath
 
-		guard path.hasPrefix(directoryPath) else {
+		guard let start = path.index(afterPathPrefix: directory.resolvedDirectoryPath) else {
 			return lastPathComponent
 		}
 
-		return String(path.dropFirst(directoryPath.count))
+		return String(decoding: path.utf8[start...], as: UTF8.self)
 	}
 
 	/**
 	The path with symbolic links of the directories resolved, but not of the file itself, so a symbolic link to a file keeps its own name and place.
 	*/
-	private var pathWithResolvedParent: String {
+	var pathWithResolvedParent: String {
 		deletingLastPathComponent().resolvingSymlinksInPath().appending(path: lastPathComponent).path(percentEncoded: false)
 	}
 
@@ -335,7 +335,7 @@ extension URL {
 	*/
 	private var resolvedDirectoryPath: String {
 		let path = resolvingSymlinksInPath().path(percentEncoded: false)
-		return path.hasSuffix("/") ? path : path + "/"
+		return path.utf8.last == UInt8(ascii: "/") ? path : path + "/"
 	}
 
 	/**
@@ -364,7 +364,7 @@ extension String {
 	*/
 	public var servedFileCandidates: [PublishedFilePath] {
 		let urlPath = removingPercentEncoding ?? self
-		let components = urlPath.split(separator: "/", omittingEmptySubsequences: true).filter { $0 != "." }
+		let components = urlPath.slashSeparatedComponents().filter { $0 != "." }
 
 		guard
 			!urlPath.contains("\0"),
@@ -377,7 +377,7 @@ extension String {
 
 		guard
 			!relative.isEmpty,
-			!urlPath.hasSuffix("/")
+			urlPath.utf8.last != UInt8(ascii: "/")
 		else {
 			return [PublishedFilePath(relative.isEmpty ? "index.html" : "\(relative)/index.html")]
 		}
@@ -504,12 +504,13 @@ public struct ImageMetadata: Sendable {
 }
 
 /**
-The values that were read from files (``Foundation/URL/cachedValue(using:)``), by the file, its size and modification date, and the name and type of the value.
+The values that were read from files (``Foundation/URL/cachedValue(using:)``), by the requested file, its resolved target and stamp, and the name and type of the value.
 */
 private let fileValues = Mutex<[FileValueKey: any Sendable]>([:])
 
 private struct FileValueKey: Hashable {
 	let file: URL
+	let target: URL
 	let stamp: FileStamp
 	let name: String
 	let valueType: ObjectIdentifier
@@ -559,12 +560,19 @@ extension FileRead where Value == URL?, Failure == any Error {
 
 extension URL {
 	/**
-	A value that is read from the file, like the size of an image, read once per name and value type for each version of the file (its size and modification date) in the process. `website serve` loads the content again for each rebuild, so it only reads the images that changed. A read that throws is not kept.
+	A value that is read from the file, like the size of an image, read once per name and value type for each version of the file in the process. The version includes the link target, its size, and its modification date. `website serve` loads the content again for each rebuild, so it only reads the images that changed. A read that throws or sees the file change is not kept.
 
 	- Parameter operation: The operation that owns the cache identity and reader, like `.imageSize`.
 	*/
 	public func cachedValue<Value, Failure>(using operation: FileRead<Value, Failure>) async throws(Failure) -> Value {
-		let key = FileValueKey(file: self, stamp: FileStamp(self), name: operation.name, valueType: ObjectIdentifier(Value.self))
+		let target = resolvingSymlinksInPath()
+		let key = FileValueKey(
+			file: self,
+			target: target,
+			stamp: FileStamp(target),
+			name: operation.name,
+			valueType: ObjectIdentifier(Value.self)
+		)
 
 		if
 			let stored = fileValues.withLock({ $0[key] }),
@@ -574,7 +582,14 @@ extension URL {
 		}
 
 		let value = try await operation.read(self)
-		fileValues.withLock { $0[key] = value as any Sendable }
+
+		if
+			resolvingSymlinksInPath() == target,
+			FileStamp(target) == key.stamp
+		{
+			fileValues.withLock { $0[key] = value as any Sendable }
+		}
+
 		return value
 	}
 
@@ -586,7 +601,13 @@ extension URL {
 	It runs `cjxl` (`brew install jpeg-xl`), which throws when it is missing. The copy is cached in the directory by a hash of the bytes of the image and the options, so an image is only encoded again when it changes.
 	*/
 	public func jpegXLVersion(cacheDirectory: URL) async throws -> URL? {
-		let data = try Data(contentsOf: self)
+		try await jpegXLVersion(of: Data(contentsOf: self), cacheDirectory: cacheDirectory)
+	}
+
+	/**
+	A JPEG XL copy of bytes the caller already has. The URL gives the expected image format and the path for errors. The file at the URL is not read.
+	*/
+	public func jpegXLVersion(of data: Data, cacheDirectory: URL) async throws -> URL? {
 		let isJPEG = ["jpg", "jpeg"].contains(pathExtension.lowercased())
 
 		// Before `cjxl`, whose error for a JPEG with the extension of a PNG is about its options, and which encodes a PNG with the extension of a JPEG without a word. A PNG starts with `89 50 4E 47`, and a JPEG with `FF D8 FF`.
@@ -622,19 +643,25 @@ extension URL {
 
 		try cacheDirectory.createDirectory()
 
+		let temporaryName = "\(key)-\(UUID().uuidString)"
+		let temporaryInput = cacheDirectory.appending(path: "\(temporaryName)-input.\(pathExtension)")
 		// To a temporary file first, so an encode that stops halfway does not leave a broken copy in the cache.
-		let temporaryOutput = cacheDirectory.appending(path: "\(key)-\(UUID().uuidString).jxl")
+		let temporaryOutput = cacheDirectory.appending(path: "\(temporaryName).jxl")
 
 		defer {
+			try? temporaryInput.removeIfExists()
 			try? temporaryOutput.removeIfExists()
 		}
+
+		// Give the encoder the same bytes used for the cache key, even if the image file changes.
+		try data.write(to: temporaryInput)
 
 		let result: ExecutionResult<Void, DiscardedOutput, StringOutput<UTF8>>
 
 		do {
 			result = try await run(
 				.name("cjxl"),
-				arguments: Arguments(["--quiet"] + options + [path(percentEncoded: false), temporaryOutput.path(percentEncoded: false)]),
+				arguments: Arguments(["--quiet"] + options + [temporaryInput.path(percentEncoded: false), temporaryOutput.path(percentEncoded: false)]),
 				output: .discarded,
 				error: .string(limit: 65_536)
 			)
@@ -732,6 +759,20 @@ extension CGImageSource {
 	}
 
 	/**
+	Reads an image source from bytes that the caller already has.
+	*/
+	public static func read(_ data: Data) -> CGImageSource? {
+		CGImageSourceCreateWithData(data as CFData, nil)
+	}
+
+	/**
+	The image type that ImageIO recognizes in the source data.
+	*/
+	public var contentType: UTType? {
+		CGImageSourceGetType(self).flatMap { UTType($0 as String) }
+	}
+
+	/**
 	The first image's header metadata, without decoding the raster.
 	*/
 	public var metadata: ImageMetadata? {
@@ -816,19 +857,45 @@ extension String {
 	}
 
 	/**
-	The text of an HTML attribute value or element, with the escapes that HTML writes decoded, like `&amp;` to `&`. `&amp;` is last, so `&amp;lt;` is `&lt;`, not `<`.
+	The text of an HTML attribute value or element, with basic named and numeric character references decoded once. For example, `&amp;lt;` becomes `&lt;`.
 	*/
 	public var decodingHTMLEscapes: String {
-		guard contains("&") else {
+		guard utf8.contains(UInt8(ascii: "&")) else {
 			return self
 		}
 
-		return replacing("&lt;", with: "<")
-			.replacing("&gt;", with: ">")
-			.replacing("&quot;", with: "\"")
-			.replacing("&#39;", with: "'")
-			.replacing("&amp;", with: "&")
+		// HTML recognizes entity delimiters even when a combining mark joins the semicolon.
+		return replacing(Self.htmlCharacterReference) { match in
+			switch match.0 {
+			case "&amp;":
+				return "&"
+			case "&lt;":
+				return "<"
+			case "&gt;":
+				return ">"
+			case "&quot;":
+				return "\""
+			case "&apos;":
+				return "'"
+			default:
+				break
+			}
+
+			let value = (match.1 ?? match.2).flatMap { UInt32($0, radix: match.1 == nil ? 10 : 16) }
+			guard let value, value != 0, let scalar = Unicode.Scalar(value) else {
+				return "\u{FFFD}"
+			}
+
+			// HTML interprets numeric references in this range as Windows-1252.
+			if (0x80...0x9F).contains(value) {
+				return String(bytes: [UInt8(value)], encoding: .windowsCP1252) ?? String(scalar)
+			}
+
+			return String(scalar)
+		}
 	}
+
+	nonisolated(unsafe) private static let htmlCharacterReference = /(?i:&#x([0-9a-f]+));?|&#([0-9]+);?|&(?:amp|lt|gt|quot|apos);/.matchingSemantics(.unicodeScalar)
 
 	/**
 	The text with typographic punctuation instead of the typewriter one, for text from others that is not Markdown, like an App Store review: typographic quotes and apostrophes instead of straight ones, like “it’s” for "it's", an en dash for a hyphen or two with a space on both sides, like “Simple – fast” for "Simple - fast", and an ellipsis for three periods. A quote at the start or after a space or an opening bracket opens, and any other closes, so an apostrophe in a word is ’. A hyphen in a word, like “pre-select”, stays.
@@ -879,15 +946,33 @@ extension String {
 		// The bytes are read with `withUTF8`, which is much faster than the `utf8` view in a debug build.
 		var text = self
 
-		return text.withUTF8 { bytes in
-			var hash: UInt64 = 0xCBF2_9CE4_8422_2325
+		return text.withUTF8 { UnsafeRawBufferPointer($0).stableHash }
+	}
+}
 
-			for byte in bytes {
-				hash = (hash ^ UInt64(byte)) &* 0x100_0000_01B3
-			}
-
-			return hash
+extension Data {
+	/**
+	A hash of the exact bytes that is the same in every process (FNV-1a).
+	*/
+	public var stableHash: UInt64 {
+		withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+			bytes.stableHash
 		}
+	}
+}
+
+private extension UnsafeRawBufferPointer {
+	/**
+	The FNV-1a hash shared by strings and raw data.
+	*/
+	var stableHash: UInt64 {
+		var hash: UInt64 = 0xCBF2_9CE4_8422_2325
+
+		for byte in self {
+			hash = (hash ^ UInt64(byte)) &* 0x100_0000_01B3
+		}
+
+		return hash
 	}
 }
 

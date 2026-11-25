@@ -66,7 +66,7 @@ Your clocks never leave your device. The time zone search uses Apple Maps throug
 - The +1/−1 indicator shows when a time zone is in a different day.
 - Press ++Command+Plus++ when the time zone window is open to quickly add a new time zone.
 - Choose “Go to Date & Time…” in the `…` menu (++Command+G++) to see all time zones at an exact date and time.
-- Press ++◀++/++▶++ for 1-hour steps and ++▲++/++▼++ for 15-minute steps when time travelling.
+- Press ++◀++/++▶++ for 1-hour steps and ++▲++/++▼++ for 15-minute steps when time traveling.
 
 ## Frequently Asked Questions {#faq}
 
@@ -112,7 +112,7 @@ No. Digital only.
 
 ### Can you reduce the space between menu bar clocks? {#can-you-reduce-the-space-between-menu-bar-clocks}
 
-The spacing is controlled by the system. To make the clocks narrower, turn off “Show minutes in menu bar clocks” in the settings. On macOS 26, you can also use [Menu Bar Spacing](/menu-bar-spacing) to change the spacing for all items. It does not work on macOS 27.
+The spacing is controlled by the system. To make the clocks narrower, turn off “Show minutes in menu bar clocks” in the settings. If you use an [older version of Zone Bar](#older-versions) on macOS 26, you can use [Menu Bar Spacing](/menu-bar-spacing) to change the spacing for all items. Menu Bar Spacing does not work on macOS 27.
 
 ### Can you add widgets? {#can-you-add-widgets}
 

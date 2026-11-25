@@ -1,3 +1,4 @@
+import Elementary
 import Foundation
 import SiteKit
 import Testing
@@ -10,6 +11,47 @@ Runs the scripts of the pages in WebKit, the engine of most visitors, as the oth
 */
 @MainActor
 struct PageScriptTests {
+	@Test
+	func `the random pages use published destinations and fall back to their own lists`() async throws {
+		let webView = try await Self.makeWebView()
+		#expect(try await webView.loadingErrors(of: RoutePath.faq.description) == [])
+
+		let firstApp = try await App(frontmatter: "appStoreID: 1")
+		let secondApp = try await App(frontmatter: "appStoreID: 2", slug: "other")
+		let archivedApp = try await App(frontmatter: "isArchived: true", slug: "archived")
+		let firstGuide = try await Guide(markdown: Guide.testMarkdown(), slug: "first-guide")
+		let secondGuide = try await Guide(markdown: Guide.testMarkdown(), slug: "second-guide")
+		let firstResolved = try #require(Guide.Resolved(guide: firstGuide, apps: [firstApp]))
+		let secondResolved = try #require(Guide.Resolved(guide: secondGuide, apps: [firstApp]))
+		let several = SiteContent.test(apps: [firstApp, secondApp, archivedApp], guides: [firstResolved, secondResolved])
+		let single = SiteContent.test(apps: [firstApp], guides: [firstResolved])
+		let empty = SiteContent.test(apps: [archivedApp])
+
+		func redirect(_ kind: RandomPage.Kind, in content: SiteContent, referrer: String = "") async throws -> String {
+			let page = RandomPage(kind: kind, content: content)
+			let head = page.head.render()
+			let script = try #require(head.scriptTags.first { $0.type == nil && $0.source == nil })
+
+			return try await webView.result(of: #"""
+			let destination;
+			const document = new DOMParser().parseFromString(head, 'text/html');
+			Object.defineProperty(document, 'referrer', {value: referrer});
+			const location = {href, origin: new URL(href).origin, replace: value => { destination = value; }};
+			const Math = {floor: window.Math.floor, random: () => 0};
+			\#(script.body)
+			return destination;
+			"""#, arguments: ["href": page.path.absoluteURL.absoluteString, "referrer": referrer, "head": head])
+		}
+
+		#expect(try await redirect(.app, in: several, referrer: "https://sindresorhus.com/test/privacy-policy") == "/other#another-random-app")
+		#expect(try await redirect(.app, in: single, referrer: "https://sindresorhus.com/test") == "/test#another-random-app")
+		#expect(try await redirect(.app, in: empty) == "/apps")
+		#expect(try await redirect(.guide, in: several, referrer: "https://sindresorhus.com/guides/first-guide?from=test") == "/guides/second-guide")
+		#expect(try await redirect(.guide, in: several, referrer: "https://example.com/guides/first-guide") == "/guides/first-guide")
+		#expect(try await redirect(.guide, in: single, referrer: "https://sindresorhus.com/guides/first-guide") == "/guides/first-guide")
+		#expect(try await redirect(.guide, in: empty) == "/guides")
+	}
+
 	@Test(arguments: ["simple-color-palette", "ds-store-inspector"])
 	func `app back links fit on a phone with enlarged text`(slug: String) async throws {
 		let webView = try await Self.makeWebView()
@@ -92,6 +134,10 @@ struct PageScriptTests {
 		#expect(withTypo == ["Gifski"])
 		let withPunctuation: [String] = try await webView.result(of: visibleApps, arguments: ["query": "dsstore"])
 		#expect(withPunctuation == ["DS_Store Inspector"])
+		let afterUnderscore: [String] = try await webView.result(of: visibleApps, arguments: ["query": "store"])
+		#expect(afterUnderscore.contains("DS_Store Inspector"))
+		let afterHyphen: [String] = try await webView.result(of: visibleApps, arguments: ["query": "quality"])
+		#expect(afterHyphen.contains("Gifski"))
 
 		// A word matches only at the start of a word, so “ai” does not find an app with “remaining” in its subtitle.
 		let atWordStart: [String] = try await webView.result(of: visibleApps, arguments: ["query": "ai"])
@@ -112,14 +158,99 @@ struct PageScriptTests {
 		#expect(product == "System Color Picker")
 	}
 
-	@Test(arguments: ["data", "icon"])
-	func `Escape cancels a link preview while its data or icon loads`(delayedResource: String) async throws {
+	@Test(arguments: ["MacIntel", "Win32"])
+	func `feedback notes link to System Settings only on a Mac`(platform: String) async throws {
+		let webView = try await Self.makeWebView()
+		webView.configuration.userContentController.addUserScript(WKUserScript(
+			source: "Object.defineProperty(navigator, 'platform', {value: '\(platform)'});",
+			injectionTime: .atDocumentStart,
+			forMainFrameOnly: true
+		))
+
+		#expect(try await webView.loadingErrors(of: RoutePath.feedback.description + "?product=Velja") == [])
+		let isLinked: Bool = try await webView.result(of: #"""
+		const notes = document.querySelector('#feedback-notes');
+
+		if (!notes.textContent.replaceAll('\u00A0', ' ').includes('System Settings › Privacy & Security › Files & Folders › Velja')) {
+			throw new Error('Missing System Settings path');
+		}
+
+		return Boolean(notes.querySelector('a[href^="x-apple.systempreferences:"]'));
+		"""#)
+		#expect(isLinked == (platform == "MacIntel"))
+	}
+
+	@Test(arguments: [false, true])
+	func `a fresh FAQ link opens its question and a saved closed question stays closed`(hasSavedState: Bool) async throws {
+		let webView = try await Self.makeWebView()
+
+		if hasSavedState {
+			webView.configuration.userContentController.addUserScript(WKUserScript(source: "history.replaceState({openSections: [], scrollPosition: 0}, '');", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+		}
+
+		#expect(try await webView.loadingErrors(of: RoutePath.faq.description + "#refund") == [])
+		let isQuestionOpen: Bool = try await webView.result(of: "return document.getElementById('refund').open;")
+		#expect(isQuestionOpen == !hasSavedState)
+	}
+
+	@Test
+	func `search keyboard navigation follows the results after showing more`() async throws {
+		let webView = try await Self.makeWebView()
+		let index = SiteSearch.index(for: Site(content: try await SiteContent.website))
+		webView.configuration.userContentController.addUserScript(WKUserScript(
+			source: """
+			const originalFetch = window.fetch.bind(window);
+			window.fetch = (url, ...options) => url === '\(SiteSearch.indexPath)' && options[0]?.cache === 'no-cache'
+				? Promise.resolve({ok: true, json: async () => (\(String(decoding: index, as: UTF8.self)))})
+				: originalFetch(url, ...options);
+			""",
+			injectionTime: .atDocumentStart,
+			forMainFrameOnly: true
+		))
+		#expect(try await webView.loadingErrors(of: RoutePath.faq.description) == [])
+
+		let states: [Bool] = try await webView.result(of: """
+		const search = document.querySelector('site-search');
+		const part = name => search.querySelector(`[data-part="${name}"]`);
+		const results = part('results');
+		const field = part('field');
+		const controls = () => [...results.querySelectorAll('a, button')];
+		const press = key => field.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true}));
+		part('button').click();
+		for (let attempt = 0; attempt < 50 && !results.firstElementChild; attempt++) {
+			await new Promise(resolve => setTimeout(resolve, 20));
+		}
+		field.value = 'menu bar';
+		field.dispatchEvent(new Event('input'));
+		field.focus();
+		press('ArrowDown');
+		const states = [document.activeElement === controls()[0]];
+		const more = results.querySelector('button');
+		const index = controls().indexOf(more);
+		more.click();
+		states.push(document.activeElement === controls()[index] && controls()[index].matches('a'));
+		let opened;
+		results.addEventListener('click', event => {
+			event.preventDefault();
+			opened = event.target;
+		});
+		field.focus();
+		press('Enter');
+		states.push(opened === controls()[0]);
+		return states;
+		""")
+
+		#expect(states == [true, true, true])
+	}
+
+	@Test(arguments: ["data", "icon"], ["escape", "pagehide"])
+	func `dismissal cancels a link preview while its data or icon loads`(delayedResource: String, dismissal: String) async throws {
 		let webView = try await Self.makeWebView()
 		webView.configuration.userContentController.addUserScript(WKUserScript(source: """
 		const originalMatchMedia = window.matchMedia.bind(window);
 		window.matchMedia = query => query === '(hover: hover) and (pointer: fine)' ? {matches: true} : originalMatchMedia(query);
 		window.fetch = () => new Promise(resolve => {
-			window.finishPreviewData = () => resolve({json: async () => ({'/dato': {name: 'Dato', icon: '/dato/icon.png', facts: 'macOS'}})});
+			window.finishPreviewData = () => resolve(Response.json({'/dato': {name: 'Dato', icon: '/dato/icon.png', facts: 'macOS'}}));
 		});
 		HTMLImageElement.prototype.decode = () => new Promise(resolve => {
 			window.finishPreviewIcon = resolve;
@@ -135,19 +266,27 @@ struct PageScriptTests {
 		link.textContent = 'Dato';
 		container.append(link);
 		document.body.append(container);
-		// Escape leaves the pointer on the link. Synthetic pointer events do not set :hover.
+		// Dismissal can happen with the pointer still on the link. Synthetic pointer events do not set :hover.
 		const originalMatches = link.matches.bind(link);
 		link.matches = selector => selector === ':hover' || originalMatches(selector);
 		const enter = () => link.dispatchEvent(new PointerEvent('pointerover', {bubbles: true, pointerType: 'mouse'}));
 		const wait = () => new Promise(resolve => setTimeout(resolve, 500));
+		const otherLink = link.cloneNode();
+		container.append(otherLink);
 		enter();
+		// A second pointer can leave an unrelated link while the mouse is still on this one.
+		otherLink.dispatchEvent(new PointerEvent('pointerout', {bubbles: true, pointerType: 'touch'}));
 		await wait();
 		if (delayedResource === 'icon') {
 			finishPreviewData();
 			await wait();
 		}
 		const states = [typeof (delayedResource === 'data' ? window.finishPreviewData : window.finishPreviewIcon) === 'function'];
-		document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+		if (dismissal === 'escape') {
+			document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+		} else {
+			window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}));
+		}
 		if (delayedResource === 'data') {
 			finishPreviewData();
 			await wait();
@@ -160,10 +299,12 @@ struct PageScriptTests {
 		enter();
 		await wait();
 		states.push(Boolean(document.querySelector('[popover]:popover-open')));
+		link.dispatchEvent(new PointerEvent('pointerout', {bubbles: true, pointerType: 'mouse'}));
+		states.push(Boolean(document.querySelector('[popover]:popover-open')));
 		return states;
-		""", arguments: ["delayedResource": delayedResource])
+		""", arguments: ["delayedResource": delayedResource, "dismissal": dismissal])
 
-		#expect(states == [true, false, true])
+		#expect(states == [true, false, true, false])
 	}
 
 	@Test
@@ -330,6 +471,22 @@ struct PageScriptTests {
 		#expect(emailFieldCount == 1)
 	}
 
+	@Test
+	func `extra feedback parameters preserve the form controls and methods`() async throws {
+		let webView = try await Self.makeWebView()
+		let parameters = "&utm_source=app&addEventListener=unused&reset=unused"
+		#expect(try await webView.loadingErrors(of: Self.feedbackPath + parameters) == [])
+
+		let canSubmit: Bool = try await webView.result(of: """
+		const form = document.querySelector('#feedback-form');
+		return !document.querySelector('#submit-button').disabled
+			&& new FormData(form).get('utm_source') === 'app'
+			&& typeof form.addEventListener === 'function'
+			&& typeof form.reset === 'function';
+		""")
+		#expect(canSubmit)
+	}
+
 	/**
 	While the visitor types, an address that is not complete yet, like `anna@fastm`, gets no warning. It does when the visitor leaves the field.
 	*/
@@ -363,6 +520,55 @@ struct PageScriptTests {
 		let metadata = try await webView.evaluateJavaScript("document.querySelector('input[name=\"metadata\"]')?.value ?? ''") as? String
 		#expect(metadata?.hasPrefix("OS: ") == true)
 		#expect(metadata?.contains("\nBrowser: ") == true)
+	}
+
+	@Test
+	func `restoring feedback only unlocks a send and waits for pending browser details`() async throws {
+		let webView = try await Self.makeWebView()
+		webView.configuration.userContentController.addUserScript(WKUserScript(
+			source: """
+			Object.defineProperty(navigator, 'userAgentData', {value: {
+				platform: 'macOS',
+				getHighEntropyValues: () => new Promise(resolve => {
+					window.finishBrowserDetails = resolve;
+				}),
+			}});
+			""",
+			injectionTime: .atDocumentStart,
+			forMainFrameOnly: true
+		))
+		#expect(try await webView.loadingErrors(of: Self.feedbackPath) == [])
+
+		let restoredStates: [String: [Bool]] = try await webView.result(of: """
+		const form = document.querySelector('#feedback-form');
+		const button = document.querySelector('#submit-button');
+		const restore = () => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+		const states = [button.disabled];
+		form.elements.message.value = 'Unsent draft';
+		sessionStorage.setItem('feedback-sent', '1');
+		restore();
+		const draft = [form.elements.message.value === 'Unsent draft', sessionStorage.getItem('feedback-sent') === '1'];
+		states.push(button.disabled);
+		window.finishBrowserDetails({platformVersion: '27.0'});
+		await new Promise(resolve => setTimeout(resolve, 0));
+		states.push(button.disabled);
+		form.dispatchEvent(new Event('submit', {bubbles: true}));
+		states.push(button.disabled);
+		restore();
+		states.push(button.disabled);
+		const sent = [form.elements.message.value === '', sessionStorage.getItem('feedback-sent') === null];
+
+		form.elements.message.value = 'Retry later';
+		form.dispatchEvent(new Event('submit', {bubbles: true}));
+		restore();
+		const failed = [form.elements.message.value === 'Retry later', !button.disabled];
+		return {states, draft, sent, failed};
+		""")
+
+		#expect(restoredStates["states"] == [true, true, false, true, false])
+		#expect(restoredStates["draft"] == [true, true])
+		#expect(restoredStates["sent"] == [true, true])
+		#expect(restoredStates["failed"] == [true, true])
 	}
 
 	private static let feedbackPath = RoutePath.feedback.description + "?product=Dato"

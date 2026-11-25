@@ -5,6 +5,27 @@ The HTTP or HTTPS origin of a site hosted at its root, without credentials, a pr
 */
 public struct SiteOrigin: Hashable, Sendable, CustomStringConvertible {
 	public let url: URL
+	private let scheme: WebScheme
+
+	private enum WebScheme: String, Sendable {
+		case http
+		case https
+
+		/**
+		Reads the scheme of a web URL without regard to case.
+		*/
+		init?(_ name: String?) {
+			self.init(rawValue: name?.lowercased() ?? "")
+		}
+
+		/**
+		Treats an explicit default port as equivalent to an omitted port.
+		*/
+		func nondefaultPort(_ port: Int?) -> Int? {
+			let defaultPort = self == .https ? 443 : 80
+			return port == defaultPort ? nil : port
+		}
+	}
 
 	/**
 	Checks a code-owned site origin. Use the validating initializer for configuration or other external input.
@@ -23,8 +44,7 @@ public struct SiteOrigin: Hashable, Sendable, CustomStringConvertible {
 	public init(validating url: URL) throws(ContentError) {
 		guard
 			var components = URLComponents(url: url, resolvingAgainstBaseURL: true),
-			let scheme = components.scheme?.lowercased(),
-			["http", "https"].contains(scheme),
+			let scheme = WebScheme(components.scheme),
 			let host = components.host,
 			!host.isEmpty,
 			components.user == nil,
@@ -36,7 +56,7 @@ public struct SiteOrigin: Hashable, Sendable, CustomStringConvertible {
 			throw ContentError(reason: "Must be an HTTP or HTTPS site origin without credentials, a prefix path, a query, or a fragment, got “\(url.absoluteString)”.")
 		}
 
-		components.scheme = scheme
+		components.scheme = scheme.rawValue
 		components.host = host.lowercased()
 		components.path = ""
 
@@ -45,6 +65,33 @@ public struct SiteOrigin: Hashable, Sendable, CustomStringConvertible {
 		}
 
 		self.url = normalized
+		self.scheme = scheme
+	}
+
+	/**
+	Whether the URL has the same scheme, host, and effective port as this origin.
+	*/
+	public func isSameOrigin(as destination: URL) -> Bool {
+		WebScheme(destination.scheme) == scheme && matchesHostAndPort(of: destination, scheme: scheme)
+	}
+
+	/**
+	Whether the URL is served by this site for link checking, where HTTP and HTTPS can both refer to the site.
+	*/
+	func matchesWebHostAndPort(of destination: URL) -> Bool {
+		guard let destinationScheme = WebScheme(destination.scheme) else {
+			return false
+		}
+
+		return matchesHostAndPort(of: destination, scheme: destinationScheme)
+	}
+
+	/**
+	Compares the host and nondefault port, with the default determined by each URL's scheme.
+	*/
+	private func matchesHostAndPort(of destination: URL, scheme destinationScheme: WebScheme) -> Bool {
+		destination.host()?.lowercased() == url.host()
+			&& destinationScheme.nondefaultPort(destination.port) == scheme.nondefaultPort(url.port)
 	}
 
 	public var description: String {
@@ -78,18 +125,25 @@ public struct RoutePath: Hashable, Sendable, CustomStringConvertible, ValidatedV
 	}
 
 	/**
+	A decoded URL path, where escaped spaces and URL punctuation are part of the path.
+	*/
+	init(validatingDecodedPath path: String) throws(ContentError) {
+		try self.init(structure: path, isFromContent: false)
+	}
+
+	/**
 	The path with the checks that every path needs.
 	*/
 	private init(structure path: String, isFromContent: Bool) throws(ContentError) {
-		guard path.hasPrefix("/") else {
+		guard path.utf8.first == UInt8(ascii: "/") else {
 			throw ContentError(reason: "Must be a path that starts with “/”, got “\(path)”.")
 		}
 
-		guard !isFromContent || !path.contains(where: { " ?#%".contains($0) }) else {
+		guard !isFromContent || !path.unicodeScalars.contains(where: { " ?#%".unicodeScalars.contains($0) }) else {
 			throw ContentError(reason: "Must not have a space, “?”, “#”, or “%”, which a link must encode, got “\(path)”.")
 		}
 
-		let components = path.split(separator: "/")
+		let components = path.slashSeparatedComponents()
 
 		guard !components.contains(where: { $0 == "." || $0 == ".." }) else {
 			throw ContentError(reason: "Must not have “.” or “..” in it, got “\(path)”.")
@@ -110,14 +164,14 @@ public struct RoutePath: Hashable, Sendable, CustomStringConvertible, ValidatedV
 	Whether the path is the other path or inside it, by whole components: `/blog/post` starts with `/blog`, but `/blogroll` does not.
 	*/
 	public func starts(with other: Self) -> Bool {
-		other == .root || self == other || description.hasPrefix(other.description + "/")
+		relativePathStart(to: other) != nil
 	}
 
 	/**
 	Appends one path component, like a slug.
 	*/
 	public func appending(_ component: String) -> Self {
-		precondition(!component.isEmpty && !component.contains("/"), "A path component cannot be empty or contain “/”: \(component)")
+		precondition(!component.isEmpty && !component.utf8.contains(UInt8(ascii: "/")), "A path component cannot be empty or contain “/”: \(component)")
 		return Self(self == .root ? "/\(component)" : "\(description)/\(component)")
 	}
 
@@ -132,16 +186,16 @@ public struct RoutePath: Hashable, Sendable, CustomStringConvertible, ValidatedV
 	The path without its last component, like `/blog/post` for `/blog/post/image.png`, or the root for a path with one component, like `/about`, and for the root.
 	*/
 	var parent: Self {
-		Self("/" + description.split(separator: "/").dropLast().joined(separator: "/"))
+		Self("/" + description.slashSeparatedComponents().dropLast().joined(separator: "/"))
 	}
 
 	/**
 	The path with another extension on its last component, like `/dato/screenshot1.jxl` for `/dato/screenshot1.png` and `jxl`. Only the last component changes, so a dot in a directory is kept, like `/v1.0/file.jxl` for `/v1.0/file`, which had no extension. A leading dot is part of the name, not an extension, like in `.htaccess`.
 	*/
 	public func replacingPathExtension(_ pathExtension: String) -> Self {
-		let name = description.split(separator: "/").last ?? ""
+		let name = description.slashSeparatedComponents().last ?? ""
 		precondition(!name.isEmpty, "The root has no file name to change the extension of.")
-		let nameWithoutExtension = name.dropFirst().lastIndex(of: ".").map { name[..<$0] } ?? name
+		let nameWithoutExtension = name.dropFirst().lastIndex(of: ".").map { String(name[..<$0]) } ?? name
 		return parent.appending("\(nameWithoutExtension).\(pathExtension)")
 	}
 
@@ -149,7 +203,7 @@ public struct RoutePath: Hashable, Sendable, CustomStringConvertible, ValidatedV
 	The path without the leading `/`, like `apps/dato` for `/apps/dato`, relative to a directory of the site.
 	*/
 	public var relativePath: String {
-		String(description.dropFirst())
+		String(decoding: description.utf8.dropFirst(), as: UTF8.self)
 	}
 
 	/**
@@ -165,11 +219,22 @@ public struct RoutePath: Hashable, Sendable, CustomStringConvertible, ValidatedV
 	The rest of the path after another path that it starts with (``starts(with:)``), like `post/image.png` for `/blog/post/image.png` after `/blog`, and empty for the same path. `nil` when it does not start with the other path.
 	*/
 	func relative(to other: Self) -> String? {
-		guard starts(with: other) else {
-			return nil
+		relativePathStart(to: other).map { String(decoding: description.utf8[$0...], as: UTF8.self) }
+	}
+
+	/**
+	The byte index immediately after the matching parent path and its separator, including when a mark follows the slash.
+	*/
+	private func relativePathStart(to other: Self) -> String.Index? {
+		if other == .root {
+			return description.utf8.index(after: description.utf8.startIndex)
 		}
 
-		return String(description.dropFirst(other.description.count).trimmingPrefix("/"))
+		if self == other {
+			return description.endIndex
+		}
+
+		return description.index(afterPathPrefix: other.description + "/")
 	}
 
 	/**
@@ -177,6 +242,34 @@ public struct RoutePath: Hashable, Sendable, CustomStringConvertible, ValidatedV
 	*/
 	public func absoluteURL(site: SiteOrigin) -> URL {
 		self == .root ? site.url.appending(path: "/") : site.url.appending(path: description)
+	}
+}
+
+extension String {
+	/**
+	Splits a path at slash bytes so a Unicode mark never consumes a separator.
+	*/
+	func slashSeparatedComponents(omittingEmptySubsequences: Bool = true) -> [String] {
+		utf8.split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: omittingEmptySubsequences)
+			.map { String(decoding: $0, as: UTF8.self) }
+	}
+
+	/**
+	The byte index after a matching path prefix that includes its final slash. Scan the slash boundaries before comparing strings, so a mark after a slash stays in the remainder and equivalent Unicode spellings still match.
+	*/
+	func index(afterPathPrefix prefix: String) -> String.Index? {
+		let bytes = utf8
+		var end = bytes.startIndex
+
+		for separator in prefix.utf8 where separator == UInt8(ascii: "/") {
+			guard let next = bytes[end...].firstIndex(of: separator) else {
+				return nil
+			}
+
+			end = bytes.index(after: next)
+		}
+
+		return String(decoding: bytes[..<end], as: UTF8.self) == prefix ? end : nil
 	}
 }
 

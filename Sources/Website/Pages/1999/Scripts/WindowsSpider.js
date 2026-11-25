@@ -594,21 +594,26 @@ class GeoCitiesWindowsSpider extends GeoCitiesElement {
 		return this.#game && this.#game.moves > 0 && !this.#game.isWon;
 	}
 
-	async #confirmNewGame(suitCount = this.#game.suitCount) {
+	async #confirmNewGame() {
+		const game = this.#game;
+
 		if (this.#isInProgress) {
 			const answer = await this.ask({text: 'Do you want to give up this game and start a new one?\n\nIt counts as a loss.', buttons: ['Yes', 'No'], opener: this.parts.newGame});
 
-			if (answer !== 'Yes') {
+			if (answer !== 'Yes' || game !== this.#game) {
 				return;
 			}
 
-			this.#recordResult(false);
+			if (this.#isInProgress) {
+				this.#recordResult(false);
+			}
 		}
 
-		this.#newGame(suitCount);
+		this.#newGame(game.suitCount);
 	}
 
 	async #chooseDifficulty() {
+		const game = this.#game;
 		const wasInProgress = this.#isInProgress;
 		const answer = await this.ask({
 			title: 'Difficulty',
@@ -618,14 +623,14 @@ class GeoCitiesWindowsSpider extends GeoCitiesElement {
 		});
 		const suitCount = Number(Object.keys(difficultyNames).find(key => difficultyNames[key] === answer));
 
-		if (!suitCount) {
+		if (!suitCount || game !== this.#game) {
 			return;
 		}
 
 		this.store('difficulty', suitCount);
 
 		// The visitor can play the cards behind the dialog. As the dialog did not say that this game counts as a loss, it does not, and it goes on when they pick its difficulty.
-		if (!wasInProgress && this.#isInProgress && suitCount === this.#game.suitCount) {
+		if (!wasInProgress && this.#isInProgress && suitCount === game.suitCount) {
 			return;
 		}
 

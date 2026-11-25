@@ -39,7 +39,7 @@ struct AppReviews: HTML {
 	var body: some HTML<HTMLTag.section> {
 		section {
 			div {
-				// Keep the US average separate from selected international reviews, which are a different sample.
+				// Keep selected testimonials separate from the aggregate rating in AppFacts.
 				h2 {
 					"What Users Say"
 				}

@@ -6,6 +6,9 @@ import {elementForFragment, partList, share, sharedPage} from '/scripts/dom.js';
 */
 
 class OverflowMenu extends HTMLElement {
+	/** @type {Promise<boolean> | undefined} */
+	#pendingShare;
+
 	connectedCallback() {
 		// The “Share…” option is hidden until the browser can share. Some browsers, like Firefox on desktop, cannot.
 		const shareOption = /** @type {OverflowMenuParts['share']} */ (partList(this, 'share')[0]);
@@ -40,7 +43,16 @@ class OverflowMenu extends HTMLElement {
 		}
 
 		// Safari on the Mac does not count a choice in a `<select>` menu as an action of the visitor, so it refuses to share from the menu. Then the share popover that the option points to shows instead, as its buttons count.
-		const isShared = isShare && await share(sharedPage(this));
+		const pendingShare = isShare ? share(sharedPage(this)) : undefined;
+		this.#pendingShare = pendingShare;
+		const isShared = pendingShare && await pendingShare;
+
+		// If another option was chosen during the share, that choice owns the menu and its result.
+		if (pendingShare !== this.#pendingShare) {
+			return;
+		}
+
+		this.#pendingShare = undefined;
 
 		// A popover around the menu, like the menu of the site header on phones, closes after the choice, as it would cover what the choice shows, like the guides at the end of the page. Not before, so the menu is still visible where the share sheet shows, and not after a popover shows, as a popover that shows from inside it would close with it.
 		/** @type {HTMLElement | null} */ (this.closest(':popover-open'))?.hidePopover();

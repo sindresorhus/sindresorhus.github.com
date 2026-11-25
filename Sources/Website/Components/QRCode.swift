@@ -33,7 +33,12 @@ public struct QRCode: HTML {
 		self.centerIcon = centerIcon
 	}
 
-	// The code and the icon are in one grid cell, so the icon is in the middle of the code. The sizes of the icon are in percent of the width of the code: the white square is 31%, and the icon in it 25%.
+	/**
+	The width of the white square behind the icon, as a percentage of the code width.
+	*/
+	static let centerOverlayWidth = 31.0
+
+	// The code and the icon are in one grid cell, so the icon is in the middle of the code. The icon in the white square takes up 25% of the code width.
 	public var body: some HTML<HTMLTag.div> {
 		div {
 			SVG.svg(
@@ -57,7 +62,7 @@ public struct QRCode: HTML {
 							.stackedInGrid()
 							.alignSelf(.center)
 							.justifySelf(.center)
-							.frame(width: .percent(31))
+							.frame(width: .percent(Self.centerOverlayWidth))
 							.padding(.percent(3))
 							.cornerRadius(.percent(28))
 							.background(.white)
@@ -159,34 +164,12 @@ public struct QRCode: HTML {
 		}
 
 		// One pixel is one module.
-		let size = cgImage.width
-		var pixels = [UInt8](repeating: 0, count: size * size)
-
-		pixels.withUnsafeMutableBytes { buffer in
-			let context = CGContext(
-				data: buffer.baseAddress,
-				width: size,
-				height: size,
-				bitsPerComponent: 8,
-				bytesPerRow: size,
-				space: CGColorSpaceCreateDeviceGray(),
-				bitmapInfo: CGImageAlphaInfo.none.rawValue
-			)
-			context?.draw(
-				cgImage,
-				in: CGRect(
-					x: 0,
-					y: 0,
-					width: size,
-					height: size
-				)
-			)
+		guard let pixels = cgImage.bitmapBytes(format: .grayscale8) else {
+			preconditionFailure("Could not draw a QR code of \(url).")
 		}
 
-		return (0..<size).map { y in
-			(0..<size).map { x in
-				pixels[(y * size) + x] < 128
-			}
+		return stride(from: 0, to: pixels.count, by: cgImage.width).map { offset in
+			pixels[offset..<(offset + cgImage.width)].map { $0 < 128 }
 		}
 	}
 }

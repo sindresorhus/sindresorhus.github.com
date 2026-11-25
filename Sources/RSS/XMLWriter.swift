@@ -40,9 +40,10 @@ struct XMLWriter {
 	Writes the text as CDATA, which keeps HTML readable. A `]]>` sequence in the text is split across two sections.
 	*/
 	mutating func element(_ name: String, characterData: String) {
-		let text = characterData.removingCharactersNotAllowedInXML
-			.replacing("]]>", with: "]]]]><![CDATA[>")
-		line("<\(name)><![CDATA[\(text)]]></\(name)>")
+		// XML matches the closing delimiter by scalar, even inside a Swift character.
+		let text = characterData.removingCharactersNotAllowedInXML.unicodeScalars
+			.replacing("]]>".unicodeScalars, with: "]]]]><![CDATA[>".unicodeScalars)
+		line("<\(name)><![CDATA[\(String(text))]]></\(name)>")
 	}
 
 	private mutating func line(_ string: String) {
@@ -90,7 +91,7 @@ extension String {
 	/**
 	The string without the characters that XML 1.0 does not allow, like most control characters.
 	*/
-	fileprivate var removingCharactersNotAllowedInXML: String {
+	var removingCharactersNotAllowedInXML: String {
 		String(String.UnicodeScalarView(unicodeScalars.filter(\.isAllowedInXML)))
 	}
 }

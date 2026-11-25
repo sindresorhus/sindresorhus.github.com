@@ -791,6 +791,20 @@ struct MarkdownTests {
 	}
 
 	@Test
+	func `plain Markdown keeps the content of a directive with forbidden arguments`() throws {
+		let renderer = MarkdownDocument.Options.BlockDirectiveRenderer(
+			render: { (content: HTMLFragment, _: MarkdownDocument.Options.BlockDirectiveRenderer.Context) in content },
+			plain: { _ in [Paragraph(Markdown.Text("Transformed."))] }
+		)
+		let document = Document(parsing: "@Box {\nValid.\n}\n\n@Box(unexpected: true) {\nOriginal.\n}", options: .parseBlockDirectives)
+		let directives = Array(document.blockDirectives)
+
+		try #require(directives.count == 2)
+		#expect(renderer.plainBlocks(of: directives[0]).map { ($0 as? Paragraph)?.plainText } == ["Transformed."])
+		#expect(renderer.plainBlocks(of: directives[1]).map { ($0 as? Paragraph)?.plainText } == ["Original."])
+	}
+
+	@Test
 	func `release notes keep punctuation inside links and preserve prose hyphens`() {
 		let html = MarkdownDocument(releaseNotes: "Double-click the form. [Read more.](https://example.com)").html.rawValue
 		#expect(html == #"<p>Double-click the form. <a href="https://example.com">Read more.</a></p>"# + "\n")
@@ -993,6 +1007,18 @@ struct MarkdownTests {
 		#expect(html.rawValue.contains(#"<kbd class="modifier-key-command">Command</kbd><span class="key-separator" aria-hidden="true">+</span><kbd class="modifier-key-shift">Shift</kbd><span class="key-separator" aria-hidden="true">+</span><kbd>C</kbd>"#))
 		#expect(html.rawValue.contains(#"<kbd class="modifier-key-command">Command</kbd><span class="key-separator" aria-hidden="true">+</span><kbd>+</kbd>"#))
 		#expect(html.rawValue.contains(#", and <kbd translate="no">+</kbd>"#))
+	}
+
+	@Test
+	func `inline keyboard shortcuts stay local to their sibling nodes`() {
+		let html = MarkdownDocument(parsing: """
+		## <kbd>A</kbd> keys
+
+		- *<kbd>B</kbd><kbd>C</kbd>* and <kbd>**D**</kbd> remain.
+		""").html.rawValue
+
+		#expect(html.contains(#"<kbd translate="no">A</kbd> keys"#))
+		#expect(html.contains(#"<em><kbd translate="no">B</kbd><kbd translate="no">C</kbd></em> and <kbd><strong>D</strong></kbd> remain."#))
 	}
 
 	@Test
@@ -2403,7 +2429,7 @@ struct MarkdownLinkTests {
 		let options = MarkdownDocument.Options(
 			blockDirectives: [
 				"Icon": .init { (arguments: BoxArguments, html) in
-					HTMLFragment(rawValue: "<div><img src=\"\(arguments.title)\" alt=\"\">\(html)</div>")
+					HTMLFragment(rawValue: #"<div><img src="\#(arguments.title)" alt=""><code>Example href="/not-a-link"</code>\#(html)</div>"#)
 				},
 			]
 		)
@@ -2714,8 +2740,12 @@ extension MarkdownTests {
 		}
 		let source = "@Check(first: \"one\", second: \"two\") {\nFallback.\n}"
 		let directive = try #require(Document(parsing: source, options: .parseBlockDirectives).blockDirectives.first)
+		guard case .wrap(let render) = renderer.rendering else {
+			Issue.record("Expected the renderer to wrap its content.")
+			return
+		}
 		let errors = try #require(throws: ContentErrors.self) {
-			try renderer.render(directive.parsedArguments(), HTMLFragment(rawValue: "Fallback."), .init(documentOptions: .init()))
+			try render(directive.parsedArguments(), HTMLFragment(rawValue: "Fallback."), .init(documentOptions: .init()))
 		}
 
 		#expect(errors.errors.map(\.reason) == ["First invalid.", "Second invalid."])

@@ -334,6 +334,21 @@ struct FeedTests {
 	}
 
 	@Test
+	func `RSS rejects required text that will be empty in the XML`() {
+		let forbidden = "\u{0}\u{B}"
+
+		#expect(throws: FeedValidationError.emptyChannelTitle) {
+			try Feed(title: forbidden, link: site, description: "Description", items: []).xmlString()
+		}
+		#expect(throws: FeedValidationError.emptyChannelDescription) {
+			try Feed(title: "Feed", link: site, description: forbidden, items: []).xmlString()
+		}
+		#expect(throws: FeedValidationError.emptyItemTitle) {
+			try Feed(title: "Feed", link: site, description: "Description", items: [Item(title: forbidden)]).xmlString()
+		}
+	}
+
+	@Test
 	func `rejects items with the same GUID`() {
 		#expect(throws: FeedValidationError.duplicateGUID("https://example.com/post", item: "Second")) {
 			try Feed(title: "A", link: site, description: "B") {
@@ -341,6 +356,21 @@ struct FeedTests {
 				Item(title: "Second", guid: .permalink(site.appending(path: "post")))
 			}
 			.validate()
+		}
+	}
+
+	@Test(arguments: [
+		("shared\u{B} identity", "shared identity"),
+		("shared\r\nidentity", "shared\nidentity"),
+		("shared\ridentity", "shared\nidentity"),
+	])
+	func `rejects distinct GUID strings that XML readers see as the same identifier`(first: String, second: String) {
+		#expect(throws: FeedValidationError.duplicateGUID(second, item: "Second")) {
+			try Feed(title: "A", link: site, description: "B") {
+				Item(title: "First", guid: .identifier(first))
+				Item(title: "Second", guid: .identifier(second))
+			}
+			.xmlString()
 		}
 	}
 
@@ -398,6 +428,18 @@ struct FeedTests {
 	}
 
 	@Test
+	func `required RSS text keeps valid characters around removed controls`() throws {
+		let feed = Feed(title: "Hello\u{0} World", link: site, description: "\u{B}Updates & notes") {
+			Item(title: "Article\u{1F} \u{A0}one")
+		}
+
+		let document = try XMLDocument(xmlString: feed.xmlString())
+		#expect(try document.nodes(forXPath: "/rss/channel/title").first?.stringValue == "Hello World")
+		#expect(try document.nodes(forXPath: "/rss/channel/description").first?.stringValue == "Updates & notes")
+		#expect(try document.nodes(forXPath: "/rss/channel/item/title").first?.stringValue == "Article \u{A0}one")
+	}
+
+	@Test
 	func `produces well-formed XML`() throws {
 		let feed = Feed(
 			title: "A & B",
@@ -417,5 +459,18 @@ struct FeedTests {
 		#expect(document.rootElement()?.name == "rss")
 		#expect(try document.nodes(forXPath: "//item/title").first?.stringValue == "One \"quoted\"")
 		#expect(try document.nodes(forXPath: "//item/*[local-name()='encoded']").first?.stringValue == "<p>Unclosed <b>tag</p> ]]> &nbsp;")
+	}
+
+	@Test(arguments: [
+		"<p>]]>\u{301} is literal HTML content.</p>",
+		"<p>]]>\u{301}]]>\u{308}]]></p>",
+	])
+	func `splits a CDATA terminator even when it ends inside a grapheme cluster`(content: String) throws {
+		let feed = Feed(title: "A", link: site, description: "B") {
+			Item(title: "One", content: content)
+		}
+
+		let document = try XMLDocument(xmlString: feed.xmlString())
+		#expect(try document.nodes(forXPath: "//item/*[local-name()='encoded']").first?.stringValue == content)
 	}
 }

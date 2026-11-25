@@ -619,10 +619,8 @@ class GeoCitiesWindowsFunStuff extends GeoCitiesElement {
 	#bob = {tries: 0, isChoosingPassword: false, room: 'family', tip: 0};
 	#movie = {video: undefined, time: 0, isPlaying: false, caption: -1, isMusicPlaying: false, musicGain: undefined};
 	#happy = {rockets: [], sparks: [], hasSpread: false};
-	#antivirusRun = 0;
 	#winzipRun = 0;
-	#call = 0;
-	#isMormorOnTheLine = false;
+	#call;
 	#scandiskRun = 0;
 	#cleanupRun = 0;
 
@@ -1470,10 +1468,24 @@ class GeoCitiesWindowsFunStuff extends GeoCitiesElement {
 	// Nordmann AntiVirus 99 scans the files of the hard drive one by one, and finds the viruses of 1999, like Happy99 if the visitor ran it, and a few that only live on my computer.
 	#connectAntivirus() {
 		const {antivirusFile, antivirusProgress, antivirusResults, antivirusStatus, antivirusScan, antivirusUpdate} = this.parts;
+		let operation;
+
+		const cancelOperation = () => {
+			if (operation) {
+				operation.button.disabled = false;
+				operation = undefined;
+			}
+		};
+
+		const startOperation = button => {
+			cancelOperation();
+			operation = {button};
+			button.disabled = true;
+			return operation;
+		};
 
 		this.on(antivirusScan, 'click', async () => {
-			const run = ++this.#antivirusRun;
-			antivirusScan.disabled = true;
+			const scan = startOperation(antivirusScan);
 			antivirusResults.replaceChildren();
 			this.say('Scanning drive C:…', antivirusStatus);
 
@@ -1482,11 +1494,12 @@ class GeoCitiesWindowsFunStuff extends GeoCitiesElement {
 				antivirusProgress.style.width = `${(index + 1) / scannedFiles.length * 100}%`;
 				await this.wait(randomInteger(80, 220));
 
-				if (run !== this.#antivirusRun) {
+				if (operation !== scan) {
 					return;
 				}
 			}
 
+			operation = undefined;
 			this.#enable(antivirusScan);
 			const findings = antivirusFindings(this.#isInfected);
 			antivirusFile.textContent = `Scanned ${scannedFiles.length} files. Found ${findings.length} viruses.`;
@@ -1517,29 +1530,24 @@ class GeoCitiesWindowsFunStuff extends GeoCitiesElement {
 		});
 
 		this.on(antivirusUpdate, 'click', async () => {
-			const run = ++this.#antivirusRun;
-			antivirusUpdate.disabled = true;
+			const update = startOperation(antivirusUpdate);
 
 			for (const step of ['LiveUpdate: Connecting at 28,800 bps…', 'LiveUpdate: Downloading 1,999 new virus definitions… 0.1%', 'LiveUpdate: 0.2%. Time left: 9 hours, 12 minutes.']) {
 				this.say(step, antivirusStatus);
 				await this.wait(1500);
 
-				if (run !== this.#antivirusRun) {
+				if (operation !== update) {
 					return;
 				}
 			}
 
+			operation = undefined;
 			this.#enable(antivirusUpdate);
 			this.say('LiveUpdate failed: Mamma picked up the phone to call Mormor. Try again after dinner.', antivirusStatus);
 		});
 
-		this.#watchWindow('antivirus', {
-			close: () => {
-				this.#antivirusRun++;
-				antivirusScan.disabled = false;
-				antivirusUpdate.disabled = false;
-			},
-		});
+		this.#watchWindow('antivirus', {close: cancelOperation});
+		this.signal.addEventListener('abort', cancelOperation, {once: true});
 	}
 
 	// WinZip, with the nag screen of the unregistered version, where the buttons trade places, so the visitor has to read them, and GAMES.ZIP, which never fits on the hard drive.
@@ -1611,6 +1619,11 @@ class GeoCitiesWindowsFunStuff extends GeoCitiesElement {
 
 			this.#enable(winzipExtract);
 			const answer = await this.ask({title: 'WinZip', icon: '❌', text: 'There is not enough space on drive C: to extract DOOM1.WAD. You need 4 MB more.\n\nDo you want to delete some GIFs to make room?', buttons: ['Yes', 'No'], opener: winzipExtract});
+
+			if (run !== this.#winzipRun) {
+				return;
+			}
+
 			this.say(answer === 'Yes' ? 'Sindre will never forgive you. And WinZip still did not finish. Nice try.' : 'Good choice. The GIFs stay. DOOM will have to wait for a bigger hard drive.', winzipStatus);
 		});
 	}
@@ -1644,8 +1657,10 @@ class GeoCitiesWindowsFunStuff extends GeoCitiesElement {
 
 		this.on(dialerHangUp, 'click', () => {
 			// Nobody hangs up on Mormor the first time. You can only try.
-			if (this.#isMormorOnTheLine) {
-				this.#isMormorOnTheLine = false;
+			const call = this.#call;
+
+			if (call?.needsAnotherHangUp) {
+				call.needsAnotherHangUp = false;
 				this.#logLine('You tried to hang up. Mormor did not notice, and kept talking. Press Hang Up again, and say goodbye properly this time.');
 				return;
 			}
@@ -1668,8 +1683,7 @@ class GeoCitiesWindowsFunStuff extends GeoCitiesElement {
 	}
 
 	#hangUp(message) {
-		this.#call++;
-		this.#isMormorOnTheLine = false;
+		this.#call = undefined;
 		this.parts.dialerHangUp.disabled = true;
 
 		if (message) {
@@ -1679,7 +1693,8 @@ class GeoCitiesWindowsFunStuff extends GeoCitiesElement {
 
 	async #dial(number, contact) {
 		const {dialerLog, dialerHangUp, dialerSound} = this.parts;
-		const thisCall = ++this.#call;
+		const call = {needsAnotherHangUp: false};
+		this.#call = call;
 		dialerLog.replaceChildren();
 		this.#enable(dialerHangUp);
 		const digits = number.replaceAll(/[^\d*#]/g, '');
@@ -1695,7 +1710,7 @@ class GeoCitiesWindowsFunStuff extends GeoCitiesElement {
 		this.#logLine(`Dialing ${number}…`);
 		await this.wait(400 + (digits.length * 150));
 
-		if (thisCall !== this.#call) {
+		if (call !== this.#call) {
 			return;
 		}
 
@@ -1728,7 +1743,7 @@ class GeoCitiesWindowsFunStuff extends GeoCitiesElement {
 
 			await this.wait(1300);
 
-			if (thisCall !== this.#call) {
+			if (call !== this.#call) {
 				return;
 			}
 		}
@@ -1744,18 +1759,18 @@ class GeoCitiesWindowsFunStuff extends GeoCitiesElement {
 			return;
 		}
 
-		this.#isMormorOnTheLine = person === contacts.mormor;
+		call.needsAnotherHangUp = person === contacts.mormor;
 
 		for (const line of person.lines) {
 			this.#logLine(line);
 			await this.wait(clamp(line.length * 55, 1500, 4000));
 
-			if (thisCall !== this.#call) {
+			if (call !== this.#call) {
 				return;
 			}
 		}
 
-		if (this.#isMormorOnTheLine) {
+		if (call.needsAnotherHangUp) {
 			this.#logLine('Mormor: …are you still there? Hello? I will call you back. I have your number. I always have your number.');
 		}
 
@@ -1831,6 +1846,10 @@ class GeoCitiesWindowsFunStuff extends GeoCitiesElement {
 		this.say(isThorough ? `ScanDisk found ${badCount} bad sectors ${fixText}` : 'ScanDisk did not find any errors on this drive. Try the Thorough test. It takes longer, which makes it better.', scandiskStatus);
 
 		const answer = await this.ask({title: 'ScanDisk', icon: '🩺', text: 'ScanDisk found 1,999 lost clusters in 7 chains.\n\nDo you want to save them as files?', buttons: ['Yes', 'No'], opener: scandiskStart});
+
+		if (run !== this.#scandiskRun) {
+			return;
+		}
 
 		if (answer === 'Yes') {
 			this.say('Saved as FILE0000.CHK to FILE1998.CHK in C:\\. Nobody has ever opened a .CHK file. Nobody ever will.', scandiskStatus);

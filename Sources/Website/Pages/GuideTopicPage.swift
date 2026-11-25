@@ -8,19 +8,15 @@ The guides of one topic (``Guide/Topic``), like the menu bar guides, in one list
 The site only has the page when the topic has guides (``Site/specialPages``).
 */
 struct GuideTopicPage: Page {
-	let topic: Guide.Topic
+	let group: Guide.TopicGroup<Guide.Resolved>
 	let content: SiteContent
 
 	var path: RoutePath {
-		topic.path
-	}
-
-	private var guides: [Guide.Resolved] {
-		content.guides(of: topic)
+		group.topic.path
 	}
 
 	var sitemapEntry: SitemapEntry {
-		guides.map(\.guide).listSitemapEntry
+		group.guides.map(\.guide).listSitemapEntry
 	}
 
 	/**
@@ -28,8 +24,8 @@ struct GuideTopicPage: Page {
 	*/
 	var metadata: PageMetadata {
 		PageMetadata(
-			title: topic.guidesTitle,
-			description: "\(topic.summary) Each guide has an app and the built-in way.",
+			title: group.topic.guidesTitle,
+			description: "\(group.topic.summary) Each guide has an app and the built-in way.",
 			feeds: [SiteFeed.newGuides.link]
 		)
 	}
@@ -45,12 +41,12 @@ struct GuideTopicPage: Page {
 	The icons of the apps with the most guides on the page, and the title of the page.
 	*/
 	var socialImage: SocialImage {
-		.card(OpenGraphCard(page: self, artwork: .icons(ofMostCommon: guides.map(\.app), project: content.project)))
+		.card(OpenGraphCard(page: self, artwork: .icons(ofMostCommon: group.guides.map(\.app), project: content.project)))
 	}
 
 	var body: some HTML {
-		GuideListPage(title: topic.guidesTitle) {
-			GuideList(guides: guides, headingLevel: .h2, isAboveFold: true)
+		GuideListPage(title: group.topic.guidesTitle) {
+			GuideList(guides: group.guides, headingLevel: .h2, isAboveFold: true)
 				// From tablets, the space below the title is larger than the space between the guides, so the title does not read as one more row.
 				.style {
 					$0.from(.tablet) {

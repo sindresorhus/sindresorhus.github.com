@@ -1,4 +1,6 @@
 import Foundation
+import Network
+import Subprocess
 import TestSupport
 import Testing
 import SiteKit
@@ -105,6 +107,29 @@ struct PreviewServerTests {
 	}
 
 	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
+	func `serves a file whose name starts with a combining mark`() async throws {
+		let directory = try URL.temporaryDirectory(files: ["\u{301}example.txt": "Visible asset"])
+		try await running(PreviewServer(directory: directory, port: 0)) { port in
+			let result = try await get("/%CC%81example.txt", port: port)
+			#expect(result.status == 200)
+			#expect(result.body == "Visible asset")
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
+	func `a cancelled preview port check throws cancellation`() async throws {
+		let server = PreviewServer(directory: try URL.temporaryDirectory(), port: 0)
+		let task = Task {
+			withUnsafeCurrentTask { $0?.cancel() }
+			try await server.checkPort()
+		}
+
+		await #expect(throws: CancellationError.self) {
+			try await task.value
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
 	func `cancelling the preview listener releases its port`() async throws {
 		let directory = try URL.temporaryDirectory(files: ["index.html": "Preview"])
 		var releasedPort: UInt16 = 0
@@ -154,6 +179,45 @@ struct PreviewServerTests {
 	}
 
 	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
+	func `waits for the end of the preview request headers`() async throws {
+		let directory = try URL.temporaryDirectory(files: ["index.html": "Preview"])
+
+		try await running(PreviewServer(directory: directory, port: 0)) { port in
+			try await withNetworkConnection(to: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(integerLiteral: port))) {
+				TCP()
+			} _: { connection in
+				try await connection.send(Data("GET / HTTP/1.1\r\nHost: localhost\r\n".utf8), endOfStream: true)
+				let response = try await connection.receive(atMost: 1)
+				#expect(response.content.isEmpty)
+				#expect(response.metadata.endOfStream)
+			}
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
+	func `reads a range header at the end of the request size limit`() async throws {
+		let directory = try URL.temporaryDirectory(files: ["video.mp4": "0123456789"])
+
+		try await running(PreviewServer(directory: directory, port: 0)) { port in
+			try await withNetworkConnection(to: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(integerLiteral: port))) {
+				TCP()
+			} _: { connection in
+				let start = "GET /video.mp4 HTTP/1.1\r\nHost: localhost\r\nX-Padding: "
+				let end = "\r\nRange: bytes=2-4\r\n\r\n"
+				let padding = String(repeating: "a", count: 65_536 - start.utf8.count - end.utf8.count)
+				try await connection.send(Data((start + padding).utf8))
+				// Give the server time to read the first fragment before sending the range and header terminator.
+				try await Task.sleep(for: .milliseconds(50))
+				try await connection.send(Data(end.utf8))
+
+				let statusLine = "HTTP/1.1 206 Partial Content\r\n"
+				let response = try await connection.receive(exactly: statusLine.utf8.count)
+				#expect(String(decoding: response.content, as: UTF8.self) == statusLine)
+			}
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
 	func `a byte range of an empty file is unsatisfied`() async throws {
 		let directory = try URL.temporaryDirectory(files: ["empty.mp4": ""])
 
@@ -196,6 +260,61 @@ struct PreviewServerTests {
 			server.reload()
 			let reloaded = try await state(since: errorState.revision, port: port)
 			#expect(reloaded.version != initial.version)
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
+	func `an unchanged preview revision keeps the existing error panel`() async throws {
+		let directory = try URL.temporaryDirectory(files: ["index.html": "<p>Page</p>"])
+		let server = PreviewServer(directory: directory, port: 0, reloadsPages: true)
+
+		try await running(server) { port in
+			let page = try await get("/", port: port).body
+			let script = try #require(page.firstMatch(of: /<script>(.*)<\/script>/)).1
+			let version = try await state(since: "", port: port).version
+			let harness = #"""
+			import assert from 'node:assert/strict';
+			import {setImmediate} from 'node:timers/promises';
+
+			const version = "\#(version)";
+			const responses = [
+				{version, revision: 'broken', error: 'Broken'},
+				{version, revision: 'broken', error: 'Broken'},
+				{version, revision: 'fixed'},
+				{version: 'new-version', revision: 'rebuilt'},
+			];
+			const changes = [];
+			const requests = [];
+			const document = {
+				createElement: () => ({style: {}, append(text) { this.text = text; }, remove() { changes.push('remove'); }}),
+				documentElement: {append(panel) { changes.push(panel.text); }},
+			};
+			const location = {reload() { changes.push('reload'); }};
+			const fetch = async path => {
+				requests.push(new URL(path, 'http://localhost').searchParams.get('since'));
+				const response = responses.shift();
+				return response ? {json: async () => response} : new Promise(() => {});
+			};
+
+			\#(script)
+
+			await setImmediate();
+			assert.deepEqual(changes, ['Broken', 'remove', 'reload']);
+			assert.deepEqual(requests, ['', 'broken', 'broken', 'fixed']);
+			"""#
+
+			do {
+				let result = try await Subprocess.run(
+					.name("node"),
+					arguments: Arguments(["--input-type=module"]),
+					input: .string(harness),
+					output: .discarded,
+					error: .string(limit: 100_000)
+				)
+				#expect(result.terminationStatus.isSuccess, "\(result.standardError)")
+			} catch let error as SubprocessError where error.code == .executableNotFound && ProcessInfo.processInfo.environment["CI"] == nil {
+				return
+			}
 		}
 	}
 }

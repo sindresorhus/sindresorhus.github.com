@@ -1,4 +1,5 @@
 import Foundation
+import Markdown
 import SiteKit
 import SOML
 
@@ -57,13 +58,14 @@ struct BlogPost: ContentDocument {
 		// Each section has a link that copies its URL, like on app pages, so a reader can send a section of a long post.
 		var options = MarkdownDocument.Options.content(file, project: project)
 		options.addsHeadingAnchors = true
-		self.markdown = try MarkdownDocument(parsing: file, options: options)
+		let parsed = file.parsedMarkdown(options: options)
+		self.markdown = try parsed.rendered()
 
 		if let error = markdown.titleHeadingError(in: file) {
 			throw error
 		}
 
-		self.readingTime = Int((Double(file.body.split(whereSeparator: \.isWhitespace).count) / 200).rounded(.up))
+		self.readingTime = Int((Double(parsed.document.readingWordCount) / 200).rounded(.up))
 	}
 
 	static let pageRoute = RoutePath.blog
@@ -73,6 +75,28 @@ struct BlogPost: ContentDocument {
 	*/
 	var isExternal: Bool {
 		frontmatter.redirectURL.map { $0.value.host() != Site.url.host() } ?? false
+	}
+}
+
+private extension Markup {
+	/**
+	Estimates the words a reader sees. Counts adjacent blocks separately, and keeps code examples while leaving out editorial comments.
+	*/
+	var readingWordCount: Int {
+		let text: String
+
+		switch self {
+		case let code as Markdown.CodeBlock:
+			text = code.code
+		case let html as HTMLBlock:
+			text = html.rawHTML.removingHTMLComments
+		case is any InlineContainer:
+			text = plainText(includingImageDescriptions: false)
+		default:
+			return children.map { $0.readingWordCount }.sum
+		}
+
+		return text.split(whereSeparator: \.isWhitespace).count
 	}
 }
 

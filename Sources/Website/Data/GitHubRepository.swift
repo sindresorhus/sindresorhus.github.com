@@ -4,7 +4,7 @@ import SiteKit
 struct GitHubRepository: Decodable {
 	let name: String
 	let description: String?
-	let url: URL
+	@Validated<GitHub.PageURL, URL> private(set) var url: URL
 	let createdAt: Date
 	let isArchived: Bool
 	let isFork: Bool
@@ -84,8 +84,10 @@ struct GitHubRepositoryName: ValidatedValue, Hashable, CustomStringConvertible {
 	/**
 	The owner and the name in the link of an npm package, also in the short form of npm for a GitHub repo, like `addyosmani/critical` or `github:addyosmani/critical`, and the `.git` extension after the name. Not literals in ``init(npmRepositoryLink:)``, as Swift parses a regex literal each time the code runs, and it runs for each package.
 	*/
-	nonisolated(unsafe) private static let npmRepositoryPattern = /github\.com[\/:]([^\/]+)\/([^\/#?]+)/
-	nonisolated(unsafe) private static let npmShortRepositoryPattern = /(?:github:)?([^\/:]+)\/([^\/#?:]+)/
+	nonisolated(unsafe) private static let npmRepositoryPath = /\/([^\/]+)\/([^\/]+)/
+	// npm accepts Git's SSH syntax, where the colon starts the path instead of a port.
+	nonisolated(unsafe) private static let npmSSHRepository = /^(?:(?:git\+)?ssh:\/\/)?(?:[^\/@:?#]+@)?github\.com:([^\/:#?]+)\/([^\/#?]+)/.ignoresCase()
+	nonisolated(unsafe) private static let npmShortRepositoryPattern = /(?:github:)?([^\/:#?]+)\/([^\/#?:]+)/
 	nonisolated(unsafe) private static let gitExtension = /\.git$/
 
 	let owner: String
@@ -133,16 +135,34 @@ struct GitHubRepositoryName: ValidatedValue, Hashable, CustomStringConvertible {
 	The repo in the link of an npm package, which can be written in several ways, like `git+https://github.com/owner/name.git` or `owner/name`. `nil` for a link that is not to a GitHub repo.
 	*/
 	init?(npmRepositoryLink link: String) {
-		guard let match = link.firstMatch(of: Self.npmRepositoryPattern) ?? link.wholeMatch(of: Self.npmShortRepositoryPattern) else {
+		let urlLink = link.lowercased().hasPrefix("github.com/") ? "https://\(link)" : link
+		let match = if
+			let url = URL(string: urlLink),
+			let scheme = url.scheme?.lowercased(),
+			["http", "https", "git", "git+http", "git+https", "ssh", "git+ssh"].contains(scheme),
+			url.host()?.lowercased() == "github.com"
+		{
+			url.path().prefixMatch(of: Self.npmRepositoryPath)
+		} else {
+			link.firstMatch(of: Self.npmSSHRepository) ?? link.wholeMatch(of: Self.npmShortRepositoryPattern)
+		}
+
+		guard
+			let match,
+			let owner = match.1.removingPercentEncoding,
+			let unescapedName = match.2.removingPercentEncoding,
+			!owner.contains("/"),
+			!unescapedName.contains("/")
+		else {
 			return nil
 		}
 
-		let name = String(match.2).replacing(Self.gitExtension, with: "")
+		let name = unescapedName.replacing(Self.gitExtension, with: "")
 		guard !name.isEmpty else {
 			return nil
 		}
 
-		self.init(owner: String(match.1), name: name)
+		self.init(owner: owner, name: name)
 	}
 
 	var description: String {

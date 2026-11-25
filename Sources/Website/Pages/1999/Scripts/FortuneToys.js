@@ -113,7 +113,7 @@ class GeoCitiesFortuneToys extends GeoCitiesElement {
 		const pump = async labels => {
 			for (const label of labels) {
 				setWay(way === 'horizontal' ? 'vertical' : 'horizontal');
-				status.textContent = label;
+				this.say(label, status);
 				await this.wait(this.reducedMotion ? 250 : 450);
 			}
 		};
@@ -143,7 +143,7 @@ class GeoCitiesFortuneToys extends GeoCitiesElement {
 				this.say(`You opened ${number}. Your fortune: ${fortunes[number]}`, status);
 				showChoices(['Play Again'], () => {
 					setWay(undefined);
-					status.textContent = 'Pick a color!';
+					this.say('Pick a color!', status);
 					showColors();
 				});
 				isMoving = false;

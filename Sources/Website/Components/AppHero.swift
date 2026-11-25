@@ -89,7 +89,7 @@ struct AppHero: HTML {
 			}
 
 			if !app.downloadOptions.isEmpty {
-				DownloadOptions(app: app, trialDialogID: Self.trialDialogID, isAboveFold: true)
+				DownloadOptions(app: app, trialPresentation: .popover(Self.trialDialogID), isAboveFold: true)
 					.style {
 						$0.margin(.top, .rootEm(2))
 					}
@@ -282,7 +282,7 @@ struct AppHero: HTML {
 	private static let shareTitleID = ElementID("share-title")
 
 	/**
-	The ID of the trial popover, which the “Free Trial” buttons of the hero and of the box to get the app show (``DownloadOptions/trialDialogID``).
+	The ID of the trial popover, which the “Free Trial” buttons of the hero and of the box to get the app show (``DownloadOptions/trialPresentation``).
 	*/
 	static let trialDialogID = ElementID("trial-dialog")
 
@@ -537,32 +537,44 @@ struct AppCallToAction: HTML {
 	let buildDate: Date
 
 	/**
-	Where the box is, for the campaign of its App Store link: the app page, or a guide.
+	Where the box is, which determines the App Store campaign, the trial button, and which facts to show.
 	*/
-	var appStorePlacement = App.AppStorePlacement.downloadButton
+	enum Location {
+		case appPage
+		case guide(Guide)
+	}
 
-	/**
-	Whether the facts are only the ones that decide a purchase (``AppFacts/isCompact``), like in a guide, where the box is not the main content.
-	*/
-	var hasCompactFacts = false
-
-	/**
-	The dialog of the page with the trial card, which the “Free Trial” button opens (``DownloadOptions/trialDialogID``). A guide has none, so the button links to the trial section of the app page.
-	*/
-	var trialDialogID: ElementID?
-
-	/**
-	Whether the “Free Trial” button is shown (``DownloadOptions/showsTrial``).
-	*/
-	var showsTrial = true
-
-	/**
-	The platforms that the requirement names (``AppFacts/platforms``), like only iOS in a guide about the iPhone. `nil` for all the platforms of the app.
-	*/
-	var platforms: [Platform]?
+	let location: Location
 
 	private var app: App {
 		listing.app
+	}
+
+	private var downloadOptions: DownloadOptions {
+		switch location {
+		case .appPage:
+			DownloadOptions(app: app, trialPresentation: .popover(AppHero.trialDialogID))
+		case .guide(let guide):
+			// A guide has no trial popover, so it links to the trial section of the app page. An iPhone-only guide leaves out a trial that is a Mac download.
+			DownloadOptions(app: app, appStorePlacement: .guide(guide.slug), trialPresentation: guide.isAboutIPhoneOnly && app.frontmatter.trial?.isMacOnly == true ? .hidden : .link)
+		}
+	}
+
+	private var facts: AppFacts {
+		switch location {
+		case .appPage:
+			return AppFacts(listing: listing, buildDate: buildDate)
+		case .guide(let guide):
+			// A guide shows only the facts that decide a purchase, as the link to the app page below the box leads to the others.
+			// An iPhone-only guide names just the iPhone and Apple Watch platforms in the requirement, like “iOS 26 or later” (``Guide/isAboutIPhoneOnly``). Without a matching platform, it names all the platforms of the app.
+			let platforms = guide.isAboutIPhoneOnly ? app.platforms.filter { [Platform.iOS, .watchOS].contains($0) }.nilIfEmpty : nil
+			return AppFacts(
+				listing: listing,
+				buildDate: buildDate,
+				isCompact: true,
+				platforms: platforms
+			)
+		}
 	}
 
 	var body: some HTML<HTMLTag.section> {
@@ -585,12 +597,7 @@ struct AppCallToAction: HTML {
 			}
 			.style(Styles.subtitle)
 
-			DownloadOptions(
-				app: app,
-				appStorePlacement: appStorePlacement,
-				trialDialogID: trialDialogID,
-				showsTrial: showsTrial
-			)
+			downloadOptions
 				.style {
 					$0.margin(.top, .rootEm(0.5))
 				}
@@ -602,13 +609,7 @@ struct AppCallToAction: HTML {
 				.style(Styles.price)
 			}
 
-			// A guide shows only the facts that decide a purchase, as the link to the app page below the box leads to the others.
-			AppFacts(
-				listing: listing,
-				buildDate: buildDate,
-				isCompact: hasCompactFacts,
-				platforms: platforms
-			)
+			facts
 				.style {
 					$0.margin(.top, .rootEm(3))
 				}
@@ -727,7 +728,7 @@ struct AppFacts: HTML {
 		let supportedPlatforms = platforms ?? app.platforms
 		let facts: [Fact?] = [
 			// The requirement names each platform, like the one “Compatibility” fact of the App Store, so the platforms are a fact only without it.
-			listing.requirement.map { Fact(label: "Requires", value: OSRequirement(platforms: supportedPlatforms, version: $0.version).description) } ?? Fact(label: "Platform".pluralized(for: supportedPlatforms.count), value: supportedPlatforms.map(\.rawValue).joined(separator: ", ")),
+			listing.requirement(for: supportedPlatforms).map { Fact(label: "Requires", value: $0.description) } ?? Fact(label: "Platform".pluralized(for: supportedPlatforms.count), value: supportedPlatforms.map(\.rawValue).joined(separator: ", ")),
 			isCompact ? nil : listing.appStoreInfo?.primaryGenreName.map { Fact(label: "Category", value: $0) },
 			isCompact ? nil : Fact(label: "Released", value: app.publicationDate.foundationDate.formatted(.siteMonth)),
 			// The summary of an app that sends some data says that the policy has the details, which the label already says.
@@ -754,19 +755,8 @@ struct AppFacts: HTML {
 			return nil
 		}
 
-		let destination: LinkDestination? = switch rating {
-		case .store(let rating):
-			switch rating.store {
-			case .appStore:
-				app.appStoreID.map { .url(#URL("https://apps.apple.com/us/app").appending(path: "id\($0)")) }
-			case .gumroad:
-				app.purchase.gumroad.map { .url($0.id.url) }
-			}
-		case .setapp:
-			app.setappID.map { .url($0.pageURL) }
-		}
-
-		return Fact(label: rating.label, value: rating.value, destination: destination)
+		let source = rating.source
+		return Fact(label: source.label, value: rating.value, destination: source.destination(for: app))
 	}
 
 	/**
@@ -800,9 +790,7 @@ struct AppFacts: HTML {
 	/**
 	Four columns from laptops when they leave no more empty places in the last row than three, like 4 + 3 for seven facts instead of 3 + 3 + 1, and 4 + 4 + 2 for ten instead of 3 + 3 + 3 + 1, and three columns otherwise, like 3 + 3 for six facts. The compact facts of a guide have four columns only for four facts, as one row (``Styles/compactFourColumns``).
 	*/
-	private var columnsStyle: Styles {
-		let count = facts.count
-
+	private func columnsStyle(for count: Int) -> Styles {
 		func emptyPlaces(columns: Int) -> Int {
 			(columns - count % columns) % columns
 		}
@@ -815,6 +803,8 @@ struct AppFacts: HTML {
 	}
 
 	var body: some HTML<HTMLTag.dl> {
+		let facts = self.facts
+
 		dl {
 			for fact in facts {
 				div {
@@ -844,7 +834,7 @@ struct AppFacts: HTML {
 				.style(Styles.fact)
 			}
 		}
-		.style(Styles.root, columnsStyle)
+		.style(Styles.root, columnsStyle(for: facts.count))
 	}
 
 	enum Styles: String, StyleSet {

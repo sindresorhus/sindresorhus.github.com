@@ -364,6 +364,14 @@ struct FunPageTests {
 		#expect(paths.contains(.geoCities))
 	}
 
+	@Test
+	func `a date before the quilt starts needs no GitHub request even with a token`() async throws {
+		let cache = ResponseCache(directory: nil, maximumAge: .zero)
+		let github = GitHub(token: "fixture", cache: cache)
+		let years = try await ContributionYear.load(github: github, until: Date(year: 2009, month: 12, day: 31))
+		#expect(years.isEmpty)
+	}
+
 	/**
 	A year has only its own days, from its first day, on its weekday, to the build date.
 	*/

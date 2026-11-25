@@ -190,8 +190,8 @@ extension App.Frontmatter {
 		return AppDownloadCard(
 			text: trialText(of: trial),
 			buttonTitle: trial.buttonTitle,
-			url: trial.url,
-			requirement: trial.requirementSentence,
+			url: trial.delivery.url,
+			requirement: trial.requirement,
 			setappURL: setappURL
 		)
 	}
@@ -200,7 +200,7 @@ extension App.Frontmatter {
 	The text of the trial of the app, so every app promises the same trial in the same words. A trial on TestFlight is the full app for 14 days. Another trial is only for the Mac, so an app on several platforms says “the macOS app”. Its data carries over to the purchase, which is a link to the App Store, or to Gumroad for an app that is not on the App Store. A trial that limits some features names them (``App/Trial/limitations``) instead of “The only limitation is …”.
 	*/
 	private func trialText(of trial: App.Trial) -> [any BlockMarkup] {
-		switch trial.kind {
+		switch trial.delivery {
 		case .testFlight:
 			var text = "Try \(title) free for 14 days with TestFlight. It’s the full app, no limitations. No auto-charges or commitment."
 
@@ -214,9 +214,9 @@ extension App.Frontmatter {
 				Paragraph(Emphasis(Markdown.Text("If you get asked for a code, just click the “\(trial.buttonTitle)” button again instead."))),
 				Paragraph(Emphasis(Markdown.Text("Disregard where it says how many days there are left. It means the days left of the current TestFlight build, not how long you have left on your trial."))),
 			]
-		case .download(_, let limitations):
+		case .download:
 			let subject = platforms.count > 1 ? "The trial of the macOS app" : "The trial"
-			let text = if let limitations {
+			let text = if let limitations = trial.limitations {
 				"\(subject) has a reminder to buy the app every 12 hours, and no automatic updates. \(limitations)"
 			} else {
 				"\(subject) is fully functional. The only limitation is a reminder to buy the app every 12 hours, and no automatic updates."
@@ -248,7 +248,7 @@ extension App.NonAppStoreVersion {
 			text: [Paragraph(Markdown.Text("A special \(isOnSeveralPlatforms ? "macOS " : "")version for people who cannot use the App Store. It does not update automatically. I will update it here once a year."))],
 			buttonTitle: "Download \(version)",
 			url: url,
-			requirement: OSRequirement.macOS(OSVersion(major: macOS)).sentence
+			requirement: .macOS(OSVersion(major: macOS))
 		)
 	}
 }

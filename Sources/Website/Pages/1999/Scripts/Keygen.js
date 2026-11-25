@@ -75,7 +75,7 @@ class GeoCitiesKeygen extends GeoCitiesElement {
 	#registeredName;
 	#generated;
 	#roll;
-	#finishRoll;
+	#pendingCopy;
 	#shake;
 	#laterCount = 0;
 	#isNotepad = false;
@@ -132,6 +132,13 @@ class GeoCitiesKeygen extends GeoCitiesElement {
 	}
 
 	disconnected() {
+		this.#pendingCopy = undefined;
+
+		if (this.#roll) {
+			this.#stopRoll();
+			this.parts.serial.value = this.#generated?.serial ?? '';
+		}
+
 		this.#stopMusic();
 		this.#stopTyping();
 	}
@@ -162,6 +169,11 @@ class GeoCitiesKeygen extends GeoCitiesElement {
 
 	// MARK: The keygen
 
+	#stopRoll() {
+		this.#roll?.timer.cancel();
+		this.#roll = undefined;
+	}
+
 	#setUpKeygen() {
 		const {form, name: nameInput, serial: serialOutput, copy, scroller} = this.parts;
 
@@ -175,11 +187,11 @@ class GeoCitiesKeygen extends GeoCitiesElement {
 
 			const serial = serialFor(name);
 			const message = specialNames[normalizedName(name)] ?? `Serial for ${name} generated. Type the same name and the serial into the nag window to register.`;
-			this.#roll?.cancel();
+			this.#stopRoll();
+			this.#pendingCopy = undefined;
 
 			const finish = () => {
-				this.#roll?.cancel();
-				this.#finishRoll = undefined;
+				this.#stopRoll();
 				this.#generated = {name, serial};
 				serialOutput.value = serial;
 				this.say(message);
@@ -193,8 +205,7 @@ class GeoCitiesKeygen extends GeoCitiesElement {
 			// The characters roll for a moment, like a keygen that works hard.
 			let rolls = 0;
 			const characters = '0123456789ABCDEF';
-			this.#finishRoll = finish;
-			this.#roll = this.interval(40, () => {
+			const timer = this.interval(40, () => {
 				rolls++;
 
 				if (rolls > 12) {
@@ -204,21 +215,31 @@ class GeoCitiesKeygen extends GeoCitiesElement {
 
 				serialOutput.value = `TWF-${serial.slice(4).replaceAll(/[\dA-Z]/g, () => randomItem(characters))}`;
 			});
+			this.#roll = {timer, finish};
 		});
 
 		this.on(copy, 'click', async () => {
 			// A serial that still rolls is finished first, so the copy is the real one.
-			this.#finishRoll?.();
+			this.#roll?.finish();
 
-			if (!this.#generated) {
+			const generated = this.#generated;
+			if (!generated) {
 				this.say('Press Generate first. A keygen cannot copy what it has not made.');
 				return;
 			}
 
-			try {
-				await navigator.clipboard.writeText(this.#generated.serial);
+			const request = Promise.try(() => navigator.clipboard.writeText(generated.serial));
+			this.#pendingCopy = request;
+			const wasCopied = await request.then(() => true, () => false);
+
+			if (this.#pendingCopy !== request) {
+				return;
+			}
+
+			this.#pendingCopy = undefined;
+			if (wasCopied) {
 				this.say('Copied! Now paste it into the nag window.');
-			} catch {
+			} else {
 				serialOutput.select();
 				this.say('The serial is selected. Copy it with Ctrl+C, like in 1999.');
 			}

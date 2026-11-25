@@ -18,19 +18,8 @@ class GeoCitiesWindowsJezzBall extends GeoCitiesElement {
 	#loop;
 	#crosshair;
 	#isCrosshairShown = false;
-
-	#game = {
-		level: 1,
-		lives: 2,
-		score: 0,
-		time: 0,
-		grid: undefined,
-		atoms: [],
-		halves: [],
-		cleared: 0,
-		mode: 'ready',
-		isVertical: false,
-	};
+	#isWallVertical = false;
+	#game;
 
 	connected() {
 		const {screen, newGame, pause, sound, turn} = this.parts;
@@ -38,7 +27,6 @@ class GeoCitiesWindowsJezzBall extends GeoCitiesElement {
 		this.#columns = screen.width / tile;
 		this.#rows = screen.height / tile;
 		this.#goal = this.config.goal;
-		this.#game.grid = new Uint8Array(this.#columns * this.#rows);
 		this.#crosshair = {column: Math.floor(this.#columns / 2), row: Math.floor(this.#rows / 2)};
 		this.#best = this.stored('best', 0);
 
@@ -213,7 +201,7 @@ class GeoCitiesWindowsJezzBall extends GeoCitiesElement {
 	#startLevel() {
 		const game = this.#game;
 		const {screen} = this.parts;
-		game.grid.fill(0);
+		game.grid = new Uint8Array(this.#columns * this.#rows);
 		game.cleared = 0;
 		game.halves = [];
 		game.lives = game.level + 1;
@@ -244,11 +232,9 @@ class GeoCitiesWindowsJezzBall extends GeoCitiesElement {
 	}
 
 	#newGame() {
-		this.#game.level = 1;
-		this.#game.score = 0;
+		this.#game = {level: 1, score: 0, mode: 'ready'};
 		this.parts.pause.setAttribute('aria-pressed', 'false');
 		this.#startLevel();
-		this.#game.mode = 'ready';
 		this.say(`Level 1: 2 atoms, 2 lives. Click in the room or press Space to start.${this.reducedMotion ? ' The atoms move only for a moment after each wall, key, or tap, as your computer prefers less motion.' : ''}`);
 		this.#draw();
 	}
@@ -289,8 +275,8 @@ class GeoCitiesWindowsJezzBall extends GeoCitiesElement {
 			return false;
 		}
 
-		const dc = game.isVertical ? 0 : 1;
-		const dr = game.isVertical ? 1 : 0;
+		const dc = this.#isWallVertical ? 0 : 1;
+		const dr = this.#isWallVertical ? 1 : 0;
 		game.halves = [
 			{origin: {column, row}, dc: -dc, dr: -dr, tiles: [], progress: 0, isDone: false, color: '#ff2020'},
 			{origin: {column: column + dc, row: row + dr}, dc, dr, tiles: [], progress: 0, isDone: false, color: '#2050ff'},
@@ -407,7 +393,7 @@ class GeoCitiesWindowsJezzBall extends GeoCitiesElement {
 		await this.ask({icon: '🎉', text});
 
 		// New Game while the message box was open already started over.
-		if (game.mode !== 'won') {
+		if (game !== this.#game) {
 			return;
 		}
 
@@ -437,7 +423,10 @@ class GeoCitiesWindowsJezzBall extends GeoCitiesElement {
 		const text = `${message}\n\nGame over! You reached level ${game.level} with ${game.score.toLocaleString('en-US')} points.${isRecord ? ' A new high score!' : ''}`;
 		this.say(text.replaceAll('\n\n', ' '));
 		await this.ask({icon: '💥', text});
-		this.say('Click in the room, or press Space, for a new game.');
+
+		if (game === this.#game) {
+			this.say('Click in the room, or press Space, for a new game.');
+		}
 	}
 
 	#update(delta) {
@@ -561,7 +550,7 @@ class GeoCitiesWindowsJezzBall extends GeoCitiesElement {
 		// The double arrow shows which way the next wall grows.
 		context.beginPath();
 
-		if (this.#game.isVertical) {
+		if (this.#isWallVertical) {
 			context.moveTo(x, y - 14);
 			context.lineTo(x, y + 14);
 			context.moveTo(x - 4, y - 10);
@@ -720,11 +709,10 @@ class GeoCitiesWindowsJezzBall extends GeoCitiesElement {
 	}
 
 	#turn() {
-		const game = this.#game;
 		const {turn} = this.parts;
-		game.isVertical = !game.isVertical;
-		turn.textContent = game.isVertical ? '↕ Up and Down' : '↔ Across';
-		turn.setAttribute('aria-label', `Wall direction: ${game.isVertical ? 'up and down' : 'across'}. Click to turn it.`);
+		this.#isWallVertical = !this.#isWallVertical;
+		turn.textContent = this.#isWallVertical ? '↕ Up and Down' : '↔ Across';
+		turn.setAttribute('aria-label', `Wall direction: ${this.#isWallVertical ? 'up and down' : 'across'}. Click to turn it.`);
 		this.#draw();
 	}
 

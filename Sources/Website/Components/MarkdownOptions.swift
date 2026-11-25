@@ -57,17 +57,28 @@ extension MarkdownDocument.Options {
 	/**
 	Shows the small icon of one of my apps before the first link to its page in the text, like “Second Clock” on the page of Dato, and before each link that starts a list item with a `:: ` line, so a reader sees that the text names an app of mine, and how it looks (``MarkdownDocument/Options/linkIcon``). A link to the product of an app on Gumroad, like `https://sindresorhus.gumroad.com/l/supercharge/BLACKFRIDAY` in a list of a sale, counts as a link to its page. A link to one of the excluded apps has none, like the app of an app page, which the page already shows. The icon is only in the HTML, so the Markdown copy and the link previews do not change.
 
+	On an app page, the first link in a sentence to a shared shortcut that loaded also shows its icon. A link that is a card already shows the icon (``ShortcutCard``).
+
 	Limitation: The text renders before the other apps are loaded, so a link to an archived or unlisted app gets the icon too, and a Gumroad product is the app with the same slug, as the IDs of the products are the slugs of their apps.
 
 	- Parameter iconCopies: The JPEG XL copies of the icons of the apps, by the path of the icon (``App/iconJPEGXLCopies(project:)``), which are made before the text renders.
 	- Parameter excludedApps: The paths of the apps whose links get no icon, like `/dato` on the page of Dato.
+	- Parameter shortcuts: The shared shortcuts that loaded. A link to a shortcut without data stays a link without an icon.
 	*/
 	mutating func addAppLinkIcons(
 		project: Project,
 		iconCopies: [RoutePath: JPEGXLCopy],
-		excluding excludedApps: Set<RoutePath> = []
+		excluding excludedApps: Set<RoutePath> = [],
+		shortcuts: [Shortcut.ID: Shortcut] = [:]
 	) {
 		linkIcon = { destination in
+			if
+				!shortcuts.isEmpty,
+				let shortcut = Shortcut.ID(link: destination).flatMap({ shortcuts[$0] })
+			{
+				return shortcut.linkIcon
+			}
+
 			let pagePath = URL(string: destination).flatMap(GumroadProductID.init(productURL:)).map { "/\($0)" } ?? String(destination.prefix { $0 != "#" && $0 != "?" })
 
 			guard
@@ -89,7 +100,8 @@ extension MarkdownDocument.Options {
 			}
 
 			// About as large as the capital letters, on the baseline, so the line keeps its height. It is in the link, so it opens the page too, and it is an inline block, so the underline is only below the name. The space before it is larger than a space between words, so the icon does not touch the word before the link.
-			return AppIcon(decorative: iconPath, jpegXL: iconCopies[iconPath], size: 32)
+			let icon = App.IconImage(path: iconPath, jpegXL: iconCopies[iconPath])
+			return AppIcon(decorative: icon, size: 32)
 				.style {
 					$0.linkIconPlacement()
 				}
@@ -108,8 +120,8 @@ extension MarkdownDocument.Options {
 		iconCopies: [RoutePath: JPEGXLCopy],
 		apps: [ContentSlug]
 	) {
-		let iconPathsByHeading = Dictionary(
-			apps.compactMap { slug -> (String, RoutePath)? in
+		let iconsByHeading = Dictionary(
+			apps.compactMap { slug -> (String, App.IconImage)? in
 				guard
 					let file = App.sourceFile(for: slug, in: project),
 					let title = (try? MarkdownFile(url: file).decodeFrontmatter(as: App.Frontmatter.self))?.title
@@ -118,14 +130,15 @@ extension MarkdownDocument.Options {
 				}
 
 				let iconPath = App.path(slug: slug).appending("icon.png")
-				return ("With \(title)", project.existingPublicFile(iconPath) == nil ? App.placeholderIconPath : iconPath)
+				let path = project.existingPublicFile(iconPath) == nil ? App.placeholderIconPath : iconPath
+				return ("With \(title)", App.IconImage(path: path, jpegXL: iconCopies[path]))
 			}
 		) { first, _ in first }
 
 		headingIcon = { text in
 			// About as large as the capital letters of the heading, on the baseline, like the icon of an app link, with the space of a word after it.
-			iconPathsByHeading[text].map { iconPath in
-				AppIcon(decorative: iconPath, jpegXL: iconCopies[iconPath], size: 32)
+			iconsByHeading[text].map { icon in
+				AppIcon(decorative: icon, size: 32)
 					.style {
 						$0
 							.frame(size: .em(1.1))
@@ -134,39 +147,6 @@ extension MarkdownDocument.Options {
 					}
 					.renderFragment()
 			}
-		}
-	}
-
-	/**
-	Shows the small icon of a shared shortcut before the first link to it in a sentence, like the icon of an app before a link to its page (``addAppLinkIcons(project:iconCopies:excluding:)``), so a reader sees that the link adds a ready-made shortcut. A link that is a card already shows the icon (``ShortcutCard``), and a link to a shortcut that did not load has none. Call it after ``addAppLinkIcons(project:iconCopies:excluding:)``, as it keeps the icons of the app links.
-	*/
-	mutating func addShortcutLinkIcons(_ shortcuts: [Shortcut.ID: Shortcut]) {
-		let appLinkIcon = linkIcon
-
-		linkIcon = { destination in
-			guard let shortcut = Shortcut.ID(link: destination).flatMap({ shortcuts[$0] }) else {
-				return appLinkIcon?(destination)
-			}
-
-			// Inline, like the icon of an app link, and with the corners of an icon of the Shortcuts app, like on the card, as the icon from iCloud is a square.
-			return JPEGXLPicture(copy: shortcut.iconJPEGXL) {
-				img(
-					.src(shortcut.iconPath),
-					.alt(""),
-					.width(32),
-					.height(32),
-					.lazyLoading,
-					.asyncDecoding
-				)
-				.style {
-					$0
-						.plainImage()
-						.display(.inlineBlock)
-						.linkIconPlacement()
-						.cornerRadius(.percent(22.5))
-				}
-			}
-			.renderFragment()
 		}
 	}
 
@@ -222,8 +202,12 @@ extension MarkdownDocument.Options {
 		// Download cards come from typed metadata, rather than content directives.
 		var options = content(file, project: project)
 		// The page already shows the icon of its own app.
-		options.addAppLinkIcons(project: project, iconCopies: appIconCopies, excluding: [App.path(slug: file.slug)])
-		options.addShortcutLinkIcons(shortcuts)
+		options.addAppLinkIcons(
+			project: project,
+			iconCopies: appIconCopies,
+			excluding: [App.path(slug: file.slug)],
+			shortcuts: shortcuts
+		)
 
 		// A badge for a platform that the app is not on would say that a part works on a platform where the app is not. The arguments of the directives get the check too.
 		options.inlineAttributes = .init { (attributes: PlatformBadgeAttributes, content: HTMLFragment) throws(ContentError) in
@@ -294,6 +278,33 @@ extension MarkdownDocument.Options {
 	}
 }
 
+private extension Shortcut {
+	/**
+	The small icon before a link in a sentence. It shows that the link adds a ready-made shortcut.
+	*/
+	var linkIcon: HTMLFragment {
+		// Inline, like the icon of an app link, and with the corners of an icon of the Shortcuts app, like on the card, as the icon from iCloud is a square.
+		JPEGXLPicture(copy: iconJPEGXL) {
+			img(
+				.src(iconPath),
+				.alt(""),
+				.width(32),
+				.height(32),
+				.lazyLoading,
+				.asyncDecoding
+			)
+			.style {
+				$0
+					.plainImage()
+					.display(.inlineBlock)
+					.linkIconPlacement()
+					.cornerRadius(.percent(22.5))
+			}
+		}
+		.renderFragment()
+	}
+}
+
 /**
 The block directives of the content, like `@Details(summary: "More") { … }`. The raw value is the name in the Markdown.
 */
@@ -359,20 +370,16 @@ enum BlockDirectiveName: String, CaseIterable {
 			}
 		case .scheduled:
 			today.map { today in
-				.init { (arguments: ScheduledArguments, content: HTMLFragment) -> HTMLFragment in
-					if arguments.contains(today) {
-						return content
+				.init(replacingContent: { (arguments: ScheduledArguments) -> HTMLFragment? in
+					switch arguments.display(on: today) {
+					case .content:
+						nil
+					case .saleAnnouncement(let title, let message):
+						MarkdownTheme.site.alert(.tip, title: title, content: p { message }.renderFragment())
+					case .hidden:
+						.empty
 					}
-
-					guard
-						let sale = arguments.sale,
-						let announcement = arguments.saleAnnouncement(on: today)
-					else {
-						return .empty
-					}
-
-					return MarkdownTheme.site.alert(.tip, title: sale, content: p { announcement }.renderFragment())
-				}
+				})
 			}
 		}
 	}
@@ -693,7 +700,7 @@ struct AppDownloadCard: HTML {
 	let text: [any BlockMarkup]
 	let buttonTitle: String
 	let url: AbsoluteURL
-	var requirement: String?
+	var requirement: OSRequirement?
 	var setappURL: URL?
 
 	/**
@@ -713,7 +720,7 @@ struct AppDownloadCard: HTML {
 
 				if let requirement {
 					span {
-						requirement
+						requirement.sentence
 					}
 					.style(Styles.requirement)
 				}
@@ -754,8 +761,17 @@ struct AppDownloadCard: HTML {
 	var plainBlocks: [any BlockMarkup] {
 		text + [
 			Paragraph(Markdown.Link(destination: .url(url), text: buttonTitle)),
-			requirement.map { Paragraph(Emphasis(Markdown.Text($0))) },
+			requirement?.markdownParagraph,
 		].compactMap(\.self)
+	}
+}
+
+private extension OSRequirement {
+	/**
+	The requirement below a download link in a Markdown copy.
+	*/
+	var markdownParagraph: Paragraph {
+		Paragraph(Emphasis(Markdown.Text(sentence)))
 	}
 }
 
@@ -841,6 +857,13 @@ struct TinyAppArguments {
 	The oldest macOS version that the app runs on, like `macOS: "15"`, which the card shows as “Requires macOS 15 or later”.
 	*/
 	var macOS: OSVersion?
+
+	/**
+	The optional macOS requirement shared by the card and its Markdown copy.
+	*/
+	private var requirement: OSRequirement? {
+		macOS.map(OSRequirement.macOS)
+	}
 }
 
 /**
@@ -880,9 +903,9 @@ extension TinyAppArguments: BlockDirectiveDefinition {
 						.buttonStyle(.secondary, size: .small)
 					}
 
-					if let macOS = arguments.macOS {
+					if let requirement = arguments.requirement {
 						span {
-							OSRequirement.macOS(macOS).sentence
+							requirement.sentence
 						}
 						.style(TinyAppStyles.requirement)
 					}
@@ -905,7 +928,7 @@ extension TinyAppArguments: BlockDirectiveDefinition {
 		]
 		.compactMap(\.self)
 
-		let requirement: [any BlockMarkup] = arguments.macOS.map { [Paragraph(Emphasis(Markdown.Text(OSRequirement.macOS($0).sentence)))] } ?? []
+		let requirement: [any BlockMarkup] = [arguments.requirement?.markdownParagraph].compactMap(\.self)
 		return [Markdown.Heading(level: .h2, Markdown.Text(arguments.title))] + content + [UnorderedList(links.map { ListItem(Paragraph($0)) })] + requirement
 	}
 }
@@ -1685,6 +1708,12 @@ Limitation: the days are days in UTC, and the text changes at the next build, no
 */
 @Frontmatter
 struct ScheduledArguments {
+	enum Display {
+		case content
+		case saleAnnouncement(title: String, message: String)
+		case hidden
+	}
+
 	/**
 	The first day that the page shows the content.
 	*/
@@ -1696,7 +1725,7 @@ struct ScheduledArguments {
 	var until: DirectiveDate
 
 	/**
-	The name of the sale, like `sale: "Black Friday"`, when the content is the text of a sale. Then the page of each paid and active app that the content links to, like `[Dato](/dato)` or its product on Gumroad, shows a note about the sale on the same days, with a link to the page of the block (``Sale``). A free or archived app gets no note. Before the first day, the page shows the name and the dates of the sale in place of the content (``saleAnnouncement(on:)``).
+	The name of the sale, like `sale: "Black Friday"`, when the content is the text of a sale. Then the page of each paid and active app that the content links to, like `[Dato](/dato)` or its product on Gumroad, shows a note about the sale on the same days, with a link to the page of the block (``Sale``). A free or archived app gets no note. Before the first day, the page shows the name and the dates of the sale in place of the content (``display(on:)``).
 	*/
 	@PlainText var sale: String?
 
@@ -1714,20 +1743,24 @@ struct ScheduledArguments {
 	}
 
 	/**
-	What the page shows before the first day of a sale, in place of the content, like “The sale runs from November 27 to November 30. The apps and the discounts show here when it starts.”, or “The sale is on November 27. …” for a sale of one day, so a visitor who comes early knows when to come back. The page shows it in an alert with the name of the sale as its title, and the Markdown copy with the name in bold before it, so the sentence does not repeat the name. It is `nil` for a block without a `sale` name, and from the first day.
+	What the HTML and Markdown show on the build day. Between the first and last day, both show the content. Before a named sale starts, both show its name and a message like “The sale runs from November 27 to November 30. The apps and the discounts show here when it starts.”, or “The sale is on November 27. …” for a sale of one day. The page shows it in an alert with the name as its title, and the Markdown copy puts the name in bold before the sentence. Otherwise the block is hidden.
 	*/
-	func saleAnnouncement(on day: SOML.Date) -> String? {
+	func display(on day: SOML.Date) -> Display {
+		if contains(day) {
+			return .content
+		}
+
 		guard
 			day < from.date,
-			sale != nil
+			let sale
 		else {
-			return nil
+			return .hidden
 		}
 
 		let firstDay = from.date.foundationDate.formatted(.siteDayWithoutYear)
 		let days = from.date == until.date ? "is on \(firstDay)" : "runs from \(firstDay) to \(until.date.foundationDate.formatted(.siteDayWithoutYear))"
 
-		return "The sale \(days). The apps and the discounts show here when it starts."
+		return .saleAnnouncement(title: sale, message: "The sale \(days). The apps and the discounts show here when it starts.")
 	}
 }
 

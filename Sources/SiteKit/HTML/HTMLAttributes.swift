@@ -235,15 +235,23 @@ public enum IDReferenceAttribute: String, CaseIterable, Sendable {
 	case commandFor = "commandfor"
 
 	/**
-	The IDs in the value, preserving their order. A single-ID attribute does not interpret spaces as a list.
+	The IDs in the value, preserving their order. The `for` attribute takes a list on `output` and a single ID on `label`.
 	*/
-	func ids(in value: String) -> [String] {
-		switch self {
+	func ids(in value: String, on elementName: String) -> [String] {
+		let takesList = switch self {
 		case .ariaControls, .ariaDescribedBy, .ariaLabelledBy, .ariaOwns:
-			value.unicodeScalars.split(whereSeparator: \.isHTMLWhitespace).map { String(String.UnicodeScalarView($0)) }
-		case .for, .list, .popoverTarget, .commandFor:
-			[value]
+			true
+		case .for:
+			elementName == "output"
+		case .list, .popoverTarget, .commandFor:
+			false
 		}
+
+		guard takesList else {
+			return [value]
+		}
+
+		return value.unicodeScalars.split(whereSeparator: \.isHTMLWhitespace).map { String(String.UnicodeScalarView($0)) }
 	}
 }
 

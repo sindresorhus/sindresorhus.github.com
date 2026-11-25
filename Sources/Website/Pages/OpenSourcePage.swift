@@ -511,7 +511,7 @@ struct OpenSourceProject {
 
 	The page has no Electron projects, like `electron-store`, as Sindre does not want them on it.
 	*/
-	enum Group: String, CaseIterable {
+	enum Group: String, CodingKey, CaseIterable {
 		case http
 		case promises
 		case commandLineTools = "command-line-tools"
@@ -670,26 +670,24 @@ http: [
 ]
 ```
 */
-@Frontmatter
-struct OpenSourceCatalog {
-	var http = [OpenSourceProject]()
-	var promises = [OpenSourceProject]()
-	@Key("command-line-tools") var commandLineTools = [OpenSourceProject]()
-	@Key("command-line-apps") var commandLineApps = [OpenSourceProject]()
-	var files = [OpenSourceProject]()
-	var system = [OpenSourceProject]()
-	var text = [OpenSourceProject]()
-	var objects = [OpenSourceProject]()
-	var web = [OpenSourceProject]()
-	var images = [OpenSourceProject]()
-	var linting = [OpenSourceProject]()
-	var testing = [OpenSourceProject]()
-	@Key("file-formats") var fileFormats = [OpenSourceProject]()
-	var swift = [OpenSourceProject]()
-	var mac = [OpenSourceProject]()
-	var apps = [OpenSourceProject]()
-	var lists = [OpenSourceProject]()
-	var fun = [OpenSourceProject]()
+struct OpenSourceCatalog: Frontmatter {
+	/**
+	The key of a group in the file is also the ID of its section on the page.
+	*/
+	typealias CodingKeys = OpenSourceProject.Group
+	private let projectsByGroup: [CodingKeys: [OpenSourceProject]]
+
+	init(from decoder: any Decoder) throws {
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		var projectsByGroup = [CodingKeys: [OpenSourceProject]]()
+
+		// Check each known key in page order, so missing groups still reach validation and explicit null is rejected.
+		for group in CodingKeys.allCases where container.contains(group) {
+			projectsByGroup[group] = try container.decode([OpenSourceProject].self, forKey: group)
+		}
+
+		self.projectsByGroup = projectsByGroup
+	}
 
 	/**
 	The path of the file, relative to the root of the project.
@@ -707,52 +705,7 @@ struct OpenSourceCatalog {
 	The projects of the group, in their order in the file.
 	*/
 	func projects(of group: OpenSourceProject.Group) -> [OpenSourceProject] {
-		switch group {
-		case .http:
-			http
-		case .promises:
-			promises
-		case .commandLineTools:
-			commandLineTools
-		case .commandLineApps:
-			commandLineApps
-		case .files:
-			files
-		case .system:
-			system
-		case .text:
-			text
-		case .objects:
-			objects
-		case .web:
-			web
-		case .images:
-			images
-		case .linting:
-			linting
-		case .testing:
-			testing
-		case .fileFormats:
-			fileFormats
-		case .swift:
-			swift
-		case .mac:
-			mac
-		case .apps:
-			apps
-		case .lists:
-			lists
-		case .fun:
-			fun
-		}
-	}
-
-	/**
-	The key of the group in the file, which is the ID of the group.
-	*/
-	static func key(of group: OpenSourceProject.Group) -> CodingKeys {
-		// Each group has its key, as the keys of the properties are the IDs of the groups (`@Key`).
-		CodingKeys(rawValue: group.rawValue)!
+		projectsByGroup[group, default: []]
 	}
 
 	func validate(into problems: inout FrontmatterProblems<Self>) {
@@ -764,7 +717,7 @@ struct OpenSourceCatalog {
 				continue
 			}
 
-			problems.add("The group has \(count.formatted(counting: "project")), so its cards do not fill the rows of the grid. A group has two or three projects, or a multiple of four.", at: Self.key(of: group))
+			problems.add("The group has \(count.formatted(counting: "project")), so its cards do not fill the rows of the grid. A group has two or three projects, or a multiple of four.", at: group)
 		}
 	}
 }
@@ -773,5 +726,7 @@ extension OpenSourceCatalog {
 	/**
 	A catalog without projects, like for content that is made in code.
 	*/
-	init() {}
+	init() {
+		self.projectsByGroup = [:]
+	}
 }

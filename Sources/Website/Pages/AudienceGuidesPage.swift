@@ -3,7 +3,7 @@ import Foundation
 import SiteKit
 
 /**
-The guides for one audience (``Guide/Audience``), like the guides for people who come from Windows, the settings that most people change on a new Mac, or the built-in keyboard shortcuts: the guides with the key of the audience in their frontmatter, like `isForWindowsUsers: true` or a `shortcut`, in one list, with the rows of the list of guides (``GuideList``), or only in the table above it, when the table has a row for each guide, like the shortcuts (``Guide/Audience/tableHasEachGuide``). The guides stay in their topics on ``GuidesPage``, which links to this page.
+The guides for one audience (``Guide/Audience``), like the guides for people who come from Windows, the settings that most people change on a new Mac, or the built-in keyboard shortcuts: the guides with the key of the audience in their frontmatter, like `isForWindowsUsers: true` or a `shortcut`, in a list (``GuideList``) or a table with a row for each guide (``Guide/Audience/Presentation``). The guides stay in their topics on ``GuidesPage``, which links to this page.
 
 The site only has the page when a guide is for it (``Site/specialPages``).
 */
@@ -20,40 +20,29 @@ struct AudienceGuidesPage: Page {
 	}
 
 	/**
-	The Markdown of the table above the guides (``Guide/Audience/introTable(guides:)``), or `nil` for none.
+	The list, table, or both, as shown on the page and in its Markdown copy.
 	*/
-	var introTableMarkdown: String? {
-		audience.introTable(guides: guides)
+	var presentation: Guide.Audience.Presentation {
+		audience.presentation(guides: guides)
 	}
 
 	/**
-	The table above the guides, with the tags and the links of the guides by their slugs, like `<guide:cut-and-paste-files-mac>`, which go to the pages of the guides (``guidePath(ofLink:)``). The table is Markdown of code, so it has no file to resolve its links, and a link to a guide that is not published is a problem of the document, which a test checks.
+	The table above the guides, with the tags and the links of the guides by their slugs, like `<guide:cut-and-paste-files-mac>`, which go to the pages of the guides (``publishedGuideReference(to:)``). The table is Markdown of code, so it has no file to resolve its links, and a link to a guide that is not published is a problem of the document, which a test checks.
 	*/
-	var introTable: MarkdownDocument? {
-		introTableMarkdown.map { markdown in
-			var options = MarkdownDocument.Options.site
-			options.linkTags = .site(project: content.project)
-			options.resolveLink = { [self] (destination: String) throws(ContentError) in
-				guard LinkTagScheme.split(destination)?.scheme == .guide else {
-					return destination
-				}
-
-				guard let path = guidePath(ofLink: destination) else {
-					throw ContentError(reason: "The link `\(destination)` goes to a guide that is not published.")
-				}
-
-				// With the fragment of the link, like `#steps`.
-				return "\(path)\(destination.drop { $0 != "#" })"
-			}
-
-			return MarkdownDocument(parsing: markdown, options: options)
+	func renderedTable(_ markdown: String) -> MarkdownDocument {
+		var options = MarkdownDocument.Options.site
+		options.linkTags = .site(project: content.project)
+		options.resolveLink = { [self] (destination: String) throws(ContentError) in
+			try publishedGuideReference(to: destination)?.href ?? destination
 		}
+
+		return MarkdownDocument(parsing: markdown, options: options)
 	}
 
 	/**
-	The page of the published guide that a link by its slug goes to, like `/guides/cut-and-paste-files-mac` for `guide:cut-and-paste-files-mac#steps` (``LinkTagScheme/guide``), without the fragment, or `nil` for another link and for a slug that is not a published guide.
+	The published guide reference, with its fragment, like `#steps` (``Guide/LinkReference``). Returns `nil` for other links, and throws when a guide reference is invalid or its guide is not published.
 	*/
-	func guidePath(ofLink destination: String) -> RoutePath? {
+	func publishedGuideReference(to destination: String) throws(ContentError) -> Guide.LinkReference? {
 		guard
 			let tag = LinkTagScheme.split(destination),
 			tag.scheme == .guide
@@ -61,8 +50,13 @@ struct AudienceGuidesPage: Page {
 			return nil
 		}
 
-		let slug = tag.target.prefix { $0 != "#" }
-		return content.guides.first { $0.guide.slug.value == slug }?.guide.path
+		let reference = try Guide.LinkReference(target: tag.target)
+
+		guard content.guides.contains(where: { $0.guide.slug == reference.slug }) else {
+			throw ContentError(reason: "The link `\(destination)` goes to a guide that is not published.")
+		}
+
+		return reference
 	}
 
 	var sitemapEntry: SitemapEntry {
@@ -92,11 +86,15 @@ struct AudienceGuidesPage: Page {
 	}
 
 	var body: some HTML {
+		let presentation = presentation
+		let table = presentation.tableMarkdown
+		let list = presentation.guideList
+
 		// A page without the list of guides has only the table, so it is in the column of prose, like a guide.
-		GuideListPage(title: audience.title, intro: audience.intro, isWide: !audience.tableHasEachGuide) {
-			if let introTable {
+		return GuideListPage(title: audience.title, intro: audience.intro, isWide: list != nil) {
+			if let table {
 				// At the start of the column, like the title and the guides, not in the centered column of prose with its own space at the sides.
-				Prose(markdown: introTable.content)
+				Prose(markdown: renderedTable(table).content)
 					.style {
 						let style = $0
 							.margin(.horizontal, .zero)
@@ -106,7 +104,7 @@ struct AudienceGuidesPage: Page {
 							}
 
 						// In the column of prose, the table hangs into the space at its sides, like the tables of the guides.
-						guard !audience.tableHasEachGuide else {
+						guard list != nil else {
 							return style
 						}
 
@@ -120,8 +118,8 @@ struct AudienceGuidesPage: Page {
 			}
 
 			// The first rows are in view when the page opens, unless a table is above them. A table with a row for each guide, like the shortcuts, is the list.
-			if !audience.tableHasEachGuide {
-				GuideList(guides: guides, headingLevel: .h2, isAboveFold: introTableMarkdown == nil)
+			if let list {
+				GuideList(guides: list, headingLevel: .h2, isAboveFold: table == nil)
 					// From tablets, the space below the introduction is larger than the space between the guides, like on the blog index.
 					.style {
 						$0.from(.tablet) {

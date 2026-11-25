@@ -91,33 +91,29 @@ struct AppFooterLinks: HTML {
 
 							// Many guides, like the 77 more of Supercharge, are in groups by topic, in the order of the list of guides, so a visitor scans short groups, not one long list. A few guides need no titles.
 							if otherGuides.count >= 20 {
-								for topic in Guide.Topic.allCases {
-									let topicGuides = otherGuides.filter { $0.frontmatter.topic == topic }
-
-									if !topicGuides.isEmpty {
-										h3 {
-											topic.title
-										}
-										.style {
-											$0
-												.margin(top: .rootEm(2), horizontal: .zero, bottom: .zero)
-												.secondaryText()
-												.fontWeight(.semibold)
-												.below(.smallTablet) {
-													$0.textStyle(.body)
-												}
-										}
-
-										// A last guide alone in its line starts in the first column, below the title, not centered.
-										GuideLinks(guides: topicGuides)
-											.style {
-												$0.from(.laptop) {
-													$0.children("li") {
-														$0.gridColumnSpan(2)
-													}
-												}
+								for group in Guide.TopicGroup.grouping(otherGuides, by: \.frontmatter.topic) {
+									h3 {
+										group.topic.title
+									}
+									.style {
+										$0
+											.margin(top: .rootEm(2), horizontal: .zero, bottom: .zero)
+											.secondaryText()
+											.fontWeight(.semibold)
+											.below(.smallTablet) {
+												$0.textStyle(.body)
 											}
 									}
+
+									// A last guide alone in its line starts in the first column, below the title, not centered.
+									GuideLinks(guides: group.guides)
+										.style {
+											$0.from(.laptop) {
+												$0.children("li") {
+													$0.gridColumnSpan(2)
+												}
+											}
+										}
 								}
 							} else {
 								GuideLinks(guides: otherGuides)

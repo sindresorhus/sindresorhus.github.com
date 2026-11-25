@@ -3,6 +3,26 @@ import Testing
 @testable import SiteKit
 
 struct FrontmatterTests {
+	@Test(arguments: ["http://[::1]:4321/dato", "https://localhost.:4321/dato", "http://macbook.local.:4321/dato"])
+	func `authored links cannot point to an IPv6 or fully qualified preview host`(destination: String) throws {
+		let error = try #require(throws: ContentError.self) {
+			try LinkDestination(validating: destination)
+		}
+		#expect(error.reason.contains("goes to the preview"))
+	}
+
+	@Test(arguments: ["https:/example.com", "HTTPS:example.com/help", "http://"])
+	func `authored web links require a host`(destination: String) throws {
+		let url = try #require(URL(string: destination))
+
+		#expect(throws: ContentError.self) {
+			try AbsoluteURL(validating: url)
+		}
+		#expect(throws: ContentError.self) {
+			try LinkDestination(validating: destination)
+		}
+	}
+
 	@Frontmatter
 	struct Defaults {
 		var enabled = true

@@ -9,6 +9,21 @@ import Testing
 @testable import Website
 
 struct ContentTests {
+	@Test(.temporaryDirectory, arguments: [
+		("command-line-tool: []", "Unknown key `command-line-tool`. Did you mean `command-line-tools`?"),
+		("command-line-tools: null", "Invalid `command-line-tools`:"),
+		("command-line-tools: []", "The group has 0 projects"),
+	])
+	func `open source group diagnostics retain the authored key and line`(entry: String, reason: String) throws {
+		let directory = try URL.temporaryDirectory(files: ["open-source.soml": "# A catalog\n\(entry)\n"])
+		let errors = try #require(throws: ContentErrors.self) {
+			try SOMLFile<OpenSourceCatalog>(url: directory.appending(path: "open-source.soml"))
+		}
+		let error = try #require(errors.errors.first { $0.reason.hasPrefix(reason) })
+
+		#expect(error.line == 2)
+	}
+
 	@Test(.temporaryDirectory)
 	func `the spelling allowlist rejects CRLF`() async throws {
 		let project = try Project.testSite(files: [
@@ -128,7 +143,7 @@ struct ContentTests {
 		("nonAppStoreVersion: {version: '1.0.0', macOS: 26, url: 'app.zip'}", "Invalid `nonAppStoreVersion.url`"),
 		("announcement: {text: ''}", "Invalid `announcement.text`"),
 		("announcement: {text: 'Now on Setapp.'}", "`announcement.text` must not end with punctuation, because the Markdown copy of the page adds a period after it."),
-		("isPaid: true\ntrial: {url: 'http://testflight.apple.com/join/abc'}", "`trial.url` is on TestFlight, but it is not a link to join a beta"),
+		("isPaid: true\ntrial: {url: 'http://TESTFLIGHT.APPLE.COM/join/abc'}", "Invalid `trial.url`: Must be a link to join a beta"),
 		("announcement: {text: 'Sale', link: {url: 'https://example.com', text: ' '}}", "Invalid `announcement.link.text`"),
 	])
 	func `strict app frontmatter rejects invalid values`(line: String, reason: String) async throws {
@@ -854,12 +869,12 @@ struct ContentTests {
 			url: Project.empty.root.appending(path: "content/pages/discounts.md")
 		)
 		let page = try MarkdownPage(file: file.decoded(), project: .empty, today: today)
-		let sales = page.sales(on: today, project: .empty)
+		let sales = page.sales
 
 		#expect(!page.markdown.html.rawValue.contains("Hidden"))
 		#expect(sales.map(\.name) == ["Visible", "Nested"])
-		#expect(sales.first?.linkedPaths == [#path("/visible")])
-		#expect(sales.last?.linkedPaths == [#path("/nested")])
+		#expect(sales.first?.appLinks == [.page(#path("/visible"))])
+		#expect(sales.last?.appLinks == [.page(#path("/nested"))])
 	}
 
 	@Test
@@ -870,6 +885,18 @@ struct ContentTests {
 		#expect(html.rawValue.contains(#"<div class="\#(CardListStyles.root.className)"><ul role="list">\#n<li>Title\#n<ul>\#n<li>Point</li>"#))
 		#expect(html.rawValue.contains(#"<div class="\#(StepListStyles.root.className)"><ol role="list">\#n<li>First\#n<ul>\#n<li>Note</li>\#n</ul>\#n</li>\#n<li>Second</li>"#))
 		#expect(html.rawValue.contains(#"<a href="https://github.com/sindresorhus" rel="me""#))
+	}
+
+	@Test
+	func `step links target only the first list below a heading and preserve authored link locations`() throws {
+		let file = try MarkdownFile(contents: "## Install\n\n@Steps {\n1. [First](/first)\n\t- [Note](/note)\n2. Second\n}\n\n@Steps {\n1. Later\n}", url: Project.empty.root.appending(path: "content/pages/about.md"))
+		let document = try MarkdownDocument(parsing: file, options: .content(file, project: .empty))
+
+		#expect(document.problems.isEmpty)
+		#expect(document.html.rawValue.ranges(of: #"id="install-step-"#).count == 2)
+		#expect(document.html.rawValue.contains("href=\"#install-step-2\""))
+		#expect(document.links.filter { $0.destination == "/first" }.map(\.line) == [4])
+		#expect(document.links.filter { $0.destination == "/note" }.map(\.line) == [5])
 	}
 
 	@Test
@@ -894,6 +921,10 @@ struct ContentTests {
 		#expect(html.rawValue.contains(#"<a href="https://example.com/Copy-URL.zip""#))
 		#expect(html.rawValue.contains(#"<a href="https://github.com/sindresorhus/Copy-URL""#))
 		#expect(html.rawValue.contains(">Requires macOS 13 or later</span>"))
+		let markdown = file.parsedBody.blockDirectives.map { Document($0.plainBlocks).format() }
+		#expect(markdown.count == 2)
+		#expect(markdown.first?.contains("*Requires macOS 13 or later*") == true)
+		#expect(markdown.last?.contains("Requires") == false)
 
 		// Without an icon, the card has the placeholder icon, and without a source, only the download button.
 		#expect(html.rawValue.contains(#"<img src="\#(App.placeholderIconPath)""#))
@@ -1064,12 +1095,19 @@ struct ContentTests {
 		#expect(html.rawValue.contains(#"Finds screenshots. <a href="/guides/find-screenshots-mac""#))
 		#expect(html.rawValue.contains(#"aria-label="Guide: Find Screenshots on Mac""#))
 		#expect(html.rawValue.contains(#"<a href="/guides/find-screenshots-mac#steps">Where screenshots go</a>"#))
+		#expect(try file.resolvingLink("guide:find-screenshots-mac#st%65ps", project: project) == "/guides/find-screenshots-mac#st%65ps")
+
+		#expect(throws: ContentError.self) {
+			try file.resolvingLink("guide:find-screenshots-mac?source=test", project: project)
+		}
 
 		// Like after the rename of a guide.
-		let error = try #require(throws: ContentError.self) {
-			try file.resolvingLink("guide:find-screenshot-mac", project: project)
+		for slug in ["find-screenshot-mac", "find_screenshots-mac"] {
+			let error = try #require(throws: ContentError.self) {
+				try file.resolvingLink("guide:\(slug)", project: project)
+			}
+			#expect(error.reason == "The link `guide:\(slug)` goes to a guide that does not exist. Did you mean `guide:find-screenshots-mac`?")
 		}
-		#expect(error.reason == "The link `guide:find-screenshot-mac` goes to a guide that does not exist. Did you mean `guide:find-screenshots-mac`?")
 	}
 
 	@Test(.temporaryDirectory, arguments: ["test.md", "test/index.md"])
@@ -1208,6 +1246,7 @@ struct ContentTests {
 		let listing = AppListing(app: app, setappRating: setappRating)
 		let html = AppFacts(listing: listing, buildDate: .now).render()
 		#expect(html.contains("Setapp rating"))
+		#expect(html.contains(#"href="https://setapp.com/apps/1""#))
 		#expect(html.contains(">99% positive (877 ratings)</a>"))
 		#expect(!html.contains("star"))
 		let aggregateRating = try #require(Schema.SoftwareApplication(listing: listing, buildDate: .now).aggregateRating)
@@ -1219,7 +1258,10 @@ struct ContentTests {
 		// The rating of a store comes first.
 		let product = try GumroadProduct(json: #"{"price_cents": 1000, "ratings": {"count": 26, "average": 4.8}}"#)
 		let gumroadListing = AppListing(app: app, gumroadProduct: product, setappRating: setappRating)
-		#expect(AppFacts(listing: gumroadListing, buildDate: .now).render().contains(">4.8/5 (26 ratings)</a>"))
+		let gumroadHTML = AppFacts(listing: gumroadListing, buildDate: .now).render()
+		#expect(gumroadHTML.contains("Gumroad rating"))
+		#expect(gumroadHTML.contains(#"href="https://sindresorhus.gumroad.com/l/test""#))
+		#expect(gumroadHTML.contains(">4.8/5 (26 ratings)</a>"))
 		#expect(Schema.SoftwareApplication(listing: gumroadListing, buildDate: .now).aggregateRating?.ratingCount == 26)
 	}
 
@@ -1810,6 +1852,17 @@ struct ContentTests {
 		#expect(pageHTML.contains(#"property="og:video:height" content="720""#))
 	}
 
+	@Test
+	func `video structured data preserves the upload time in UTC`() async throws {
+		let content = try await SiteContent.website
+		let app = try #require(content.apps.first { $0.slug == "googly-eyes" })
+		let uploadDate = try #require(app.media.compactMap(\.video).first?.uploadDate)
+		let html = try AppPage(app: app, content: content).renderedHTML()
+		let timestamp = try #require(html.firstMatch(of: /"uploadDate":"([^"]+)"/)?.output.1)
+		#expect(timestamp.hasSuffix("Z"))
+		#expect(try Date(String(timestamp), strategy: .iso8601) == uploadDate)
+	}
+
 	/**
 	An app page that has no place to get the app, like an `appStoreID`, a `gumroad`, a `repositoryURL`, a `gitHubDownload`, or a `setappID`, has no download button, so a visitor cannot get the app. An unlisted app has none on purpose, like an app that is not released yet, and an archived app is no longer available, so both are left out.
 	*/
@@ -1990,13 +2043,26 @@ struct ContentTests {
 	}
 
 	@Test(.temporaryDirectory)
+	func `a cancelled content load stops without falling back from git history`() async throws {
+		let project = try Project.testSite(files: ["content/apps/.keep": ""])
+		let task = Task {
+			withUnsafeCurrentTask { $0?.cancel() }
+			_ = try await SiteContent.load(from: project, externalData: .none)
+		}
+
+		await #expect(throws: CancellationError.self) {
+			try await task.value
+		}
+	}
+
+	@Test(.temporaryDirectory)
 	func `two files of one page and two apps with one App Store ID are errors`() async throws {
-		let app = App.testMarkdown(frontmatter: "appStoreID: 123", body: "")
+		let storeMetadata = "appStoreID: 123"
 		let project = try Project.testSite(
 			files: [
-				"content/apps/about.md": app.replacing("appStoreID: 123\n", with: ""),
-				"content/apps/first.md": app,
-				"content/apps/second.md": app,
+				"content/apps/about.md": App.testMarkdown(title: "About App", body: ""),
+				"content/apps/first.md": App.testMarkdown(title: "First App", frontmatter: storeMetadata, body: ""),
+				"content/apps/second.md": App.testMarkdown(title: "Second App", frontmatter: storeMetadata, body: ""),
 				"content/pages/about.md": "---\ntitle: 'About'\n---\n\n## Me {#some-things-about-me}\n\n## Apps {#how-i-make-an-app}\n\n## Support {#support-my-work}",
 			]
 		)
@@ -2012,11 +2078,11 @@ struct ContentTests {
 
 	@Test(.temporaryDirectory)
 	func `two apps with one Setapp ID are an error`() async throws {
-		let app = App.testMarkdown(frontmatter: "appStoreID: 123\nisPaid: true\nsetappID: 571", body: "")
+		let setappMetadata = "isPaid: true\nsetappID: 571"
 		let project = try Project.testSite(
 			files: [
-				"content/apps/first.md": app,
-				"content/apps/second.md": app.replacing("appStoreID: 123", with: "appStoreID: 124"),
+				"content/apps/first.md": App.testMarkdown(title: "First App", frontmatter: "appStoreID: 123\n\(setappMetadata)", body: ""),
+				"content/apps/second.md": App.testMarkdown(title: "Second App", frontmatter: "appStoreID: 124\n\(setappMetadata)", body: ""),
 				"content/pages/about.md": "---\ntitle: 'About'\n---\n\n## Me {#some-things-about-me}\n\n## Apps {#how-i-make-an-app}\n\n## Support {#support-my-work}",
 			]
 		)
@@ -2335,7 +2401,9 @@ struct ContentTests {
 			appData: SiteContent.AppData(appStoreInfo: [123: info], appStoreReviews: [123: [review]]),
 			buildDate: try Date(date, strategy: .iso8601)
 		)
-		let html = try AppPage(app: app, content: content).renderedHTML()
+		let page = AppPage(app: app, content: content)
+		let html = try page.renderedHTML()
+		let markdown = try #require(page.markdownCopy).markdown(.init([]))
 
 		#expect(html.contains("What Users Say"))
 		let title = try #require(review.title)
@@ -2343,6 +2411,7 @@ struct ContentTests {
 		#expect(!html.contains(StarRating.Styles.root.className))
 		#expect(html.contains("US App Store rating") == showsRating)
 		#expect(html.contains("4.0/5 (\(count.formatted(counting: "rating")))") == showsRating)
+		#expect(markdown.contains("US App Store rating: 4.0/5 (\(count.formatted(counting: "rating"))).") == showsRating)
 		#expect(html.contains(#""aggregateRating":{"#) == showsRating)
 		if showsRating {
 			let facts = try #require(html.range(of: "US App Store rating"))
@@ -2375,14 +2444,15 @@ struct ContentTests {
 	@Test(.temporaryDirectory, arguments: [
 		#"{"wrapperType": "artist", "artistId": 2}"#,
 		#"{"wrapperType": "collection", "collectionId": 2}"#,
-		#"{"kind": "song", "trackId": 2}"#,
+		#"{"kind": "song", "trackId": "ignored", "supportedDevices": false}"#,
+		#"{"kind": null, "trackId": "ignored"}"#,
 	])
 	func `the App Store lookup skips non-app results before decoding app fields`(otherResult: String) async throws {
 		let cache = try ResponseCache(responses: [
 			"https://itunes.apple.com/lookup?id=1,2": #"{"results": [\#(otherResult), {"kind": "mac-software", "trackId": 1, "version": "2.0"}]}"#,
 			"https://itunes.apple.com/lookup?id=1,2&entity=desktopSoftware": #"{"results": [\#(otherResult), {"kind": "mac-software", "trackId": 1, "version": "2.0"}]}"#,
 		])
-		let apps = try await AppStoreInfo.lookup(ids: [1, 2], cache: cache)
+		let apps = try await AppStoreInfo.lookup(ids: [1, 2], nativeMacIDs: [1, 2], cache: cache, warnings: WarningCollector()).records
 
 		#expect(Set(apps.keys) == [1])
 		#expect(apps[1]?.version == "2.0")
@@ -2395,7 +2465,7 @@ struct ContentTests {
 			"https://itunes.apple.com/lookup?id=1,2,3": #"{"results": [{"kind": "software", "trackId": 1, "version": "1.0", "averageUserRating": 4, "userRatingCount": 100, "fileSizeBytes": "2000"}, {"kind": "mac-software", "trackId": 2, "averageUserRating": 0, "userRatingCount": 0}, {"kind": "software", "trackId": 3, "averageUserRating": 5, "userRatingCount": 10}]}"#,
 			"https://itunes.apple.com/lookup?id=1,2,3&entity=desktopSoftware": #"{"results": [{"kind": "software", "trackId": 1, "version": "1.1", "averageUserRating": 5, "userRatingCount": 300, "fileSizeBytes": "3000"}, {"kind": "mac-software", "trackId": 2, "averageUserRating": 4.5, "userRatingCount": 50}]}"#,
 		])
-		let apps = try await AppStoreInfo.lookup(ids: [1, 2, 3], cache: cache)
+		let apps = try await AppStoreInfo.lookup(ids: [1, 2, 3], nativeMacIDs: [1, 2, 3], cache: cache, warnings: WarningCollector()).records
 
 		#expect(apps[1]?.rating?.count == 400)
 		#expect(apps[1]?.rating?.average == 4.75)
@@ -2407,23 +2477,45 @@ struct ContentTests {
 		#expect(apps[3]?.rating?.count == 10)
 	}
 
+	@Test(.temporaryDirectory, arguments: [false, true])
+	func `an empty Mac App Store lookup warns only when Mac records are expected`(includesMacRecords: Bool) async throws {
+		let kind = includesMacRecords ? "mac-software" : "software"
+		let cache = try ResponseCache(responses: [
+			"https://itunes.apple.com/lookup?id=1": #"{"results": [{"kind": "\#(kind)", "trackId": 1, "version": "2.0"}]}"#,
+			"https://itunes.apple.com/lookup?id=1&entity=desktopSoftware": #"{"results": []}"#,
+		])
+		let warnings = WarningCollector()
+		let apps = try await AppStoreInfo.lookup(
+			ids: [1],
+			nativeMacIDs: includesMacRecords ? [1] : [],
+			cache: cache,
+			warnings: warnings
+		).records
+
+		#expect(apps[1]?.version == "2.0")
+		#expect(warnings.all.count == (includesMacRecords ? 1 : 0))
+		if includesMacRecords {
+			#expect(warnings.all.first?.message.contains("Mac App Store records") == true)
+		}
+	}
+
 	@Test(.temporaryDirectory)
 	func `an empty App Store lookup is a failed response`() async throws {
 		let cache = try ResponseCache(responses: [
 			"https://itunes.apple.com/lookup?id=1": #"{"results": []}"#,
 			"https://itunes.apple.com/lookup?id=1&entity=desktopSoftware": #"{"results": []}"#,
 		])
-		let error = try await #require(throws: ResponseCache.ReadError.self) {
-			try await AppStoreInfo.lookup(ids: [1], cache: cache)
+		let error = try await #require(throws: (any Error).self) {
+			try await AppStoreInfo.lookup(ids: [1], nativeMacIDs: [1], cache: cache, warnings: WarningCollector()).records
 		}
 
-		#expect(error.description == "The App Store lookup returned no results.")
+		#expect(error.descriptiveMessage == "The App Store lookup returned no results.")
 	}
 
 	@Test
 	func `an App Store lookup without IDs needs no response`() async throws {
 		let cache = ResponseCache(directory: nil, maximumAge: .zero)
-		#expect(try await AppStoreInfo.lookup(ids: [], cache: cache).isEmpty)
+		#expect(try await AppStoreInfo.lookup(ids: [], nativeMacIDs: [], cache: cache, warnings: WarningCollector()).records.isEmpty)
 		#expect(cache.warnings.isEmpty)
 	}
 
@@ -2434,19 +2526,23 @@ struct ContentTests {
 			"https://itunes.apple.com/lookup?id=1&entity=desktopSoftware": #"{"results": [{"kind": "song", "trackId": 1}]}"#,
 		])
 
-		#expect(try await AppStoreInfo.lookup(ids: [1], cache: cache).isEmpty)
+		#expect(try await AppStoreInfo.lookup(ids: [1], nativeMacIDs: [1], cache: cache, warnings: WarningCollector()).records.isEmpty)
 		#expect(cache.warnings.isEmpty)
 	}
 
-	@Test(.temporaryDirectory)
-	func `the App Store lookup still reports invalid app results`() async throws {
+	@Test(.temporaryDirectory, arguments: [
+		#"{"kind": "software"}"#,
+		#"{"kind": 42, "trackId": 1}"#,
+		#"{"kind": "software", "trackId": 1}, {"kind": "software", "trackId": 1, "version": false}"#,
+	])
+	func `a malformed main App Store lookup fails even with complete Mac records`(records: String) async throws {
 		let cache = try ResponseCache(responses: [
-			"https://itunes.apple.com/lookup?id=1": #"{"results": [{"kind": "software"}]}"#,
-			"https://itunes.apple.com/lookup?id=1&entity=desktopSoftware": #"{"results": [{"kind": "software"}]}"#,
+			"https://itunes.apple.com/lookup?id=1": #"{"results": [\#(records)]}"#,
+			"https://itunes.apple.com/lookup?id=1&entity=desktopSoftware": #"{"results": [{"kind": "mac-software", "trackId": 1}]}"#,
 		])
 
 		await #expect(throws: DecodingError.self) {
-			try await AppStoreInfo.lookup(ids: [1], cache: cache)
+			try await AppStoreInfo.lookup(ids: [1], nativeMacIDs: [1], cache: cache, warnings: WarningCollector()).records
 		}
 	}
 
@@ -2589,7 +2685,7 @@ struct ContentTests {
 	@Test
 	func `the requirement comes from the App Store, then the appcast, then the frontmatter`() async throws {
 		let app = try await App(frontmatter: "minimumOSVersion: '26.1'")
-		let appcast = try Appcast(xml: Data("<rss><channel><item><sparkle:version>26</sparkle:version><sparkle:minimumSystemVersion>26.4</sparkle:minimumSystemVersion></item><item><sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion></item></channel></rss>".utf8))
+		let appcast = try Appcast(xml: Data(#"<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item><sparkle:version>26</sparkle:version><sparkle:minimumSystemVersion>26.4</sparkle:minimumSystemVersion></item><item><sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion></item></channel></rss>"#.utf8))
 		let info = try AppStoreInfo(json: #"{"trackId": 123, "minimumOsVersion": "27.0"}"#)
 		let olderInfo = try AppStoreInfo(json: #"{"trackId": 123, "minimumOsVersion": "18.0"}"#)
 
@@ -2598,7 +2694,7 @@ struct ContentTests {
 		#expect(AppListing(app: app, appStoreInfo: olderInfo, appcast: appcast).minimumOSVersion == OSVersion("26.4"))
 		#expect(AppListing(app: app, appStoreInfo: olderInfo).minimumOSVersion == OSVersion("26.1"))
 		#expect(throws: ResponseCache.ReadError.self) {
-			try Appcast(xml: Data("<rss><channel><item><sparkle:version>2</sparkle:version></item><item><sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion></item></channel></rss>".utf8))
+			try Appcast(xml: Data(#"<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item><sparkle:version>2</sparkle:version></item><item><sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion></item></channel></rss>"#.utf8))
 		}
 	}
 
@@ -2633,7 +2729,7 @@ struct ContentTests {
 		#expect(schema.fileSize == "16 MB")
 
 		// The other values are extra facts, so an item without them still gives the requirement.
-		let minimal = try Appcast(xml: Data("<item><sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion></item>".utf8))
+		let minimal = try Appcast(xml: Data(#"<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item><sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion></item></channel></rss>"#.utf8))
 		#expect(minimal.version == nil)
 		#expect(minimal.releaseDate == nil)
 		#expect(minimal.fileSize == nil)
@@ -2703,10 +2799,13 @@ struct ContentTests {
 
 		let download = try await trialListing(url: "https://example.com/App-trial.zip")
 
-		#expect(download.trialCard?.requirement == "Requires macOS 27 or later")
+		#expect(download.trialCard?.requirement?.platforms == [.macOS])
+		#expect(download.trialCard?.requirement?.sentence == "Requires macOS 27 or later")
 		#expect(download.app.frontmatter.trialCard?.requirement == nil)
-		#expect(try await trialListing(url: "https://testflight.apple.com/join/fJGUrsZx").trialCard?.requirement == "Requires macOS or iOS 27 or later")
-		#expect(try await trialListing(url: "https://example.com/App-trial.zip", macOS: "27.1").trialCard?.requirement == "Requires macOS 27.1 or later")
+		#expect(try await trialListing(url: "https://testflight.apple.com/join/fJGUrsZx").trialCard?.requirement?.sentence == "Requires macOS or iOS 27 or later")
+		#expect(try await trialListing(url: "https://TESTFLIGHT.APPLE.COM/join/fJGUrsZx").trialCard?.requirement?.sentence == "Requires macOS or iOS 27 or later")
+		#expect(try await trialListing(url: "https://example.com/App-trial.zip", macOS: "27.1").trialCard?.requirement?.sentence == "Requires macOS 27.1 or later")
+		#expect(try await trialListing(url: "https://testflight.apple.com/join/fJGUrsZx", macOS: "27.1").trialCard?.requirement?.sentence == "Requires macOS 27.1 or later")
 	}
 
 	/**
@@ -2766,8 +2865,8 @@ struct ContentTests {
 		#expect(app.markdown.links.contains { $0.destination == "https://example.com/App.zip" })
 		#expect(markdown.contains("[Download Free Trial](https://example.com/Trial.zip)"))
 		#expect(markdown.contains("[Download 3.0.3](https://example.com/App.zip)"))
-		#expect(markdown.contains("Requires macOS 26.4 or later"))
-		#expect(markdown.contains("Requires macOS 26 or later"))
+		#expect(markdown.contains("*Requires macOS 26.4 or later*"))
+		#expect(markdown.contains("*Requires macOS 26 or later*"))
 		#expect(!markdown.contains("<div"))
 		#expect(app.markdown.headings.map(\.id.rawValue) == ["trial", "tips", "non-app-store-version"])
 	}

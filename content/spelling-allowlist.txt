@@ -20,9 +20,11 @@ kaeng
 khiao
 klein
 linebreaks
+linting
 losslessly
 mflux
 microservices
+npm
 onsen
 outpainting
 phê

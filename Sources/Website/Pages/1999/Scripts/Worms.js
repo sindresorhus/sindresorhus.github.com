@@ -502,11 +502,12 @@ class GeoCitiesWorms extends GeoCitiesElement {
 			this.#pressFire();
 		});
 
-		for (const type of ['pointerup', 'pointercancel']) {
-			this.on(fireButton, type, () => {
-				this.#releaseFire();
-			});
-		}
+		this.on(fireButton, 'pointerup', () => {
+			this.#releaseFire();
+		});
+		this.on(fireButton, 'pointercancel', () => {
+			this.#cancelFire();
+		});
 
 		// A screen reader or a switch activates the button with a click only, so it fires at once, at three quarters of the power.
 		this.on(fireButton, 'click', event => {
@@ -3084,6 +3085,14 @@ class GeoCitiesWorms extends GeoCitiesElement {
 		this.#afterInput();
 	}
 
+	#cancelFire() {
+		if (this.#isHumanTurn()) {
+			this.#game.turn.charge = undefined;
+		}
+
+		this.#afterInput();
+	}
+
 	#pickWeapon(weaponId) {
 		this.#start();
 		if (!this.#canControl()) {
@@ -3153,11 +3162,7 @@ class GeoCitiesWorms extends GeoCitiesElement {
 			this.#held[control] = false;
 		}
 
-		if (this.#isHumanTurn()) {
-			this.#game.turn.charge = undefined;
-		}
-
-		this.#afterInput();
+		this.#cancelFire();
 	}
 
 	#endDrag(event) {

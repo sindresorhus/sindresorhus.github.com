@@ -341,7 +341,7 @@ struct NowPage: Page {
 							span(.part(Parts.repository)) {}
 								.style(Styles.rowLabel)
 
-							// Not a `time`, as an empty `time` without a `datetime` is invalid HTML, and the template has no date for it.
+							// The template has no date yet, so `now.js` adds a `time` with its `datetime` inside this wrapper.
 							span(.part(Parts.time)) {}
 								.style(Styles.rowDate)
 						}
@@ -772,18 +772,18 @@ struct NowPage: Page {
 		The paired project and version identity, without a private delimiter encoding.
 		*/
 		struct Identity: Hashable {
-			let name: String
+			let repository: GitHubRepositoryName
 			let version: String
 		}
 
 		var identity: Identity {
-			Identity(name: name, version: version)
+			Identity(repository: repository, version: version)
 		}
 
 		/**
-		The name of the project, like `execa`, without the scope of an npm package, like `is` for `@sindresorhus/is`, so a project is listed once.
+		The repository of the project, so its releases and packages count as one project even when their names differ.
 		*/
-		let name: String
+		let repository: GitHubRepositoryName
 
 		/**
 		The name to show, like `execa` or `chalk/chalk`.
@@ -801,11 +801,15 @@ struct NowPage: Page {
 	private var latestReleases: [Release] {
 		let appRepositories = Set(content.apps.compactMap(\.frontmatter.releasesRepository))
 
+		func includes(_ repository: GitHubRepositoryName) -> Bool {
+			repository.isOwners && !appRepositories.contains(repository)
+		}
+
 		let gitHubReleases = content.recentActivity.releases
-			.filter { $0.repository.isOwners && !appRepositories.contains($0.repository) }
+			.filter { includes($0.repository) }
 			.map { release in
 				Release(
-					name: release.repository.name,
+					repository: release.repository,
 					displayName: release.repository.displayName,
 					version: release.version,
 					url: release.url,
@@ -818,20 +822,28 @@ struct NowPage: Page {
 
 		// Only the packages of repositories that the same owners have, as the npm search also finds packages that he only helps maintain, like `yeoman-generator`.
 		let npmReleases = (content.npmStatistics.packages ?? [])
-			.filter { $0.repository?.isOwners ?? false }
-			.map { Release(
-				name: $0.unscopedName,
-				displayName: $0.name,
-				version: $0.version,
-				url: $0.url,
-				date: $0.date
-			) }
+			.compactMap { package -> Release? in
+				guard
+					let repository = package.repository,
+					includes(repository)
+				else {
+					return nil
+				}
+
+				return Release(
+					repository: repository,
+					displayName: package.name,
+					version: package.version,
+					url: package.url,
+					date: package.date
+				)
+			}
 			.filter { !gitHubVersions.contains($0.identity) }
 
 		return Array(
 			(gitHubReleases + npmReleases)
 				.sorted(using: [KeyPathComparator(\.date, order: .reverse), KeyPathComparator(\.displayName, comparator: .localizedStandard)])
-				.uniqued(by: \.name)
+				.uniqued(by: \.repository)
 				.prefix(5)
 		)
 	}

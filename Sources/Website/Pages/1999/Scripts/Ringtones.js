@@ -76,33 +76,43 @@ class GeoCitiesRingtones extends GeoCitiesElement {
 			return duration;
 		};
 
-		let bus;
-		let timer;
-		let isRinging = false;
+		let playback;
 
 		const player = {
 			stop() {
-				timer?.cancel();
-				fadeOut(bus);
-				bus = undefined;
-				stopPlaying(player);
+				const current = playback;
 
-				if (isRinging) {
-					endCall();
+				if (!current) {
+					return;
 				}
+
+				playback = undefined;
+				current.timer.cancel();
+				fadeOut(current.bus);
+
+				if (current.call) {
+					delete phone.dataset.state;
+					callScreen.hidden = true;
+					answerButton.hidden = true;
+					rejectButton.hidden = true;
+				}
+
+				stopPlaying(player);
 			},
 		};
+		this.signal.addEventListener('abort', player.stop);
 
-		// Plays the tune, as many times as asked, and then calls `onEnd`.
-		const playTune = ({times = 1, onEnd}) => {
+		// Plays the tune once, or three times when somebody calls.
+		const playTune = call => {
 			if (!startAudio()) {
 				return;
 			}
 
 			player.stop();
 			startPlaying(player);
-			bus = makeBus();
+			const bus = makeBus();
 			const tempo = Number(tempoSelect.value);
+			const times = call ? 3 : 1;
 			let time = context.currentTime + 0.05;
 
 			for (let round = 0; round < times; round++) {
@@ -113,12 +123,23 @@ class GeoCitiesRingtones extends GeoCitiesElement {
 				time += 0.6;
 			}
 
-			timer = this.timeout((time - context.currentTime) * 1000, () => {
-				fadeOut(bus);
-				bus = undefined;
-				stopPlaying(player);
-				onEnd?.();
+			const timer = this.timeout((time - context.currentTime) * 1000, () => {
+				player.stop();
+
+				if (call) {
+					this.say(`1 missed call: ${call[0]}.`);
+				}
 			});
+			playback = {bus, timer, call};
+
+			if (call) {
+				caller.textContent = `${call[0]} calling`;
+				callScreen.hidden = false;
+				answerButton.hidden = false;
+				rejectButton.hidden = false;
+				phone.dataset.state = 'ringing';
+				this.say(`📳 ${call[0]} is calling! Answer or Reject, under the screen.`);
+			}
 		};
 
 		// The keys of the phone, like on the real Composer: 1 to 7 add a note with the length and the octave of the last one, 8 and 9 make the last note shorter and longer, 0 adds a rest, * changes the octave of the last note, # makes it sharp, and C deletes it.
@@ -216,7 +237,7 @@ class GeoCitiesRingtones extends GeoCitiesElement {
 				return;
 			}
 
-			playTune({});
+			playTune();
 			this.say('♪ Beep beep!');
 		});
 
@@ -235,16 +256,6 @@ class GeoCitiesRingtones extends GeoCitiesElement {
 			['Unknown number', '“Congratulations! You have won a free trip to Spain! Press 1.” (It is a recording.)'],
 			['Lena', '“Is your ringtone the Nokia Tune? Mine is Barbie Girl. Mine is better.”'],
 		];
-		let call;
-
-		const endCall = () => {
-			isRinging = false;
-			delete phone.dataset.state;
-			callScreen.hidden = true;
-			answerButton.hidden = true;
-			rejectButton.hidden = true;
-		};
-
 		this.on(ringButton, 'click', () => {
 			if (notes.every(note => note.letter === '-')) {
 				notes = parse(ringtones.nokia.code).notes;
@@ -252,32 +263,27 @@ class GeoCitiesRingtones extends GeoCitiesElement {
 			}
 
 			// A call that rings already ends first, so the new call keeps its screen.
-			player.stop();
-
-			if (!startAudio()) {
-				return;
-			}
-
-			call = randomItem(callers);
-			playTune({times: 3, onEnd: () => {
-				endCall();
-				this.say(`1 missed call: ${call[0]}.`);
-			}});
-			caller.textContent = `${call[0]} calling`;
-			callScreen.hidden = false;
-			answerButton.hidden = false;
-			rejectButton.hidden = false;
-			phone.dataset.state = 'ringing';
-			isRinging = true;
-			this.say(`📳 ${call[0]} is calling! Answer or Reject, under the screen.`);
+			playTune(randomItem(callers));
 		});
 
 		this.on(answerButton, 'click', () => {
+			const call = playback?.call;
+
+			if (!call) {
+				return;
+			}
+
 			player.stop();
 			this.say(`${call[0]}: ${call[1]}`);
 		});
 
 		this.on(rejectButton, 'click', () => {
+			const call = playback?.call;
+
+			if (!call) {
+				return;
+			}
+
 			player.stop();
 			this.say(`You rejected ${call[0]}. ${call[0] === 'Mamma' ? 'That is going to be a problem later.' : 'Rude, but fair.'}`);
 		});

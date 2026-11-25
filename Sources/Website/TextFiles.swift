@@ -2,6 +2,7 @@ import Foundation
 import Markdown
 import SiteKit
 import SOML
+import Synchronization
 
 /**
 The plain files for crawlers, AI assistants, and other tools: `robots.txt`, `humans.txt`, `llms.txt`, `llms-full.txt`, the Markdown copies of the pages, `/apps.json`, the previews of links (``LinkPreview``), the index of the search and its description for browsers (``SiteSearch``), WebFinger, and the app site association, and the npm packages and the repos for the buttons of ``ProjectOfTheDay``.
@@ -9,6 +10,24 @@ The plain files for crawlers, AI assistants, and other tools: `robots.txt`, `hum
 extension Site {
 	@RouteBuilder
 	var textFileRoutes: [Route] {
+		let fullPages = fullTextPages
+		let copies = (fullPages + specialPages).compactMap { page in
+			page.markdownCopy.map { (path: page.path, copy: $0) }
+		}.uniqued { $0.path }
+		let copiedPages = MarkdownCopy.Index(copies.map(\.path))
+		let exports = copies.map { path, copy in
+			(path: path, markdown: RenderedMarkdown {
+				copy.markdown(copiedPages)
+			})
+		}
+		let fullPaths = Set(fullPages.map(\.path))
+		let fullExports = exports.filter { fullPaths.contains($0.path) }.map(\.markdown)
+		let llmsFull = RenderedMarkdown {
+			// Render the documents concurrently while keeping their order in the combined file.
+			let documents = await fullExports.concurrentMap { await $0.value }
+			return (["# \(Self.name)\n\n> \(Self.description)"] + documents).joined(separator: "\n\n---\n\n") + "\n"
+		}
+
 		Route.text(#path("/robots.txt")) {
 			Self.robots
 		}
@@ -18,26 +37,22 @@ extension Site {
 		}
 
 		Route.text(Self.llmsPath) {
-			llms(fullTextByteCount: await llmsFull.utf8.count)
+			llms(fullTextByteCount: await llmsFull.value.utf8.count, copiedPages: copiedPages)
 		}
 
 		Route.text(Self.llmsFullPath) {
-			await llmsFull
+			await llmsFull.value
 		}
 
-		let copiedPages = markdownCopyPages
-
-		for page in pagesWithMarkdownCopies {
-			if let copy = page.markdownCopy {
-				// With a line break at the end, like other text files, so a shell prompt after `curl` starts on its own line.
-				Route.text(page.path.markdownCopy) {
-					copy.markdown(copiedPages) + "\n"
-				}
+		for (path, markdown) in exports {
+			// With a line break at the end, like other text files, so a shell prompt after `curl` starts on its own line.
+			Route.text(path.markdownCopy) {
+				await markdown.value + "\n"
 			}
 		}
 
 		Route.file(Self.appsJSONPath) {
-			try appsJSON()
+			try appsJSON(copiedPages: copiedPages)
 		}
 
 		Route.file(LinkPreview.dataPath) {
@@ -79,23 +94,9 @@ extension Site {
 	private static let llmsFullPath = #path("/llms-full.txt")
 
 	/**
-	The active apps as data (``appsJSON()``), which `llms.txt` and the head of the apps page link to.
+	The active apps as data (``appsJSON(copiedPages:)``), which `llms.txt` and the head of the apps page link to.
 	*/
 	static let appsJSONPath = #path("/apps.json")
-
-	/**
-	The pages that this site publishes a Markdown copy of (``Page/markdownCopy``), each once: the documents of `llms-full.txt` (``fullTextPages``), and the pages that are made in Swift (``specialPages``), like the lists of apps. The lists of apps are not in `llms-full.txt`, as each of their items is already there, at the start of the app page.
-	*/
-	private var pagesWithMarkdownCopies: [any Page] {
-		(fullTextPages + specialPages).filter { $0.markdownCopy != nil }.uniqued { $0.path }
-	}
-
-	/**
-	The paths of the pages that have a Markdown copy (``pagesWithMarkdownCopies``), for the links of the copies, which go to the copy of a page that has one.
-	*/
-	private var markdownCopyPages: Set<RoutePath> {
-		Set(pagesWithMarkdownCopies.map { $0.path })
-	}
 
 	/**
 	Every crawler may read every page. The policy for AI is a content signal (`Content-Signal`, which Cloudflare defines), which covers every crawler, not a list of the names of AI crawlers, which would always miss some.
@@ -156,7 +157,7 @@ extension Site {
 
 	- Parameter fullTextByteCount: The size of `llms-full.txt`, which its link says, as the file does not fit in the context of most AI models, so an assistant reads one page instead.
 	*/
-	private func llms(fullTextByteCount: Int) -> String {
+	private func llms(fullTextByteCount: Int, copiedPages: MarkdownCopy.Index) -> String {
 		var lines = [
 			"# \(Self.name)",
 			"",
@@ -169,36 +170,32 @@ extension Site {
 		// The featured apps first, in the order of `content/site.soml`, as they are the main apps.
 		let apps = content.activeAppsWithPages.startingWith(content.featuredApps)
 
-		lines += apps.map(content.llmsLine(of:))
+		lines += apps.map { content.llmsLine(of: $0, copiedPages: copiedPages) }
 
 		// The archived apps still have their pages, which say why they are no longer available, so assistants do not recommend them.
 		lines += ["", "## Archived apps", ""]
-		lines += content.archivedAppsWithPages.map(content.llmsLine(of:))
+		lines += content.archivedAppsWithPages.map { content.llmsLine(of: $0, copiedPages: copiedPages) }
 
 		lines += ["", "## Pages", ""]
 		lines += content.pages.map { page in
-			Self.llmsLink(page.title, url: page.llmsURL, description: page.description)
+			Self.llmsLink(page.title, url: page.llmsURL(copiedPages: copiedPages), description: page.description)
 		}
 
 		// The open-source page and the lists of apps have Markdown copies too.
 		lines += swiftPages.map { page in
-			Self.llmsLink(page.metadata.title, url: (page.markdownCopy == nil ? page.path : page.path.markdownCopy).absoluteURL, description: page.metadata.description)
+			Self.llmsLink(page.metadata.title, url: (copiedPages[page.path] ?? page.path).absoluteURL, description: page.metadata.description)
 		}
 
 		lines += ["", "## Blog", ""]
 		// With the year, as a post is advice of its time.
 		lines += content.listedPosts.map { post in
-			Self.llmsLink(post.title, url: post.llmsURL, description: "\(post.description.map { "\($0) " } ?? "")(\(post.publicationDate.foundationDate.formatted(.site.year())))")
+			Self.llmsLink(post.title, url: post.llmsURL(copiedPages: copiedPages), description: "\(post.description.map { "\($0) " } ?? "")(\(post.publicationDate.foundationDate.formatted(.site.year())))")
 		}
 
 		// A section for each topic, in the order of the list of guides (``GuidesPage``), so an assistant finds the guides of a topic together, like the menu bar guides.
-		for topic in Guide.Topic.allCases {
-			let guides = content.guides(of: topic).map(\.guide)
-
-			if !guides.isEmpty {
-				lines += ["", "## Guides: \(topic.title)", ""]
-				lines += guides.map(content.llmsLine(of:))
-			}
+		for group in content.guideTopicGroups {
+			lines += ["", "## Guides: \(group.topic.title)", ""]
+			lines += group.guides.map { content.llmsLine(of: $0.guide, copiedPages: copiedPages) }
 		}
 
 		// The shared shortcuts that the app pages link to, with their names from iCloud, as the link texts on the pages are often only “Example shortcut”. A shortcut that several pages link to is listed for the first app. A shortcut that still has the default name of the Shortcuts app, like “New Shortcut 22”, is left out, as the name says nothing. By name, as the shortcuts of an app are loaded in no order.
@@ -207,7 +204,7 @@ extension Site {
 
 		for app in apps {
 			for shortcut in app.shortcuts.sorted(using: KeyPathComparator(\.name)) where !shortcut.name.hasPrefix("New Shortcut") && listedShortcuts.insert(shortcut.id).inserted {
-				shortcutLines.append(Self.llmsLink(shortcut.name, url: shortcut.id.url, description: "A shortcut for \(app.llmsURL.markdownLink(app.title))."))
+				shortcutLines.append(Self.llmsLink(shortcut.name, url: shortcut.id.url, description: "A shortcut for \(app.llmsURL(copiedPages: copiedPages).markdownLink(app.title))."))
 			}
 		}
 
@@ -245,7 +242,7 @@ extension Site {
 	}
 
 	/**
-	The app pages, the archived app pages, the guides, the pages, the open-source projects, and the blog posts, in the order of `llms-full.txt`. Each page makes its own Markdown copy (``Page/markdownCopy``).
+	The app pages, the archived app pages, the guides, the pages, the open-source projects, and the blog posts, in the order of `llms-full.txt`. Each page makes its own Markdown copy (``Page/markdownCopy``), with links to the copies of all pages, also of the lists of apps. The lists of apps are not in the combined file, as each of their items is already there, at the start of its app page.
 	*/
 	private var fullTextPages: [any Page] {
 		let apps: [any Page] = (content.activeAppsWithPages + content.archivedAppsWithPages).map { AppPage(app: $0, content: content) }
@@ -255,21 +252,9 @@ extension Site {
 	}
 
 	/**
-	All the app pages, guides, pages, open-source projects, and blog posts as Markdown, in one file (``fullTextPages``). The documents are made at the same time, as the file is the slowest route. Their links go to the Markdown copies of all pages, also of the lists of apps.
-	*/
-	private var llmsFull: String {
-		get async {
-			let copies = fullTextPages.compactMap { $0.markdownCopy }
-			let copiedPages = markdownCopyPages
-			let documents = await copies.concurrentMap { $0.markdown(copiedPages) }
-			return (["# \(Self.name)\n\n> \(Self.description)"] + documents).joined(separator: "\n\n---\n\n") + "\n"
-		}
-	}
-
-	/**
 	The active apps as JSON, for example for the “More apps” menus in the apps, or a tool that filters the apps, like “paid Mac apps with a trial”. `llms.txt` and the head of the apps page link to it. A value that is unknown or that the app does not have is left out.
 	*/
-	private func appsJSON() throws -> Data {
+	private func appsJSON(copiedPages: MarkdownCopy.Index) throws -> Data {
 		struct AppEntry: Encodable {
 			let name: String
 			let subtitle: String
@@ -316,43 +301,7 @@ extension Site {
 			/**
 			The rating that the app page shows (``AppListing/rating(at:)``), like `{"average": 4.9, "count": 7968, "store": "appStore"}`, or on Setapp the percentage of positive ratings, like `{"count": 878, "percentPositive": 99, "store": "setapp"}`.
 			*/
-			let rating: Rating?
-
-			struct Rating: Encodable {
-				enum Store: String, Encodable {
-					case appStore
-					case gumroad
-					case setapp
-				}
-
-				let store: Store
-
-				/**
-				The average of stars, rounded to one decimal, like `4.9`.
-				*/
-				var average: Double?
-
-				var percentPositive: Int?
-				let count: Int
-
-				init(_ rating: AppRating) {
-					switch rating {
-					case .store(let rating):
-						self.store = switch rating.store {
-						case .appStore:
-							.appStore
-						case .gumroad:
-							.gumroad
-						}
-						self.average = rating.roundedAverage
-						self.count = rating.count
-					case .setapp(let rating):
-						self.store = .setapp
-						self.percentPositive = rating.percentPositive
-						self.count = rating.count
-					}
-				}
-			}
+			let rating: AppRating?
 
 			let isMenuBarApp: Bool
 
@@ -380,17 +329,7 @@ extension Site {
 			/**
 			The free older versions for older macOS versions, newest first, like `{"macOS": "15", "url": "…", "version": "2.7.2"}`, like the “Older Versions” section of the app page.
 			*/
-			let olderVersions: [OlderVersion]?
-
-			struct OlderVersion: Encodable {
-				/**
-				The oldest macOS version that the version runs on, like `15`.
-				*/
-				let macOS: MacOSVersion
-
-				let version: NonEmptyString
-				let url: AbsoluteURL
-			}
+			let olderVersions: [App.OlderVersion]?
 
 			/**
 			The release notes page, for an app that has one.
@@ -419,7 +358,7 @@ extension Site {
 				name: app.title,
 				subtitle: app.subtitle,
 				url: app.absoluteURL,
-				markdownURL: app.isRedirect ? nil : app.path.markdownCopy.absoluteURL,
+				markdownURL: copiedPages[app.path]?.absoluteURL,
 				icon: app.iconURL,
 				platforms: app.platforms,
 				minimumOSVersion: listing.minimumOSVersion,
@@ -428,7 +367,7 @@ extension Site {
 				released: app.publicationDate,
 				fileSize: listing.fileSize,
 				iOSFileSize: listing.appStoreInfo?.iOSFileSize,
-				rating: listing.rating(at: content.buildDate).map(AppEntry.Rating.init),
+				rating: listing.rating(at: content.buildDate),
 				isMenuBarApp: app.frontmatter.isMenuBarApp,
 				categories: AppCategory.browsable.filter { $0.includes(app, in: content) },
 				appStoreID: app.appStoreID,
@@ -437,7 +376,7 @@ extension Site {
 				setappURL: app.setappURL,
 				gumroadURL: app.gumroadURL,
 				downloadURL: app.frontmatter.gitHubDownload?.url,
-				olderVersions: app.olderVersions.map { AppEntry.OlderVersion(macOS: $0.macOS, version: $0.version, url: $0.url) }.nilIfEmpty,
+				olderVersions: app.olderVersions.nilIfEmpty,
 				releaseNotesURL: app.releaseNotes?.path.absoluteURL,
 				isPaid: app.isPaid,
 				price: listing.paidPriceText,
@@ -491,21 +430,23 @@ extension SiteContent {
 	/**
 	The item of an app in `llms.txt`, with its subtitle, its facts (``AppListing/llmsFacts``), and its rating (``AppListing/ratingSentence(at:)``), like `- [Zone Bar](https://sindresorhus.com/zone-bar.md): World clocks in your menu bar. Price: $4, one-time purchase. …`. The Markdown copies of a guide and of a list of apps have the same item for each of their apps. An archived app has its description instead of the facts, as it is no longer available.
 	*/
-	fileprivate func llmsLine(of app: App) -> String {
+	fileprivate func llmsLine(of app: App, copiedPages: MarkdownCopy.Index) -> String {
+		let url = app.llmsURL(copiedPages: copiedPages)
+
 		guard !app.isArchived else {
-			return Site.llmsLink(app.title, url: app.llmsURL, description: app.description)
+			return Site.llmsLink(app.title, url: url, description: app.description)
 		}
 
 		let appListing = listing(of: app)
 		let facts = [appListing.llmsFacts, appListing.ratingSentence(at: buildDate)].compactMap(\.self).joined(separator: " ")
-		return Site.llmsLink(app.title, url: app.llmsURL, description: "\(app.subtitle). \(facts)")
+		return Site.llmsLink(app.title, url: url, description: "\(app.subtitle). \(facts)")
 	}
 
 	/**
 	The item of a guide in `llms.txt`, with its short answer, like in the list of the guides of an app in its Markdown copy.
 	*/
-	fileprivate func llmsLine(of guide: Guide) -> String {
-		Site.llmsLink(guide.title, url: guide.llmsURL, description: guide.description)
+	fileprivate func llmsLine(of guide: Guide, copiedPages: MarkdownCopy.Index) -> String {
+		Site.llmsLink(guide.title, url: guide.llmsURL(copiedPages: copiedPages), description: guide.description)
 	}
 }
 
@@ -538,7 +479,7 @@ extension AppPage {
 			}
 
 			// The guides of the app, which the page lists at its end (``AppFooterLinks``), with the links of their Markdown copies, like in `llms.txt`.
-			let guides = content.guides(about: app).map(content.llmsLine(of:))
+			let guides = content.guides(about: app).map { content.llmsLine(of: $0, copiedPages: copiedPages) }
 			let guidesSection = guides.isEmpty ? "" : "\n\n## \(App.Section.guides.title)\n\n\(guides.joined(separator: "\n"))"
 
 			return app.exportedMarkdown(
@@ -557,7 +498,7 @@ extension GuidePage {
 	*/
 	var markdownCopy: MarkdownCopy? {
 		MarkdownCopy { copiedPages in
-			let appLines = apps.map(content.llmsLine(of:)).joined(separator: "\n")
+			let appLines = apps.map { content.llmsLine(of: $0, copiedPages: copiedPages) }.joined(separator: "\n")
 
 			return guide.exportedMarkdown(
 				body: guide.file.plainMarkdown(project: content.project),
@@ -622,7 +563,7 @@ extension AboutPage {
 	*/
 	var markdownCopy: MarkdownCopy? {
 		MarkdownCopy { copiedPages in
-			let nowStatus = content.now?.status?.introduction.map { "\(RoutePath.now.markdownCopy.absoluteURL.markdownLink("Now")): \($0)" }
+			let nowStatus = content.now?.status?.introduction.map { "\((copiedPages[.now] ?? .now).absoluteURL.markdownLink("Now")): \($0)" }
 
 			return page.exportedMarkdown(
 				body: "\(page.fullMarkdown(today: content.today, project: content.project))\n\n\(numbersMarkdown)",
@@ -677,21 +618,24 @@ extension AppCategoryPage {
 
 extension AudienceGuidesPage {
 	/**
-	The introduction, the table above the guides without the syntax of the site, like the Mac names of the things that Windows users know (``Guide/Audience/introTable(guides:)``), with its guides as links to their Markdown copies, and the item of each guide in `llms.txt`, as the page is only a list. A table with a row for each guide is the list, like on the page.
+	The introduction, the table without the syntax of the site, like the Mac names of the things that Windows users know (``Guide/Audience/presentation(guides:)``), with its guides as links to their Markdown copies or the sections of their pages, and the item of each guide in `llms.txt`, as the page is only a list. A table with a row for each guide is the list, like on the page.
 	*/
 	var markdownCopy: MarkdownCopy? {
-		MarkdownCopy { [self] _ in
-			let table = introTableMarkdown.map { markdown in
+		MarkdownCopy { [self] copiedPages in
+			let presentation = presentation
+			let table = presentation.tableMarkdown.map { markdown in
 				Document(parsing: markdown, options: .parseBlockDirectives).plainMarkdown(
 					source: markdown,
 					project: content.project,
-					linkDestination: { guidePath(ofLink: $0)?.markdownCopy.absoluteURL.absoluteString ?? $0 }
+					linkDestination: { (try? publishedGuideReference(to: $0))?.markdownHref(copiedPages: copiedPages) ?? $0 }
 				)
 			}
 
 			// Like the page, a table with a row for each guide is the list.
-			let guideLines = content.guides(for: audience).map { content.llmsLine(of: $0.guide) }
-			let guides: String? = audience.tableHasEachGuide ? nil : "## Guides\n\n" + guideLines.joined(separator: "\n")
+			let guides = presentation.guideList.map { guides in
+				let lines = guides.map { content.llmsLine(of: $0.guide, copiedPages: copiedPages) }
+				return "## Guides\n\n" + lines.joined(separator: "\n")
+			}
 			let parts: [String?] = ["# \(audience.title)", "URL: \(path.absoluteURL.absoluteString)", audience.intro, table, guides]
 			return parts.compactMap(\.self).joined(separator: "\n\n")
 		}
@@ -703,8 +647,8 @@ extension GuideTopicPage {
 	The title and the item of each guide in `llms.txt`, as the page is only a list.
 	*/
 	var markdownCopy: MarkdownCopy? {
-		MarkdownCopy { [self] _ in
-			let guides = content.guides(of: topic).map { content.llmsLine(of: $0.guide) }
+		MarkdownCopy { [self] copiedPages in
+			let guides = group.guides.map { content.llmsLine(of: $0.guide, copiedPages: copiedPages) }
 			return "# \(metadata.title)\n\nURL: \(path.absoluteURL.absoluteString)\n\n\(guides.joined(separator: "\n"))"
 		}
 	}
@@ -715,8 +659,9 @@ extension Page {
 	The copy of a list of apps, like the apps page and the pages of its categories, with the item of each app in `llms.txt`, like the open-source page (``OpenSourcePage/plainMarkdown``), as the pages are only cards.
 	*/
 	fileprivate func appListCopy(of apps: [App], content: SiteContent) -> MarkdownCopy {
-		MarkdownCopy { [self] _ in
-			"# \(metadata.title)\n\nURL: \(path.absoluteURL.absoluteString)\n\n\(metadata.description ?? "")\n\n\(apps.map(content.llmsLine(of:)).joined(separator: "\n"))"
+		MarkdownCopy { [self] copiedPages in
+			let lines = apps.map { content.llmsLine(of: $0, copiedPages: copiedPages) }
+			return "# \(metadata.title)\n\nURL: \(path.absoluteURL.absoluteString)\n\n\(metadata.description ?? "")\n\n\(lines.joined(separator: "\n"))"
 		}
 	}
 }
@@ -728,7 +673,50 @@ struct MarkdownCopy: Sendable {
 	/**
 	Makes the Markdown with the pages that have a Markdown copy, as a link to one of them goes to its copy (``MarkdownFile/withAbsoluteLinks(_:page:project:copiedPages:)``).
 	*/
-	let markdown: @Sendable (_ copiedPages: Set<RoutePath>) -> String
+	let markdown: @Sendable (_ copiedPages: Index) -> String
+
+	/**
+	The Markdown routes planned for a build, keyed by their pages.
+	*/
+	struct Index: Sendable {
+		private let pages: Set<RoutePath>
+
+		init(_ pages: some Sequence<RoutePath>) {
+			self.pages = Set(pages)
+		}
+
+		subscript(page: RoutePath) -> RoutePath? {
+			pages.contains(page) ? page.markdownCopy : nil
+		}
+	}
+}
+
+/**
+A Markdown export shared by the routes of one build. The first route that needs it starts the render, and the other routes await the same result.
+*/
+private final class RenderedMarkdown: Sendable {
+	private let render: @Sendable () async -> String
+	private let task = Mutex<Task<String, Never>?>(nil)
+
+	init(_ render: @escaping @Sendable () async -> String) {
+		self.render = render
+	}
+
+	var value: String {
+		get async {
+			let render = render
+			let current = task.withLock { task in
+				if let task {
+					return task
+				}
+
+				let started = Task { await render() }
+				task = started
+				return started
+			}
+			return await current.value
+		}
+	}
 }
 
 extension RoutePath {
@@ -742,10 +730,10 @@ extension RoutePath {
 
 extension ContentDocument {
 	/**
-	The link of the document in `llms.txt`: its Markdown copy (``RoutePath/markdownCopy``), or the page elsewhere for a redirect, which has no copy.
+	The link of the document in `llms.txt`: its published Markdown copy, or its canonical URL.
 	*/
-	fileprivate var llmsURL: URL {
-		isRedirect ? absoluteURL : path.markdownCopy.absoluteURL
+	fileprivate func llmsURL(copiedPages: MarkdownCopy.Index) -> URL {
+		copiedPages[path]?.absoluteURL ?? absoluteURL
 	}
 }
 
@@ -763,7 +751,7 @@ extension AppListing {
 			"Platforms: \(app.operatingSystems).",
 			stores.isEmpty ? nil : "Get it from: \(stores.joined(separator: ", ")).",
 			app.trialURL.map { url in
-				let name = if case .testFlight = app.frontmatter.trial?.kind { "TestFlight" } else { "download" }
+				let name = if case .testFlight = app.frontmatter.trial?.delivery { "TestFlight" } else { "download" }
 				return "Free trial: \(url.markdownLink(name))."
 			},
 			requirement.map { "\($0.sentence)." },
@@ -830,12 +818,12 @@ extension AppListing {
 	}
 
 	/**
-	The rating that the facts of the app page show (``rating(at:)``), like “Setapp rating: 99% positive (878 ratings).”, for the Markdown copy of the app page and the item of the app in `llms.txt` (``SiteContent/llmsLine(of:)``), as assistants are asked whether an app is good. `nil` when the page shows no rating.
+	The rating that the facts of the app page show (``rating(at:)``), like “Setapp rating: 99% positive (878 ratings).”, for the Markdown copy of the app page and the item of the app in `llms.txt` (``SiteContent/llmsLine(of:copiedPages:)``), as assistants are asked whether an app is good. `nil` when the page shows no rating.
 
 	- Parameter date: The day of the build, as an app shows a rating only after its first year.
 	*/
 	fileprivate func ratingSentence(at date: Date) -> String? {
-		rating(at: date).map { "\($0.label): \($0.value)." }
+		rating(at: date).map { "\($0.source.label): \($0.value)." }
 	}
 
 	/**
@@ -887,7 +875,7 @@ extension App {
 	The link to get the trial: the invitation on TestFlight, or the trial section of the app page. `nil` without a trial.
 	*/
 	fileprivate var trialURL: URL? {
-		switch frontmatter.trial?.kind {
+		switch frontmatter.trial?.delivery {
 		case .testFlight(let invitation):
 			invitation.url
 		case .download:
@@ -968,7 +956,7 @@ extension Document {
 	/**
 	The Markdown of the document without the syntax of the site, like block directives, keyboard shortcuts, and heading IDs (``PlainMarkdownRewriter``), as the file is read outside the site. The blocks without it keep their source, and the others, and the blocks that the build added, are formatted.
 
-	Limitation: the parser leaves link reference definitions and footnote definitions out of the blocks, so they are left out, and it gives a setext heading (underlined with `=` or `-`) directly followed by text a range that has the next line, so that line is there twice. The content files have none.
+	Limitation: the parser leaves link reference definitions and footnote definitions out of the blocks, so they are left out, and it gives a setext heading (underlined with `=` or `-`) directly followed by text a range that has the next line, so that line is there twice. The content files have none. Reformatting a block to inline its references can change unrelated links, so these copies preserve the written inline links.
 
 	- Parameter source: The Markdown that the document was parsed from.
 	- Parameter project: Names the tags of guides with the tasks of their guides (``PlainMarkdownRewriter/site(project:linkDestination:blockDirective:)``).
@@ -1024,10 +1012,6 @@ extension MarkdownFile {
 		Document(parsing: body, options: .parseBlockDirectives).plainMarkdown(source: body, project: project)
 	}
 
-	// Stored, as this runs for each document of `llms-full.txt`.
-	// The root-relative URLs of raw HTML, like `<img src="/dato/icon.png">` and `href="/"`, but not `//example.com`, which is another host.
-	nonisolated(unsafe) private static let rootRelativeHTMLURL = /\b(src|href)="(\/(?:[^"\/][^"]*)?)"/
-
 	/**
 	The Markdown with the destinations of its links and images, and the root-relative URLs of its raw HTML, as absolute URLs, as the file is read outside the site. A link to a content file, like `donate.md`, goes to its page. A link to a page that has a Markdown copy, like `/menu-drop`, goes to the copy (`https://sindresorhus.com/menu-drop.md`), as the copy is much smaller than the HTML of the page. A link to a section of a page, like `/supercharge#trial`, or with a query, goes to the page, as the copy has no sections.
 
@@ -1039,7 +1023,7 @@ extension MarkdownFile {
 		_ markdown: String,
 		page: URL,
 		project: Project,
-		copiedPages: Set<RoutePath>
+		copiedPages: MarkdownCopy.Index
 	) -> String {
 		let document = Document(parsing: markdown, options: .parseBlockDirectives)
 		let replacements = document.linkReplacements(project: project) { destination in
@@ -1048,19 +1032,19 @@ extension MarkdownFile {
 			guard
 				case .path(let path, let query, nil)? = try? LinkDestination(validating: destination),
 				query.isEmpty,
-				copiedPages.contains(path)
+				let copy = copiedPages[path]
 			else {
 				return URL(string: destination, relativeTo: page)?.absoluteString ?? destination
 			}
 
-			return path.markdownCopy.absoluteURL.absoluteString
+			return copy.absoluteURL.absoluteString
 		}
 		let resolved = markdown.replacingSource(replacements, range: \.range) { replacement, _ in
 			replacement.replacementText
 		}
 
-		// Most files have no root-relative URL in raw HTML, and the word boundary makes the search slow (about 0.1 s for all the files).
-		guard resolved.contains(#"="/"#) else {
+		// Most files have no HTML, so avoid parsing them again just to find its links.
+		guard resolved.contains("<") else {
 			return resolved
 		}
 
@@ -1071,9 +1055,7 @@ extension MarkdownFile {
 			.sorted(using: KeyPathComparator(\.lowerBound))
 
 		return resolved.replacingSource(htmlRanges, range: \.self) { _, htmlBytes in
-			String(decoding: htmlBytes, as: UTF8.self).replacing(Self.rootRelativeHTMLURL) { match in
-				#"\#(match.1)="\#(URL(string: String(match.2), relativeTo: page)?.absoluteString ?? String(match.2))""#
-			}
+			HTMLFragment(rawValue: String(decoding: htmlBytes, as: UTF8.self)).resolvingRootRelativeLinks(site: Site.origin).rawValue
 		}
 	}
 }
@@ -1103,19 +1085,15 @@ extension MarkdownPage {
 					return []
 				}
 
-				if arguments.contains(today) {
+				switch arguments.display(on: today) {
+				case .content:
 					return Array(directive.blockChildren)
-				}
-
-				// The name of the sale in bold, as the copy has no title of an alert.
-				guard
-					let sale = arguments.sale,
-					let announcement = arguments.saleAnnouncement(on: today)
-				else {
+				case .saleAnnouncement(let title, let message):
+					// The name of the sale in bold, as the copy has no title of an alert.
+					return [Paragraph(Strong(Text("\(title):")), Text(" \(message)"))]
+				case .hidden:
 					return []
 				}
-
-				return [Paragraph(Strong(Text("\(sale):")), Text(" \(announcement)"))]
 			default:
 				return directive.plainBlocks
 			}
@@ -1146,7 +1124,7 @@ extension ContentDocument {
 		body: String,
 		introduction: String? = nil,
 		project: Project,
-		copiedPages: Set<RoutePath>
+		copiedPages: MarkdownCopy.Index
 	) -> String {
 		let introduction = introduction.map { "\($0)\n\n" } ?? ""
 		let body = file.withAbsoluteLinks(

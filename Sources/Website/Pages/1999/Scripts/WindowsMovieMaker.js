@@ -1858,10 +1858,11 @@ class GeoCitiesWindowsMovieMaker extends GeoCitiesElement {
 				return;
 			}
 
-			const index = this.#sceneIndex;
-			const answer = await this.ask({text: `Cut scene ${index + 1} from the movie? You can get it back with Undo.`, buttons: ['Yes', 'No'], opener: deleteScene});
+			const scene = this.#currentScene();
+			const answer = await this.ask({text: `Cut scene ${this.#sceneIndex + 1} from the movie? You can get it back with Undo.`, buttons: ['Yes', 'No'], opener: deleteScene});
+			const index = this.#movie.scenes.indexOf(scene);
 
-			if (answer !== 'Yes' || this.#movie.scenes.length < 2 || !this.#movie.scenes[index]) {
+			if (answer !== 'Yes' || this.#movie.scenes.length < 2 || index === -1) {
 				return;
 			}
 
@@ -2080,9 +2081,10 @@ class GeoCitiesWindowsMovieMaker extends GeoCitiesElement {
 		});
 
 		this.on(newMovieButton, 'click', async () => {
+			const movie = this.#movie;
 			const answer = await this.ask({text: 'Start a new movie? What you did not save goes to the floor of the cutting room. Undo can still bring it back.', buttons: ['Yes', 'No'], opener: newMovieButton});
 
-			if (answer !== 'Yes') {
+			if (answer !== 'Yes' || this.#movie !== movie) {
 				return;
 			}
 

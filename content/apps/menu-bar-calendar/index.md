@@ -73,6 +73,11 @@ The calendar displays dates and days in your language, but the rest of the app i
 
 No. That is outside the scope of the app. My [Today](/today) (free) and [Dato](/dato) (paid) apps have that.
 
+### Can it show a dot on days with events? {#event-indicators}
+<!-- @faq.keywords dot indicator marker busy days appointments highlight -->
+
+No. To show which days have events, the app would need access to your calendars, and it is intentionally simple. My [Dato](/dato) app can show a dot on days with events and reminders.
+
 ### Can it show my upcoming events in a list? {#event-list}
 <!-- @faq.keywords future appointments agenda view -->
 

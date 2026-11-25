@@ -12,6 +12,11 @@ struct MarkdownPage: ContentDocument {
 	let sponsorTiers: [SponsorTier.Resolved]
 
 	/**
+	The offers visible on this page on the day that its Markdown was rendered.
+	*/
+	let sales: [Sale]
+
+	/**
 	How the site shows the page, by its path.
 	*/
 	let kind: Kind
@@ -59,7 +64,16 @@ struct MarkdownPage: ContentDocument {
 		case .now:
 			.now(
 				Now.Resolved(
-					status: try frontmatter.now?.status.map { try MarkdownDocument(parsing: $0, at: .now, of: decodedFile, project: project) },
+					status: try frontmatter.now?.status.map { status in
+						let document = try MarkdownDocument(parsing: status, at: .now, of: decodedFile, project: project)
+
+						guard document.singleInlineParagraph != nil else {
+							let line = decodedFile.line(ofValueAt: [Frontmatter.CodingKeys.now, Now.CodingKeys.status])
+							throw decodedFile.error(line: line, "`now.status` must be one paragraph of inline Markdown without footnotes or inline notes.")
+						}
+
+						return document
+					},
 					reading: frontmatter.now?.reading ?? [],
 					listening: frontmatter.now?.listening ?? []
 				)
@@ -94,6 +108,14 @@ struct MarkdownPage: ContentDocument {
 		options.addAppLinkIcons(project: project, iconCopies: appIconCopies)
 		let parsed = file.parsedMarkdown(options: options)
 		self.markdown = try parsed.rendered()
+		self.sales = today.map {
+			Sale.visible(
+				in: parsed.document,
+				of: file,
+				on: $0,
+				project: project
+			)
+		} ?? []
 
 		// The feedback page suggests the general questions, so the directives of another heading would silently do nothing.
 		if case .faq = kind {

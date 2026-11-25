@@ -121,8 +121,27 @@ public struct MarkdownDocument: Sendable {
 			let content: Content
 			let rewriteContent: (@Sendable (_ content: [any BlockMarkup]) throws(ContentError) -> [any BlockMarkup])?
 			// Decoding can report several ContentErrors; the public rendering callbacks throw a single ContentError.
-			let render: @Sendable (_ arguments: [DirectiveArgument], _ content: HTMLFragment, _ context: Context) throws -> HTMLFragment
+			typealias WrapContent = @Sendable (_ arguments: [DirectiveArgument], _ content: HTMLFragment, _ context: Context) throws -> HTMLFragment
+
+			enum Rendering: Sendable {
+				case wrap(WrapContent)
+				case replace(@Sendable (_ arguments: [DirectiveArgument]) throws -> HTMLFragment?)
+			}
+
+			let rendering: Rendering
 			private let plain: @Sendable (_ arguments: [DirectiveArgument], _ content: [any BlockMarkup]) throws -> [any BlockMarkup]
+
+			/**
+			Uses the body when the callback returns `nil`, or the replacement HTML when it returns a fragment. A replaced body still has its links and diagnostics checked.
+			*/
+			public init<Arguments: Frontmatter>(replacingContent: @escaping @Sendable (Arguments) throws(ContentError) -> HTMLFragment?) {
+				self.content = .blocks
+				self.rewriteContent = nil
+				self.rendering = .replace { arguments in
+					try replacingContent(Arguments.decode(directiveArguments: arguments))
+				}
+				self.plain = { _, content in content }
+			}
 
 			/**
 			- Parameter content: What the content of the directive must be.
@@ -162,7 +181,7 @@ public struct MarkdownDocument: Sendable {
 			) {
 				self.content = content
 				self.rewriteContent = rewriteContent
-				self.render = { arguments, content, context in
+				self.rendering = .wrap { arguments, content, context in
 					try render(Arguments.decode(directiveArguments: arguments), content, context)
 				}
 				self.plain = { arguments, content in
@@ -184,41 +203,41 @@ public struct MarkdownDocument: Sendable {
 				render: @escaping @Sendable (_ content: HTMLFragment) throws(ContentError) -> HTMLFragment,
 				plain: @escaping @Sendable (_ content: [any BlockMarkup]) -> [any BlockMarkup] = { $0 }
 			) {
-				self.content = content
-				self.rewriteContent = rewriteContent
-				self.render = { arguments, content, _ in
-					guard arguments.isEmpty else {
-						throw ContentError(reason: "It takes no arguments.")
-					}
-
-					return try render(content)
-				}
-				self.plain = { _, content in
-					plain(content)
-				}
+				self.init(
+					content: content,
+					rewriteContent: rewriteContent,
+					render: { (content: HTMLFragment, _: Context) throws(ContentError) in
+						try render(content)
+					},
+					plain: plain
+				)
 			}
 
 			/**
 			A directive without arguments whose renderer needs the document, like for the ID of the heading above it (``Context/headingID``).
 
 			- Parameter content: What the content of the directive must be.
+			- Parameter rewriteContent: Changes the Markdown of valid content before it is rendered, like a word that becomes a badge. Throw a ``ContentError`` to report a problem with the content.
 			- Parameter render: Throw a ``ContentError`` to report a problem with the directive.
+			- Parameter plain: The blocks in plain Markdown, from the content. Default: the content.
 			*/
 			public init(
 				content: Content = .blocks,
-				render: @escaping @Sendable (_ content: HTMLFragment, _ context: Context) throws(ContentError) -> HTMLFragment
+				rewriteContent: (@Sendable (_ content: [any BlockMarkup]) throws(ContentError) -> [any BlockMarkup])? = nil,
+				render: @escaping @Sendable (_ content: HTMLFragment, _ context: Context) throws(ContentError) -> HTMLFragment,
+				plain: @escaping @Sendable (_ content: [any BlockMarkup]) -> [any BlockMarkup] = { $0 }
 			) {
 				self.content = content
-				self.rewriteContent = nil
-				self.render = { arguments, content, context in
+				self.rewriteContent = rewriteContent
+				self.rendering = .wrap { arguments, content, context in
 					guard arguments.isEmpty else {
 						throw ContentError(reason: "It takes no arguments.")
 					}
 
 					return try render(content, context)
 				}
-				self.plain = { _, content in
-					content
+				self.plain = { arguments, content in
+					arguments.isEmpty ? plain(content) : content
 				}
 			}
 
@@ -823,7 +842,7 @@ extension MarkdownDocument {
 	/**
 	The inline HTML of exactly one visible paragraph without trailing popovers.
 	*/
-	private var singleInlineParagraph: HTMLFragment? {
+	public var singleInlineParagraph: HTMLFragment? {
 		// Comments render as nothing, so they are not blocks of the text.
 		let visibleBlocks = blocks.filter { !$0.isEmpty }
 		guard
@@ -1185,15 +1204,14 @@ extension Markdown.Link {
 	func tag(in linkTags: [String: MarkdownDocument.LinkTag]) -> (text: String, name: String)? {
 		guard
 			let destination,
-			let scheme = destination.split(separator: ":", maxSplits: 1).first,
-			let tag = linkTags[String(scheme)],
-			childCount == 1,
-			(child(at: 0) as? Markdown.Text)?.string == destination
+			let separator = destination.firstIndex(of: ":"),
+			let tag = linkTags[String(destination[..<separator])],
+			isAutolink
 		else {
 			return nil
 		}
 
-		return tag.label(String(destination.dropFirst(scheme.count + 1)))
+		return tag.label(String(destination[destination.index(after: separator)...]))
 	}
 }
 

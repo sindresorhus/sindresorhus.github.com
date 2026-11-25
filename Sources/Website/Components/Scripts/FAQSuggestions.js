@@ -108,18 +108,14 @@ function questionMatcher(data, app) {
 }
 
 class FAQSuggestions extends HTMLElement {
-	// The questions, which are read on the first input, as they are large, and the app of the page among them, which the page script has set before. Limitation: an app that the visitor picks after the first input does not change the suggestions or the crash report steps, as most visitors pick the app first.
-	#data;
-	#app;
-
-	// The function that finds the questions a message is about. It is made on the first input, after the page script has set the `app` attribute.
+	// The function that finds the questions a message is about. It reads the questions on the first input, as they are large, after the page script has set the `app` attribute. Limitation: an app that the visitor picks after the first input does not change the suggestions or the crash report steps, as most visitors pick the app first.
 	#matchingQuestions;
 
 	#isDismissed = false;
 	#timer;
 
-	// The URLs of the questions in the list, so the list is only rebuilt, and its count announced, when they change.
-	#renderedURLs;
+	// The URLs of the questions while the list is visible, so the list is only rebuilt, and its count announced, when they change.
+	#visibleURLs;
 
 	connectedCallback() {
 		// The same functions, so connecting the element again does not add second listeners.
@@ -162,13 +158,14 @@ class FAQSuggestions extends HTMLElement {
 			const hasCrashReportFile = [...this.#fileInput?.files ?? []].some(file => crashReportFilePattern.test(file.name));
 			crashWarning.hidden = !/\bcrash|\bquits? unexpectedly/i.test(textarea.value) || crashReportPattern.test(textarea.value) || hasCrashReportFile;
 
-			if (!this.#data) {
-				this.#data = scriptData(this.getAttribute('questions'));
-				this.#app = this.#data.apps.find(candidate => candidate.title === this.getAttribute('app'));
+			if (!this.#matchingQuestions) {
+				const data = scriptData(this.getAttribute('questions'));
+				const app = data.apps.find(candidate => candidate.title === this.getAttribute('app'));
+				this.#matchingQuestions = questionMatcher(data, app);
 
 				// The steps to attach the crash reports from the file dialog, which is the open panel of macOS, only for an app on macOS in a browser on a Mac. Only once, as the app does not change, and screen readers would read the live region again for each change.
-				macCrashReportSteps.hidden = !(isMac && this.#app?.platforms.includes('macOS'));
-				appName.textContent = this.#app?.title ?? '';
+				macCrashReportSteps.hidden = !(isMac && app?.platforms.includes('macOS'));
+				appName.textContent = app?.title ?? '';
 			}
 
 			// After a dismiss, only the crash warning still follows the text.
@@ -176,25 +173,20 @@ class FAQSuggestions extends HTMLElement {
 				return;
 			}
 
-			this.#matchingQuestions ??= questionMatcher(this.#data, this.#app);
-
 			const matches = this.#matchingQuestions(textarea.value);
 			if (matches.length === 0) {
 				// A new word can leave no question for a moment, like a second word that needs a question with both words, so the panel keeps the last questions while the visitor writes, and the fields below do not jump. It hides when the message is empty.
-				if (!panel.hidden && textarea.value.trim()) {
+				if (this.#visibleURLs !== undefined && textarea.value.trim()) {
 					return;
 				}
 
-				panel.hidden = true;
-				count.textContent = '';
-				// The list is built again when the panel comes back, so screen readers hear its number again.
-				this.#renderedURLs = undefined;
+				this.#hideSuggestions();
 				return;
 			}
 
 			const urls = matches.map(({url}) => url).join(' ');
-			if (urls !== this.#renderedURLs) {
-				this.#renderedURLs = urls;
+			if (urls !== this.#visibleURLs) {
+				this.#visibleURLs = urls;
 				list.replaceChildren(...matches.map(({question, url, label}) => {
 					const item = cloneTemplate(template);
 					const {link, label: labelText, question: questionText} = parts(item);
@@ -229,9 +221,17 @@ class FAQSuggestions extends HTMLElement {
 		this.#fileInput?.click();
 	};
 
+	#hideSuggestions() {
+		const {panel, count} = parts(this);
+		panel.hidden = true;
+		count.textContent = '';
+		// The list is built again when the panel comes back, so screen readers hear its number again.
+		this.#visibleURLs = undefined;
+	}
+
 	#dismiss = () => {
 		this.#isDismissed = true;
-		parts(this).panel.hidden = true;
+		this.#hideSuggestions();
 
 		// The button had the focus, so it goes back to the message, which the suggestions are about.
 		this.#message.focus();

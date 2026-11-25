@@ -37,6 +37,26 @@ struct DirectoryWatcherTests {
 		#expect(await changes.next()?.map(\.lastPathComponent) == [file.lastPathComponent])
 	}
 
+	@Test(.temporaryDirectory)
+	func `edits between reads are delivered across successive rebuilds`() async throws {
+		let root = try URL.temporaryDirectory()
+		var changes = DirectoryWatcher(directories: [root], latency: .milliseconds(50)).makeAsyncIterator()
+
+		for (revision, filenames) in [["article.md", "first.png"], ["article.md", "second.png"], ["style.css"]].enumerated() {
+			for filename in filenames {
+				try Data(String(revision).utf8).write(to: root.appending(path: filename))
+			}
+
+			// FSEvents can group the writes or deliver several batches while a rebuild is in progress.
+			var reported = Set<String>()
+			while !reported.isSuperset(of: filenames) {
+				let batch = try #require(await changes.next())
+				#expect(!batch.isEmpty)
+				reported.formUnion(batch.map(\.lastPathComponent))
+			}
+		}
+	}
+
 	/**
 	Editors save atomically: they write a temporary file, like `Clock.js.sb-1a2b3c4d-X7yZ`, and move it over the file.
 	*/
@@ -80,6 +100,24 @@ struct DirectoryWatcherTests {
 		try FileManager.default.removeItem(at: file)
 
 		#expect(await changes.next()?.map(\.lastPathComponent) == [file.lastPathComponent])
+	}
+
+	@Test(.temporaryDirectory)
+	func `reports a real removal when a sibling name is its prefix`() async throws {
+		let root = try URL.temporaryDirectory(files: ["manual": "Plain text", "manual.pdf": "PDF"])
+		var changes = DirectoryWatcher(directories: [root], latency: .milliseconds(250)).makeAsyncIterator()
+		try root.appending(path: "manual.pdf").removeIfExists()
+		try Data("Saved".utf8).write(to: root.appending(path: "edited.txt"))
+
+		var names = Set<String>()
+		while
+			!names.contains("edited.txt"),
+			let files = await changes.next()
+		{
+			names.formUnion(files.map(\.lastPathComponent))
+		}
+
+		#expect(names.contains("manual.pdf"))
 	}
 
 	/**

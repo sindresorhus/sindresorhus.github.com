@@ -1079,16 +1079,20 @@ const voices = {
 };
 
 const canSpeak = 'speechSynthesis' in globalThis;
-let isSpeakingLong = false;
+let longSpeech;
+
+const finishLongSpeech = utterance => {
+	if (utterance && utterance === longSpeech) {
+		longSpeech = undefined;
+		document.dispatchEvent(new CustomEvent('geocities-music', {detail: {isPlaying: false, source: 'imac-speech'}}));
+	}
+};
 
 const stopSpeaking = () => {
+	finishLongSpeech(longSpeech);
+
 	if (canSpeak) {
 		speechSynthesis.cancel();
-	}
-
-	if (isSpeakingLong) {
-		isSpeakingLong = false;
-		document.dispatchEvent(new CustomEvent('geocities-music', {detail: {isPlaying: false, source: 'imac-speech'}}));
 	}
 };
 
@@ -1110,34 +1114,31 @@ const speak = (text, {voice = settings.voice, isLong = false} = {}) => {
 		return utterance;
 	};
 
-	let last;
-	if (voiceSettings.tune) {
-		for (const [index, word] of text.split(/\s+/).filter(Boolean).entries()) {
+	const utterances = voiceSettings.tune
+		? text.split(/\s+/).filter(Boolean).map((word, index) => {
 			const semitone = voiceSettings.tune[index % voiceSettings.tune.length];
-			last = say(word, 0.6 + (semitone * 0.12));
-			speechSynthesis.speak(last);
-		}
-	} else {
-		last = say(text, voiceSettings.pitch);
-		speechSynthesis.speak(last);
+			return say(word, 0.6 + (semitone * 0.12));
+		})
+		: [say(text, voiceSettings.pitch)];
+
+	const last = utterances.at(-1);
+	if (isLong && last) {
+		const finish = () => finishLongSpeech(last);
+		last.addEventListener('end', finish);
+		last.addEventListener('error', finish);
+		longSpeech = last;
+		document.dispatchEvent(new CustomEvent('geocities-music', {detail: {isPlaying: true, source: 'imac-speech'}}));
 	}
 
-	if (isLong && last) {
-		isSpeakingLong = true;
-		document.dispatchEvent(new CustomEvent('geocities-music', {detail: {isPlaying: true, source: 'imac-speech'}}));
-		last.addEventListener('end', () => {
-			if (isSpeakingLong) {
-				isSpeakingLong = false;
-				document.dispatchEvent(new CustomEvent('geocities-music', {detail: {isPlaying: false, source: 'imac-speech'}}));
-			}
-		});
+	for (const utterance of utterances) {
+		speechSynthesis.speak(utterance);
 	}
 
 	return true;
 };
 
 document.addEventListener('geocities-music', event => {
-	if (event.detail?.isPlaying && event.detail.source !== 'imac-speech' && isSpeakingLong) {
+	if (event.detail?.isPlaying && event.detail.source !== 'imac-speech' && longSpeech) {
 		stopSpeaking();
 	}
 });
@@ -2733,7 +2734,6 @@ const sleep = () => {
 	setLED('sleep');
 	offText.textContent = 'Zzz… The iMac sleeps. Click the screen, or press the power button, to wake it.';
 	showLayer(offLayer);
-	session.sleepingFromDesktop = true;
 };
 
 const wake = () => {
@@ -2757,6 +2757,10 @@ const shutDown = () => {
 
 // The power button: on a running iMac, it asks what to do, like the power key of a Mac. On a stuck one, it turns it off.
 powerButton.addEventListener('click', async event => {
+	if (!alertBox.hidden) {
+		return;
+	}
+
 	if (event.shiftKey && session.power === 'off') {
 		setKey('shift', true);
 	}
@@ -2774,7 +2778,7 @@ powerButton.addEventListener('click', async event => {
 		} else if (answer === 'shut-down') {
 			shutDown();
 		}
-	} else if (alertBox.hidden) {
+	} else {
 		session.improperShutdown = session.power !== 'question';
 		turnOff();
 	}
@@ -4139,7 +4143,7 @@ const printPage = async () => {
 const sherlock = windowsByName.get('sherlock');
 let sherlockMode = 'internet';
 let isIndexed = false;
-let isSearching = false;
+let sherlockMeter;
 
 const resultTemplates = [
 	'The Official {q} Home Page (under construction)',
@@ -4182,7 +4186,17 @@ const sherlockResults = part(sherlock, 'results');
 const sherlockSummary = part(sherlock, 'summary');
 const sherlockFill = part(sherlock, 'fill');
 
+// Clear the live region before repeating a message. A newer status replaces the pending text node.
+const announceSherlock = message => {
+	const text = document.createTextNode('');
+	sherlockSummary.replaceChildren(text);
+	requestAnimationFrame(() => {
+		text.data = message;
+	});
+};
+
 const setSherlockMode = mode => {
+	sherlockMeter = undefined;
 	sherlockMode = mode;
 	part(sherlock, 'tab-internet').setAttribute('aria-pressed', String(mode === 'internet'));
 	part(sherlock, 'tab-content').setAttribute('aria-pressed', String(mode === 'content'));
@@ -4219,36 +4233,45 @@ const addResult = ({title, relevance, onChoose}) => {
 };
 
 const runMeter = async (seconds, onTick) => {
+	const meter = {};
+	sherlockMeter = meter;
 	const steps = 20;
-	for (let index = 1; index <= steps; index++) {
+	for (let index = 1; index <= steps && sherlockMeter === meter; index++) {
 		sherlockFill.style.width = `${index / steps * 100}%`;
 		onTick?.(index / steps);
 		await wait(seconds * 1000 / steps);
 	}
+
+	return meter;
+};
+
+// Only the operation that still owns the meter may show its result.
+const finishMeter = meter => {
+	if (sherlockMeter !== meter) {
+		return false;
+	}
+
+	sherlockMeter = undefined;
+	return true;
 };
 
 part(sherlock, 'form').addEventListener('submit', async event => {
 	event.preventDefault();
-	if (isSearching) {
+	if (sherlockMeter) {
 		return;
 	}
 
 	const query = part(sherlock, 'query').value.trim();
 	if (!query) {
-		announce(sherlockSummary, 'Type some words first. Even Sherlock needs a clue.');
+		announceSherlock('Type some words first. Even Sherlock needs a clue.');
 		return;
 	}
 
 	sherlockResults.replaceChildren();
-	isSearching = true;
-	try {
-		if (sherlockMode === 'internet') {
-			await searchInternet(query);
-		} else {
-			await searchContent(query);
-		}
-	} finally {
-		isSearching = false;
+	if (sherlockMode === 'internet') {
+		await searchInternet(query);
+	} else {
+		await searchContent(query);
 	}
 });
 
@@ -4260,13 +4283,17 @@ const searchInternet = async query => {
 
 	const sites = [...sherlock.querySelectorAll('[data-mac-part="site"]:checked')].map(checkbox => checkbox.value);
 	if (sites.length === 0) {
-		announce(sherlockSummary, 'Pick at least one search site.');
+		announceSherlock('Pick at least one search site.');
 		return;
 	}
 
-	await runMeter(2.4, progress => {
+	const meter = await runMeter(2.4, progress => {
 		sherlockSummary.textContent = progress < 0.3 ? 'Dialing… beeeee-dooo-shhhhhh' : (progress < 0.6 ? 'Connected at 28,800 bps. Asking the search sites…' : `Searching ${sites.join(', ')}…`);
 	});
+
+	if (!finishMeter(meter)) {
+		return;
+	}
 
 	const words = query.toLowerCase();
 	const results = [];
@@ -4286,11 +4313,11 @@ const searchInternet = async query => {
 	results.sort((first, second) => second.relevance - first.relevance);
 	for (const result of results.slice(0, 12)) {
 		addResult({...result, onChoose() {
-			announce(sherlockSummary, `${result.site} ★ ${result.relevance}% relevant ★ ${randomItem(snippets)}`);
+			announceSherlock(`${result.site} ★ ${result.relevance}% relevant ★ ${randomItem(snippets)}`);
 		}});
 	}
 
-	announce(sherlockSummary, `${results.length} items found for “${query}”. Click one to see it.`);
+	sherlockSummary.textContent = `${results.length} items found for “${query}”. Click one to see it.`;
 };
 
 // The files of the disk that Find by Content searches: some of mine, and what the visitor wrote in the Note Pad and Stickies.
@@ -4309,27 +4336,34 @@ const searchableFiles = () => [
 ];
 
 part(sherlock, 'index').addEventListener('click', async () => {
-	if (isSearching) {
+	if (sherlockMeter) {
 		return;
 	}
 
-	isSearching = true;
-	await runMeter(3.5, progress => {
+	const meter = await runMeter(3.5, progress => {
 		const minutes = Math.round((1 - progress) * 180);
 		sherlockSummary.textContent = `Indexing “Macintosh HD”… about ${Math.floor(minutes / 60)} hours and ${minutes % 60} minutes remaining.`;
 	});
-	isSearching = false;
+
+	if (!finishMeter(meter)) {
+		return;
+	}
+
 	isIndexed = true;
-	announce(sherlockSummary, 'Indexed! That took 3 hours. (For you, 3 seconds.) Now search for words in my files and your notes.');
+	sherlockSummary.textContent = 'Indexed! That took 3 hours. (For you, 3 seconds.) Now search for words in my files and your notes.';
 });
 
 const searchContent = async query => {
 	if (!isIndexed) {
-		announce(sherlockSummary, 'Macintosh HD is not indexed. Press Index Volumes first. It takes about 3 hours.');
+		announceSherlock('Macintosh HD is not indexed. Press Index Volumes first. It takes about 3 hours.');
 		return;
 	}
 
-	await runMeter(0.8);
+	sherlockSummary.textContent = 'Searching “Macintosh HD”…';
+	if (!finishMeter(await runMeter(0.8))) {
+		return;
+	}
+
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 	const countWords = text => {
 		let count = 0;
@@ -4353,12 +4387,12 @@ const searchContent = async query => {
 			} else if (file.title === 'Read Me!') {
 				launch('simpletext');
 			} else {
-				announce(sherlockSummary, `${file.title}: “${file.text.slice(0, 120)}”`);
+				announceSherlock(`${file.title}: “${file.text.slice(0, 120)}”`);
 			}
 		}});
 	}
 
-	announce(sherlockSummary, found.length === 0 ? `Nothing on the disk has “${query}” in it. Write it in the Note Pad, and search again!` : `${found.length} file${found.length === 1 ? '' : 's'} with “${query}”.`);
+	sherlockSummary.textContent = found.length === 0 ? `Nothing on the disk has “${query}” in it. Write it in the Note Pad, and search again!` : `${found.length} file${found.length === 1 ? '' : 's'} with “${query}”.`;
 };
 
 onOpen.sherlock = () => {
@@ -5132,27 +5166,41 @@ onQuit.netscape = () => {
 
 // The installer of the Mac OS 8.6 CD: it puts the System Folder back on the disk, and everything that was thrown away.
 const installer = windowsByName.get('installer');
-let isInstalling = false;
+const installStatus = part(installer, 'status');
+const installFill = part(installer, 'fill');
+let installation;
+
+const showInstallProgress = (text, percent) => {
+	installStatus.textContent = text;
+	installFill.style.width = `${percent}%`;
+};
+
+const stopInstallation = () => {
+	installation = undefined;
+	showInstallProgress('', 0);
+};
+
+onQuit.installer = stopInstallation;
 
 part(installer, 'start').addEventListener('click', async () => {
-	if (isInstalling) {
+	if (installation) {
 		return;
 	}
 
-	isInstalling = true;
-	const run = bootRun;
-	const fill = part(installer, 'fill');
+	const attempt = {bootRun};
+	installation = attempt;
 	const steps = ['Checking “Macintosh HD”…', 'Installing System software…', 'Installing the Finder…', 'Installing Appearance…', 'Installing the desk accessories…', 'Updating the disk driver…', 'Cleaning up…'];
 	for (const [index, text] of steps.entries()) {
-		part(installer, 'status').textContent = text;
-		fill.style.width = `${(index + 1) / steps.length * 100}%`;
+		showInstallProgress(text, (index + 1) / steps.length * 100);
 		await wait(700);
 
 		// Shutting down or quitting the installer in the middle stops it, without installing anything.
-		if (run !== bootRun || !running.has('installer')) {
-			isInstalling = false;
-			fill.style.width = '0%';
-			part(installer, 'status').textContent = '';
+		if (installation !== attempt) {
+			return;
+		}
+
+		if (attempt.bootRun !== bootRun) {
+			stopInstallation();
 			return;
 		}
 	}
@@ -5161,11 +5209,20 @@ part(installer, 'start').addEventListener('click', async () => {
 	const restored = makeItems().filter(item => !kept.some(other => other.id === item.id));
 	items = [...kept.map(item => ({...item, inTrash: false})), ...restored];
 	session.systemInTrash = false;
-	isInstalling = false;
-	fill.style.width = '0%';
-	part(installer, 'status').textContent = '';
+	showInstallProgress('', 0);
 	renderDesktop();
 	const answer = await showAlert({icon: 'finder', text: 'Installation was successful. Mac OS 8.6 is on “Macintosh HD”.', detail: 'You need to restart to use it.', buttons: [{label: 'Quit', value: 'quit'}, {label: 'Restart', value: 'restart'}]});
+
+	if (installation !== attempt) {
+		return;
+	}
+
+	stopInstallation();
+
+	if (attempt.bootRun !== bootRun) {
+		return;
+	}
+
 	if (answer === 'restart') {
 		restart();
 	} else {

@@ -6,6 +6,19 @@ import Testing
 
 struct NPMStatisticsTests {
 	@Test(.temporaryDirectory)
+	func `cancelled npm loading does not report a failed request`() async throws {
+		let cache = try ResponseCache.npm(search: #"{"objects":[],"total":0}"#)
+		let warnings = WarningCollector()
+		let task = Task {
+			withUnsafeCurrentTask { $0?.cancel() }
+			return await NPMStatistics.load(cache: cache, warnings: warnings)
+		}
+
+		#expect(await task.value.packageCount == nil)
+		#expect(warnings.all.isEmpty)
+	}
+
+	@Test(.temporaryDirectory)
 	func `the package count is read`() async throws {
 		let cache = try ResponseCache.npm(search: #"{"objects": [], "total": 1068, "time": "2026-10-06T00:21:12.561Z"}"#)
 
@@ -26,8 +39,9 @@ struct NPMStatisticsTests {
 
 	@Test(.temporaryDirectory)
 	func `an invalid date on a nonempty search page does not stop pagination`() async throws {
+		let entries = (1...250).map { #"{"package":{"name":"bad-date-\#($0)","version":"1.0.0","date":"yesterday"}}"# }
 		let cache = try ResponseCache.npm(
-			search: #"{"objects":[{"package":{"name":"bad-date","version":"1.0.0","date":"yesterday"}}],"total":251}"#,
+			search: #"{"objects":[\#(entries.joined(separator: ","))],"total":251}"#,
 			searchPages: [250: #"{"objects":[{"package":{"name":"chalk","version":"6.0.0","date":"2026-10-05T14:57:36.835Z"},"downloads":{"weekly":100}}],"total":251}"#]
 		)
 		let warnings = WarningCollector()
@@ -42,6 +56,30 @@ struct NPMStatisticsTests {
 		}
 		#expect(packages.count == 1)
 		#expect(warnings.all.isEmpty)
+	}
+
+	@Test(.temporaryDirectory)
+	func `a short final npm search page keeps only the advertised count`() async throws {
+		let cache = try ResponseCache.npm(search: #"{"objects":[{"package":{"name":"chalk","version":"6.0.0","date":"2026-10-05T14:57:36.835Z"},"downloads":{"weekly":100}}],"total":2}"#)
+		let statistics = await NPMStatistics.load(cache: cache, warnings: WarningCollector())
+
+		#expect(statistics.packageCount == 2)
+		#expect(statistics.packages == nil)
+		#expect(statistics.weeklyDownloads == nil)
+	}
+
+	@Test(.temporaryDirectory)
+	func `a package repeated on two complete npm search pages does not count twice`() async throws {
+		let entries = (1...250).map { #"{"package":{"name":"package-\#($0)","version":"1.0.0","date":"yesterday"}}"# }
+		let cache = try ResponseCache.npm(
+			search: #"{"objects":[\#(entries.joined(separator: ","))],"total":251}"#,
+			searchPages: [250: #"{"objects":[{"package":{"name":"package-250","version":"1.0.0","date":"2026-10-05T14:57:36.835Z"},"downloads":{"weekly":100}}],"total":251}"#]
+		)
+		let statistics = await NPMStatistics.load(cache: cache, warnings: WarningCollector())
+
+		#expect(statistics.packageCount == 251)
+		#expect(statistics.packages == nil)
+		#expect(statistics.weeklyDownloads == nil)
 	}
 
 	@Test(.temporaryDirectory)
@@ -62,8 +100,9 @@ struct NPMStatisticsTests {
 		(page: #"{"objects":[],"total":251}"#, warningCount: 0),
 	])
 	func `an incomplete later search discards partial packages but preserves the advertised total`(page: String, warningCount: Int) async throws {
+		let entries = (1...250).map { #"{"package":{"name":"package-\#($0)","version":"6.0.0","date":"2026-10-05T14:57:36.835Z"},"downloads":{"weekly":100}}"# }
 		let cache = try ResponseCache.npm(
-			search: #"{"objects":[{"package":{"name":"chalk","version":"6.0.0","date":"2026-10-05T14:57:36.835Z"},"downloads":{"weekly":100}}],"total":251}"#,
+			search: #"{"objects":[\#(entries.joined(separator: ","))],"total":251}"#,
 			searchPages: [250: page]
 		)
 		let warnings = WarningCollector()

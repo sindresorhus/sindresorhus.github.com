@@ -181,7 +181,7 @@ struct AppPage: Page {
 							}
 					}
 
-					AppCallToAction(listing: listing, buildDate: content.buildDate, trialDialogID: AppHero.trialDialogID)
+					AppCallToAction(listing: listing, buildDate: content.buildDate, location: .appPage)
 						.style {
 							// Until there is space at its sides (``Breakpoint/proseWithGutters``), the panel is as wide as the screen, so it has no corners and no edges at its sides.
 							$0

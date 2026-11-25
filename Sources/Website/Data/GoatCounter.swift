@@ -37,6 +37,7 @@ struct GoatCounter {
 		)
 
 		var request = URLRequest(url: url, timeoutInterval: 20)
+		request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 		request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
 		let response: Response = try await cache.decoded(from: request)

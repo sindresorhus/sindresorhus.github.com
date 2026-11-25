@@ -8,6 +8,27 @@ import UniformTypeIdentifiers
 @testable import Website
 
 struct ContentWarningTests {
+	@Test(.temporaryDirectory)
+	func `a production check warns about drafts dated before published entries`() async throws {
+		let project = try Project.testSite(files: [
+			"content/apps/test.md": App.testMarkdown(),
+			"content/apps/draft-app.md": App.testMarkdown(
+				title: "Draft App",
+				publicationDate: "2025-01-01",
+				frontmatter: "isDraft: true"
+			),
+			"content/blog/test.md": "---\ntitle: 'Published Post'\npublicationDate: 2026-01-01\n---\n\nText.",
+			"content/blog/draft-post.md": "---\nisDraft: true\ntitle: 'Draft Post'\npublicationDate: 2025-02-01\n---\n\nText.",
+		])
+		let content = try await SiteContent.load(from: project, externalData: .none)
+		let warnings = await content.warningTexts(of: .oldDraftDate)
+
+		#expect(warnings.count == 2)
+		#expect(warnings.contains { $0.hasPrefix("content/apps/draft-app.md:4: The draft is dated 2025-01-01") })
+		#expect(warnings.contains { $0.hasPrefix("content/blog/draft-post.md:4: The draft is dated 2025-02-01") })
+		#expect(Site(content: content).draftRoutes.isEmpty)
+	}
+
 	@Test(arguments: [
 		("- First\n\n<!-- A note -->\n\n- Second", 1),
 		("1. First\n\n<!-- A note -->\n\n2. Second", 1),
@@ -167,7 +188,7 @@ struct ContentWarningTests {
 				try await app("manual", "minimumOSVersion: '26'"),
 				try await app("archived", "isArchived: true"),
 			],
-			appData: SiteContent.AppData(appcasts: [#URL("https://sindresorhus.com/fetched-meta/appcast.xml"): try Appcast(xml: Data("<item><sparkle:minimumSystemVersion>26.4</sparkle:minimumSystemVersion></item>".utf8))])
+			appData: SiteContent.AppData(appcasts: [#URL("https://sindresorhus.com/fetched-meta/appcast.xml"): try Appcast(xml: Data(#"<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item><sparkle:minimumSystemVersion>26.4</sparkle:minimumSystemVersion></item></channel></rss>"#.utf8))])
 		)
 
 		#expect(content.listing(of: fetched).minimumOSVersion == OSVersion("26.4"))
@@ -544,13 +565,14 @@ struct ContentWarningTests {
 	func `System Settings paths with two links, without a link to a known pane, or with an item with and without an ellipsis are warnings`() async throws {
 		let privacy = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension"
 		let keyboard = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
-		let body = "Open “[System Settings › Privacy & Security › Full Disk Access](\(privacy))”.\n\nOpen “[System Settings › Privacy & Security › Full Disk Access](\(privacy)?Privacy_AllFiles)”.\n\nOpen “System Settings › Focus” and “System Settings › Energy”.\n\nOpen “[System Settings › Keyboard › Keyboard Shortcuts…](\(keyboard))” and “[System Settings › Keyboard › Keyboard Shortcuts › Services](\(keyboard))”.\n"
+		let body = "Open “[System Settings › Privacy & Security › Full Disk Access](\(privacy))”.\n\nOpen “[System Settings › Privacy & Security › Full Disk Access](\(privacy)?Privacy_AllFiles)”.\n\nOpen “System Settings › Focus” and “System Settings › Energy”.\n\nOpen “[System Settings › Keyboard › Keyboard Shortcuts…](\(keyboard))” and “[System Settings › Keyboard › Keyboard Shortcuts › Services](\(keyboard))”.\n\nOpen “System Settings › Privacy & Security › Full Disk Access”.\n"
 		let app = try await App(body: body)
 		let warnings = await SiteContent.test(apps: [app]).warningTexts(of: .systemSettingsLinkMismatch, .unlinkedSystemSettingsPath, .menuPathEllipsis)
 
 		#expect(warnings == [
 			"content/apps/test.md:8: “System Settings › Privacy & Security › Full Disk Access” links to `\(privacy)` here, but to `\(privacy)?Privacy_AllFiles` in content/apps/test.md:10. Use one link.",
 			"content/apps/test.md:12: Link “System Settings › Focus” to `x-apple.systempreferences:com.apple.Focus-Settings.extension`, like the other System Settings paths, so it opens System Settings on a Mac.",
+			"content/apps/test.md:16: Link “System Settings › Privacy & Security › Full Disk Access” to `\(privacy)?Privacy_AllFiles`, like the other System Settings paths, so it opens System Settings on a Mac.",
 			"content/apps/test.md:14: Write “Keyboard Shortcuts…”, the name in System Settings, like the other places of the content.",
 		])
 	}
@@ -590,6 +612,36 @@ struct ContentWarningTests {
 		let warnings = content.removedPageWarnings(publishedPaths: [RoutePath("/kept"), RoutePath("/removed")], routes: routes)
 
 		#expect(warnings.map(\.location) == [.page(RoutePath("/removed"))])
+	}
+
+	@Test(.temporaryDirectory)
+	func `the removed page check reports its own cached sitemap warning`() async throws {
+		let sitemapURL = Sitemap.contentPath.absoluteURL(site: Site.origin)
+		let unrelatedURL = #URL("https://example.com/another.xml")
+		let removedPath = #path("/removed")
+		let sitemap = "<urlset><url><loc>\(removedPath.absoluteURL(site: Site.origin))</loc></url></urlset>"
+		let cache = try ResponseCache(responses: [sitemapURL.absoluteString: sitemap, unrelatedURL.absoluteString: sitemap])
+
+		// Force stale fallback without contacting either host. The next read reuses the result and its warning.
+		for url in [sitemapURL, unrelatedURL] {
+			let request = URLRequest(url: url, cachePolicy: .returnCacheDataDontLoad)
+			let paths = try await cache.decoded(from: request, maximumAge: .zero) { data in
+				try Sitemap.pagePaths(inXML: String(decoding: data, as: UTF8.self))
+			}
+			#expect(paths == [removedPath])
+		}
+
+		let sitemapWarning = try #require(cache.warnings.first { $0.description.contains(sitemapURL.absoluteString) })
+		#expect(cache.warnings.count == 2)
+
+		let (warnings, _) = await SiteContent.test().warnings(
+			published: PublishedSite(routeTexts: [:]),
+			routes: [],
+			textFiles: [],
+			externalData: .fetch(cache)
+		)
+		#expect(warnings.filter { $0.kind == .removedPage }.map(\.location) == [.page(removedPath)])
+		#expect(warnings.filter { $0.kind == .staleResponse } == [sitemapWarning])
 	}
 
 	/**

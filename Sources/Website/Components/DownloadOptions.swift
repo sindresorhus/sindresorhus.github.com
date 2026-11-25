@@ -14,14 +14,26 @@ struct DownloadOptions: HTML {
 	var appStorePlacement = App.AppStorePlacement.downloadButton
 
 	/**
-	The dialog of the page with the trial card, which the “Free Trial” button opens over the page, like on the app page (``AppHero/trialDialogID``). Without it, the button links to the trial section of the app page, like in a guide.
+	How the “Free Trial” button appears when the app offers a trial.
 	*/
-	var trialDialogID: ElementID?
+	enum TrialPresentation {
+		/**
+		A link to the trial section of the app page, like in a guide.
+		*/
+		case link
 
-	/**
-	Whether the “Free Trial” button is shown, when the app has a trial. A guide about the iPhone leaves out a trial that is only for the Mac (``App/Trial/isMacOnly``).
-	*/
-	var showsTrial = true
+		/**
+		A button that opens the trial card over the page, like on the app page (``AppHero/trialDialogID``).
+		*/
+		case popover(ElementID)
+
+		/**
+		Leaves out a trial, like a Mac-only trial in a guide about the iPhone (``App/Trial/isMacOnly``).
+		*/
+		case hidden
+	}
+
+	var trialPresentation = TrialPresentation.link
 
 	/**
 	Whether the options are at the top of the page, like in the hero of an app page, so the badges load with a high priority, before the other images, and the ways to get the app do not show last on a slow connection.
@@ -30,26 +42,16 @@ struct DownloadOptions: HTML {
 
 	var body: some HTML<HTMLTag.div> {
 		div {
-			for option in options {
-				OptionLink(option: option, trialDialogID: trialDialogID, isAboveFold: isAboveFold)
+			for option in app.downloadOptions(appStorePlacement: appStorePlacement) {
+				OptionLink(option: option, trialPresentation: trialPresentation, isAboveFold: isAboveFold)
 			}
 		}
 		.style(Styles.root)
 	}
 
-	private var options: [DownloadOption] {
-		app.downloadOptions(appStorePlacement: appStorePlacement).filter { option in
-			guard case .trial = option else {
-				return true
-			}
-
-			return showsTrial
-		}
-	}
-
 	private struct OptionLink: HTML {
 		let option: DownloadOption
-		let trialDialogID: ElementID?
+		let trialPresentation: TrialPresentation
 		let isAboveFold: Bool
 
 		// A switch, so a new kind of option does not compile until it has its look.
@@ -59,23 +61,22 @@ struct DownloadOptions: HTML {
 				badgeLink(.appStore)
 			case .setapp:
 				badgeLink(.setapp)
-			case .website:
-				buttonLink("Learn More", destination: option.url)
-			case .gitHubDownload:
-				buttonLink("Download", destination: option.url)
-			case .gumroad:
-				buttonLink("Buy", destination: option.url)
+			case .website, .gitHubDownload, .gumroad:
+				buttonLink()
 			case .sourceCode:
 				// Secondary, like “Free Trial”, so the store or the purchase stays the strongest action.
-				buttonLink("Source Code", destination: option.url, fill: .secondary)
+				buttonLink(fill: .secondary)
 			case .trial:
-				if let trialDialogID {
-					button(.type(.button), .popoverTarget(trialDialogID)) {
-						"Free Trial"
+				switch trialPresentation {
+				case .link:
+					buttonLink(fill: .secondary)
+				case .popover(let id):
+					button(.type(.button), .popoverTarget(id)) {
+						option.title
 					}
 					.buttonStyle(.secondary, size: .large)
-				} else {
-					buttonLink("Free Trial", destination: option.url, fill: .secondary)
+				case .hidden:
+					EmptyHTML()
 				}
 			}
 		}
@@ -83,8 +84,8 @@ struct DownloadOptions: HTML {
 		/**
 		The common markup of download actions that are not store badges.
 		*/
-		private func buttonLink(_ title: String, destination: LinkDestination, fill: ButtonStyles.Fill = .primary) -> some HTML<HTMLTag.a> {
-			Link(title, destination: destination)
+		private func buttonLink(fill: ButtonStyles.Fill = .primary) -> some HTML<HTMLTag.a> {
+			Link(option.title, destination: option.url)
 				.buttonStyle(fill, size: .large)
 		}
 

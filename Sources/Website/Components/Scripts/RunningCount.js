@@ -7,9 +7,8 @@ The configuration encoded by RunningCount.Config in Swift. ScriptTypeTests check
 */
 
 class RunningCount extends HTMLElement {
-	#frame = 0;
 	/** @type {number | undefined} */
-	#timeout;
+	#scheduledUpdate;
 	/** @type {IntersectionObserver | undefined} */
 	#observer;
 
@@ -35,24 +34,27 @@ class RunningCount extends HTMLElement {
 			}
 
 			// With reduced motion, it waits for the next whole second, instead of waking up in every frame.
-			if (step === 1) {
-				this.#frame = requestAnimationFrame(update);
-			} else {
-				this.#timeout = setTimeout(update, step - (time % step));
-			}
+			this.#scheduledUpdate = prefersReducedMotion
+				? setTimeout(update, step - (time % step))
+				: requestAnimationFrame(update);
 		};
 
 		// It only counts while it is on screen, from a little before, so it never shows an old number. The count comes from the time, so it is right when it starts again. A hidden tab runs no frames, and runs the timer of reduced motion at most once a second, which it already is.
-		/** @param {IntersectionObserverEntry[]} entries */
-		const toggle = ([entry]) => {
+		/** @type {IntersectionObserverCallback} */
+		const toggle = (entries, observer) => {
+			if (observer !== this.#observer) {
+				return;
+			}
+
 			this.#stop();
 
-			if (entry?.isIntersecting) {
+			if (entries.at(-1)?.isIntersecting) {
 				update();
 			}
 		};
 
 		this.#observer?.disconnect();
+		this.#stop();
 		this.#observer = new IntersectionObserver(toggle, {rootMargin: '200px'});
 		// The element has no box of its own (`display: contents`), so its parent is observed.
 		this.#observer.observe(/** @type {HTMLElement} */ (this.parentElement));
@@ -60,12 +62,16 @@ class RunningCount extends HTMLElement {
 
 	disconnectedCallback() {
 		this.#observer?.disconnect();
+		this.#observer = undefined;
 		this.#stop();
 	}
 
 	#stop() {
-		cancelAnimationFrame(this.#frame);
-		clearTimeout(this.#timeout);
+		const cancelUpdate = prefersReducedMotion ? clearTimeout : cancelAnimationFrame;
+		if (this.#scheduledUpdate !== undefined) {
+			cancelUpdate(this.#scheduledUpdate);
+			this.#scheduledUpdate = undefined;
+		}
 	}
 }
 

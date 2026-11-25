@@ -94,8 +94,12 @@ extension Site {
 
 	- Parameter includesGallery: Adds the component gallery at `/_gallery`, for the preview server.
 	*/
-	@RouteBuilder
 	public func routes(includesGallery: Bool = false) -> [Route] {
+		routes(includesGallery: includesGallery, elementScripts: content.project.elementScripts())
+	}
+
+	@RouteBuilder
+	func routes(includesGallery: Bool, elementScripts: [PublishedAsset]) -> [Route] {
 		// The page of a content file names the file, so a redirect that writes the same file names both files to change. Only the routes of the content, as a page that the site makes, like `/apps`, has no file, also when a content file has its path by mistake.
 		let contentRoutes = (contentPageRoutes + appRoutes + blogRoutes + guideRoutes).map { route in
 			guard
@@ -108,7 +112,7 @@ extension Site {
 			return route.source(.page(file: file))
 		}
 
-		let routes = specialPageRoutes + contentRoutes + redirectRoutes + feedRoutes + textFileRoutes + assetRoutes
+		let routes = specialPageRoutes + contentRoutes + redirectRoutes + feedRoutes + textFileRoutes + assetRoutes(elementScripts: elementScripts)
 		routes
 
 		// The 404 page suggests the closest page, so it is made from the other routes: the pages in the sitemap, and the privacy policies, which are not indexed, but visitors guess their paths from the links of the App Store, like `/dato/privacy`. Not the policy of an unlisted app, which the 404 page would announce. Not the topic pages of the guides, like `/guides/menu-bar`, as their last parts are the ones of the category pages, like `/apps/menu-bar`, and a last part of several pages finds none of them, so `/menu-bar` would find `/menu-bar-spacing`.
@@ -120,7 +124,7 @@ extension Site {
 			GalleryPage(content: content)
 		}
 
-		// Only the preview loads drafts (``SiteContent/drafts``), so this is empty for `website build`.
+		// Only the preview publishes drafts (``SiteContent/drafts``), so this is empty for `website build`.
 		draftRoutes
 	}
 
@@ -129,21 +133,26 @@ extension Site {
 	*/
 	@RouteBuilder
 	var draftRoutes: [Route] {
-		for app in content.drafts.apps {
-			for copy in app.jpegXLCopies {
-				copy.route
+		if let drafts = content.drafts.preview {
+			for app in drafts.apps {
+				for copy in app.jpegXLCopies {
+					copy.route
+				}
+
+				DraftPage(AppPage(app: app, content: content))
+					.routes(from: app.file.url)
+				OpenGraphCard(app: app, project: content.project, appearance: .dark)
 			}
 
-			DraftPage(AppPage(app: app, content: content))
-			OpenGraphCard(app: app, project: content.project, appearance: .dark)
-		}
+			for post in drafts.posts {
+				DraftPage(BlogPostPage(post: post, content: content))
+					.routes(from: post.file.url)
+			}
 
-		for post in content.drafts.posts {
-			DraftPage(BlogPostPage(post: post, content: content))
-		}
-
-		for guide in content.drafts.guides {
-			DraftPage(GuidePage(guide: guide, content: content))
+			for guide in drafts.guides {
+				DraftPage(GuidePage(guide: guide, content: content))
+					.routes(from: guide.guide.file.url)
+			}
 		}
 	}
 
@@ -168,10 +177,10 @@ extension Site {
 			OlderVersionsPage(content: content),
 			AppTimelinePage(content: content),
 			ReviewsPage(content: content),
-			RandomAppPage(content: content),
+			RandomPage(kind: .app, content: content),
 			BlogIndexPage(posts: content.listedPosts, project: content.project),
 			GuidesPage(content: content),
-			RandomGuidePage(content: content),
+			RandomPage(kind: .guide, content: content),
 		]
 
 		pages += AppCategory.allCases.map { AppCategoryPage(category: $0, content: content) }
@@ -181,8 +190,8 @@ extension Site {
 		}
 
 		// A page for each topic that has guides, like a category page of the apps.
-		for topic in Guide.Topic.allCases where !content.guides(of: topic).isEmpty {
-			pages.append(GuideTopicPage(topic: topic, content: content))
+		for group in content.guideTopicGroups {
+			pages.append(GuideTopicPage(group: group, content: content))
 		}
 
 		// The quilt needs the contributions, which need a GitHub token.
@@ -267,7 +276,7 @@ extension Site {
 					releases: releases,
 					project: content.project
 				)
-				Route.feed(releaseNotes.feed, .releaseNotes(of: app, at: releaseNotes, releases: releases))
+				releaseNotes.feedRoute(for: app, releases: releases)
 			}
 		}
 
@@ -301,7 +310,7 @@ extension Site {
 	@RouteBuilder
 	private var feedRoutes: [Route] {
 		for feed in SiteFeed.allCases {
-			Route.feed(feed.link, feed.feed(content: content))
+			feed.route(content: content)
 		}
 	}
 
@@ -309,7 +318,7 @@ extension Site {
 	The site social card, the stylesheet, the icons, and the scripts of the elements. Pages with their own social card publish it with the page.
 	*/
 	@RouteBuilder
-	private var assetRoutes: [Route] {
+	private func assetRoutes(elementScripts: [PublishedAsset]) -> [Route] {
 		OpenGraphCard.site(project: content.project)
 
 		Route.text(Stylesheet.sitePath) {
@@ -321,7 +330,7 @@ extension Site {
 		}
 
 		// The icons of the shortcut cards, as their links on iCloud expire. Also for drafts, which only the preview has. A shortcut on two pages is published once.
-		let shortcuts = (content.apps + content.drafts.apps).flatMap(\.shortcuts).uniqued(by: \.id)
+		let shortcuts = (content.apps + (content.drafts.preview?.apps ?? [])).flatMap(\.shortcuts).uniqued(by: \.id)
 
 		for shortcut in shortcuts {
 			Route.file(shortcut.iconPath) {
@@ -334,7 +343,7 @@ extension Site {
 		}
 
 		// Published unchanged, as the build read them for their hashes (``Scripts``). Each one defines its element itself.
-		for asset in content.project.elementScripts() {
+		for asset in elementScripts {
 			Route.file(asset.path) {
 				@TaskLocalValue(requiring: Scripts.$published) var scripts
 				return try scripts.elementScript(at: asset.path)
@@ -395,7 +404,7 @@ extension RoutePath {
 	static let guides = #path("/guides")
 
 	/**
-	Redirects to a random guide (``RandomGuidePage``), like the random app.
+	Redirects to a random guide (``RandomPage``), like the random app.
 	*/
 	static let randomGuide = #path("/guides/random")
 

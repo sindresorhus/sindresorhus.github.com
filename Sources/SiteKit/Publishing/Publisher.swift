@@ -22,47 +22,116 @@ public struct Publisher: Sendable {
 	/**
 	Publishes the routes and a sitemap of the pages that are in it. Returns what it published, for the checks of the site (``PublishedSite``).
 
-	Throws if two routes or a route and a public file are written to the same file, if a file answers the URL of a page before the page's own file, if the output directory is unsafe, a checkout, or has files but is not a build of the site, or if a route fails to render.
+	A page bundle's route must name its index file as its ``Route/Source/page(file:line:)`` source to publish its assets.
+
+	Throws for conflicting output paths, if a file answers the URL of a page before the page's own file, if the output directory is unsafe, a checkout, or has files but is not a build of the site, or if a route fails to render.
 	*/
 	@discardableResult
 	public func publish(_ routes: [Route]) async throws(PublishingError) -> PublishedSite {
+		try await publish(routes, publicFiles: wrappingFileSystemErrors { try project.publicFiles() })
+	}
+
+	/**
+	The public assets eligible for these routes, for build steps that read them before publication.
+	*/
+	public func publicFiles(for routes: [Route]) throws(PublishingError) -> [PublishedAsset] {
+		let assets = try wrappingFileSystemErrors { try project.publicFiles() }
+		return eligibleAssets(in: assets, for: routes)
+	}
+
+	/**
+	Publishes routes with an asset inventory the build has already collected. A snapshot is written from its captured bytes.
+	*/
+	@discardableResult
+	public func publish(_ routes: [Route], publicFiles assets: [PublishedAsset]) async throws(PublishingError) -> PublishedSite {
 		let routes = routes + Sitemap(site: site, pages: routes).routes
-		try checkOutputLocation()
-		// The files of a page bundle are published with its page, so a draft, which has no page, does not publish its images before its launch.
-		let pagePaths = Set(routes.map(\.path))
-		let publicFiles = try wrappingFileSystemErrors { try project.publicFiles() }
-			.filter { file in
-				guard let page = file.page(in: project) else {
-					return true
-				}
-
-				return pagePaths.contains(page)
-			}
+		let publicFiles = eligibleAssets(in: assets, for: routes)
 		try checkForCollisions(routes, publicFiles: publicFiles)
-		try wrappingFileSystemErrors { try output.createDirectory() }
 
-		// The old files are removed first. Otherwise, on a case-insensitive disk, a file renamed from `Logo.png` to `logo.png` would be seen as unchanged, and then removed as `Logo.png`.
 		let publicFilePaths = Set(publicFiles.map(\.outputFile))
 		let publishedFiles = publicFilePaths.union(routes.map(\.outputFile))
-		try checkOutputIsBuild(publishing: publishedFiles)
-		try wrappingFileSystemErrors {
-			try removeFiles(except: publishedFiles)
-			try copy(publicFiles)
-		}
 
 		// The routes render in parallel, as many at a time as the cooperative thread pool runs. Files start first, as they are the slow ones, like the social cards.
+		// Wait for every render before changing the files. A failed render leaves the previous build available in the preview.
+		let routeFiles: [(PublishedFilePath, Data)]
 		do {
-			let routesInWriteOrder = routes.filter(\.isFile) + routes.filter { !$0.isFile }
+			try Task.checkCancellation()
+			let routesInRenderOrder = routes.filter(\.isFile) + routes.filter { !$0.isFile }
 			// Named by their paths, so a crash or a hang in a debugger shows the page.
-			let routeFiles = try await routesInWriteOrder.concurrentMap(name: \.path.description) { route in
-				(route.outputFile, try await write(route))
-			}
+			routeFiles = try await routesInRenderOrder.concurrentMap(name: \.path.description) { route in
+				try Task.checkCancellation()
+				let data: Data
+				do {
+					data = try await route.output.render(site: site)
+				} catch {
+					try Task.checkCancellation()
+					throw PublishingError.renderFailed(route.path, error)
+				}
 
-			return PublishedSite(routeFiles: Dictionary(uniqueKeysWithValues: routeFiles), publicFiles: publicFiles)
+				try Task.checkCancellation()
+				return (route.outputFile, data)
+			}
+			try Task.checkCancellation()
+		} catch is CancellationError {
+			throw .cancelled
 		} catch let error as PublishingError {
 			throw error
 		} catch {
 			throw .fileSystem(error)
+		}
+
+		// Check the destination just before changing it, as it can change while routes render.
+		try checkOutputLocation()
+		try wrappingFileSystemErrors { try output.createDirectory() }
+		let previousContents = try wrappingFileSystemErrors { try output.checkedContentsRecursively() }
+		let existingFiles = try filesOfPreviousBuild(in: previousContents, publishing: publishedFiles)
+		let stagingDirectory = URL.temporaryDirectory.appending(path: "website-assets-\(UUID().uuidString)")
+		defer {
+			try? stagingDirectory.removeIfExists()
+		}
+
+		let stagedFiles = try wrappingFileSystemErrors {
+			try stage(publicFiles, existingFiles: existingFiles, in: stagingDirectory)
+		}
+
+		// Cleanup must use a checked listing, and staging may have skipped files from the earlier listing.
+		try checkOutputLocation()
+		let contents = try wrappingFileSystemErrors { try output.checkedContentsRecursively() }
+		guard try filesOfPreviousBuild(in: contents, publishing: publishedFiles) == existingFiles else {
+			throw .outputChanged(output)
+		}
+
+		guard !Task.isCancelled else {
+			throw .cancelled
+		}
+
+		try wrappingFileSystemErrors {
+			// The old files are removed before installing the staged files, including names that only changed in case.
+			try removeFiles(in: contents, except: publishedFiles)
+
+			let fileManager = FileManager()
+			for (file, destination) in stagedFiles {
+				try destination.removeIfExists()
+				try destination.deletingLastPathComponent().createDirectory()
+				try fileManager.moveItem(at: file, to: destination)
+			}
+
+			for (path, data) in routeFiles {
+				try write(data, to: path)
+			}
+		}
+
+		return PublishedSite(routeFiles: Dictionary(uniqueKeysWithValues: routeFiles), publicFiles: publicFiles)
+	}
+
+	/**
+	Selects the files that belong to a route in this build, along with standalone public assets.
+	*/
+	private func eligibleAssets(in assets: [PublishedAsset], for routes: [Route]) -> [PublishedAsset] {
+		// A bundle stays with its own page, even when another route uses the same path.
+		let owners = Set(routes.compactMap(\.bundleOwner))
+		return assets.filter { asset in
+			asset.bundleOwner.map(owners.contains) ?? true
 		}
 	}
 
@@ -78,59 +147,71 @@ public struct Publisher: Sendable {
 	}
 
 	/**
-	Writes the file of the route, when it changed, and returns its content.
+	Writes the rendered file of the route when it changed.
 	*/
-	private func write(_ route: Route) async throws -> Data {
-		let data: Data
-
-		do {
-			data = try await route.output.render(site: site)
-		} catch {
-			throw PublishingError.renderFailed(route.path, error)
-		}
-
-		let file = route.outputFile.fileURL(in: output)
+	private func write(_ data: Data, to path: PublishedFilePath) throws {
+		let file = path.fileURL(in: output)
 
 		guard (try? Data(contentsOf: file)) != data else {
-			return data
+			return
 		}
 
 		// Atomic, so the preview server never serves a half-written page during a rebuild.
 		try file.deletingLastPathComponent().createDirectory()
 		try data.write(to: file, options: .atomic)
-		return data
 	}
 
 	/**
-	Copies the public files that are missing or changed (by size and modification date). Copies keep the modification date, and are not APFS clones, so the watcher of `website serve` does not see them as edits of the source (``Foundation/URL/copy(to:)``).
+	Stages missing or changed public assets before removing anything from the previous build. Assets without snapshots are copied with their modification dates, without APFS clones, so the watcher of `website serve` does not see them as edits of the source (``Foundation/URL/copy(to:)``).
 	*/
-	private func copy(_ publicFiles: [PublishedAsset]) throws {
+	private func stage(_ publicFiles: [PublishedAsset], existingFiles: Set<PublishedFilePath>, in directory: URL) throws -> [(file: URL, destination: URL)] {
+		var stagedFiles = [(file: URL, destination: URL)]()
+
 		for asset in publicFiles {
 			let destination = asset.outputFile.fileURL(in: output)
+			let isExistingFile = existingFiles.contains(asset.outputFile)
+			let writeStagedFile: (URL) throws -> Void
 
-			// The target of a symbolic link, as a copy of the link itself, like `../shared/font.woff2`, would not resolve from the output directory.
-			let source = asset.source.resolvingSymlinksInPath()
+			if let snapshot = asset.snapshot {
+				guard !isExistingFile || (try? Data(contentsOf: destination)) != snapshot else {
+					continue
+				}
 
-			guard
-				!destination.isFile
-					|| FileStamp(source) != FileStamp(destination)
-			else {
-				continue
+				writeStagedFile = { try snapshot.write(to: $0) }
+			} else {
+				// The target of a symbolic link, as a copy of the link itself, like `../shared/font.woff2`, would not resolve from the output directory.
+				let source = asset.source.resolvingSymlinksInPath()
+
+				guard source.isFile else {
+					throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: source.path(percentEncoded: false)])
+				}
+
+				// A case-insensitive lookup also finds files that cleanup will remove because their names changed.
+				guard !isExistingFile || FileStamp(source) != FileStamp(destination) else {
+					continue
+				}
+
+				writeStagedFile = { try source.copy(to: $0) }
 			}
 
-			try destination.removeIfExists()
-			try destination.deletingLastPathComponent().createDirectory()
-			try source.copy(to: destination)
+			if stagedFiles.isEmpty {
+				try directory.createDirectory()
+			}
+
+			let file = directory.appending(path: String(stagedFiles.count))
+			try writeStagedFile(file)
+			stagedFiles.append((file, destination))
 		}
+
+		return stagedFiles
 	}
 
 	/**
 	Removes the files from earlier builds that are no longer published, and the directories that become empty.
 	*/
-	private func removeFiles(except publishedFiles: Set<PublishedFilePath>) throws {
+	private func removeFiles(in contents: [URL], except publishedFiles: Set<PublishedFilePath>) throws {
 		// Everything that is not a directory, also broken symbolic links, which are not files.
 		// Output symlinks are replaced, so neither writes nor cleanup follow them outside the site.
-		let contents = try output.checkedContentsRecursively()
 		for file in contents where file.isSymbolicLink || (!file.isDirectory && !publishedFiles.contains(PublishedFilePath(file.path(relativeTo: output)))) {
 			try file.removeIfExists()
 		}
@@ -170,19 +251,22 @@ public struct Publisher: Sendable {
 	}
 
 	/**
-	The files of the output directory that the site does not publish are removed, so a directory with files must be a build of the site: one of its files is a file that the site publishes, like `robots.txt`. A wrong `--output`, like `Sources` or the desktop, would otherwise lose all its files. An empty directory passes, and so does the directory of a build that failed after it copied the public files. Finder metadata (`.DS_Store`) does not count, but other hidden files, like `.env`, do.
+	The regular files of an existing build, by their paths as written on disk. A directory with files must contain a file that the site publishes, like `robots.txt`, as all other files are removed. A wrong `--output`, like `Sources` or the desktop, would otherwise lose all its files. An empty directory passes, and so does the directory of a build that failed after it copied the public files. Finder metadata (`.DS_Store`) does not count, but other hidden files, like `.env`, do.
 	*/
-	private func checkOutputIsBuild(publishing publishedFiles: Set<PublishedFilePath>) throws(PublishingError) {
-		let files = try wrappingFileSystemErrors { try output.checkedContentsRecursively() }
+	private func filesOfPreviousBuild(in contents: [URL], publishing publishedFiles: Set<PublishedFilePath>) throws(PublishingError) -> Set<PublishedFilePath> {
+		let files = contents
 			.filter { $0.isSymbolicLink || !$0.isDirectory }
 			.filter { $0.lastPathComponent != ".DS_Store" }
+			.map { (path: PublishedFilePath($0.path(relativeTo: output)), isSymbolicLink: $0.isSymbolicLink) }
 
 		guard
 			files.isEmpty
-				|| files.contains(where: { publishedFiles.contains(PublishedFilePath($0.path(relativeTo: output))) })
+				|| files.contains(where: { publishedFiles.contains($0.path) })
 		else {
 			throw PublishingError.notSiteOutput(output)
 		}
+
+		return Set(files.lazy.filter { !$0.isSymbolicLink }.map(\.path))
 	}
 
 	/**
@@ -214,6 +298,43 @@ public struct Publisher: Sendable {
 
 		for route in routes {
 			try add(route.outputFile, source: source(of: route))
+		}
+
+		// A file cannot also be a directory for another output file.
+		var directoriesByKey = [String: (name: String, source: Route.Source)]()
+		for entry in filesByKey.values {
+			// A combining mark at the start of a filename can be part of the slash's Swift Character.
+			var parent = entry.file.description.utf8[...]
+
+			while let separator = parent.lastIndex(of: UInt8(ascii: "/")) {
+				parent = parent[..<separator]
+				let name = String(decoding: parent, as: UTF8.self)
+				let directoryKey = key(name)
+
+				if let ancestor = filesByKey[directoryKey] {
+					throw PublishingError.fileDirectoryConflict(
+						file: ancestor.file,
+						fileSource: ancestor.source,
+						descendant: entry.file,
+						descendantSource: entry.source,
+						root: project.root
+					)
+				}
+
+				// The disk can merge two spellings into one directory, but the URLs preserve both spellings.
+				let other = directoriesByKey[directoryKey, default: (name, entry.source)]
+				guard name.utf8.elementsEqual(other.name.utf8) else {
+					throw PublishingError.directorySpellingConflict(
+						directory: name,
+						source: entry.source,
+						otherDirectory: other.name,
+						otherSource: other.source,
+						root: project.root
+					)
+				}
+
+				directoriesByKey[directoryKey] = other
+			}
 		}
 
 		for route in routes {
@@ -308,12 +429,24 @@ public enum PublishingError: Error, CustomStringConvertible, LocalizedError {
 	case collision(file: PublishedFilePath, firstSource: Route.Source, secondSource: Route.Source, root: URL)
 
 	/**
+	One source writes a file at a path another source needs as a directory.
+	*/
+	case fileDirectoryConflict(file: PublishedFilePath, fileSource: Route.Source, descendant: PublishedFilePath, descendantSource: Route.Source, root: URL)
+
+	/**
+	Two sources use different spellings of a directory that the disk treats as one directory.
+	*/
+	case directorySpellingConflict(directory: String, source: Route.Source, otherDirectory: String, otherSource: Route.Source, root: URL)
+
+	/**
 	The host serves a file at the path of a route, like `dato.html` for a redirect from `/dato.html`, instead of the route, by where the route and the file come from (``Route/source``).
 	*/
 	case shadowed(RoutePath, source: Route.Source, file: PublishedFilePath, fileSource: Route.Source, root: URL)
 	case renderFailed(RoutePath, any Error)
+	case cancelled
 	case unsafeOutput(URL)
 	case repositoryOutput(URL)
+	case outputChanged(URL)
 
 	/**
 	The output directory has files, but none that the site publishes, like `Sources` (``Publisher``).
@@ -333,10 +466,16 @@ public enum PublishingError: Error, CustomStringConvertible, LocalizedError {
 		switch self {
 		case .collision(let file, let firstSource, let secondSource, let root):
 			"Two sources write \(file): \([firstSource, secondSource].map { $0.description(relativeTo: root) }.formattedList(.and)). Change one of them."
+		case .fileDirectoryConflict(let file, let fileSource, let descendant, let descendantSource, let root):
+			"Cannot write \(file) from \(fileSource.description(relativeTo: root)) as a file, because \(descendant) from \(descendantSource.description(relativeTo: root)) needs it as a directory. Change one of them."
+		case .directorySpellingConflict(let directory, let source, let otherDirectory, let otherSource, let root):
+			"Cannot use both \(directory) for \(source.description(relativeTo: root)) and \(otherDirectory) for \(otherSource.description(relativeTo: root)) as directories. Use the same spelling for both."
 		case .shadowed(let path, let source, let file, let fileSource, let root):
 			"The URL \(path) of \(source.description(relativeTo: root)) is also served from \(file), \(fileSource.description(relativeTo: root)), so the host may serve that file instead. Change one of them."
 		case .renderFailed(let path, let error):
 			"Could not render \(path): \(error)"
+		case .cancelled:
+			"Publishing was cancelled."
 		case .fileSystem(let error):
 			// The localized description of a file error names the file, like `The folder “public” doesn’t exist.`, without the details of the error.
 			"Could not read or write a file: \(error.localizedDescription)"
@@ -344,6 +483,8 @@ public enum PublishingError: Error, CustomStringConvertible, LocalizedError {
 			"Refusing to publish to \(output.path(percentEncoded: false)), because it would delete the project or write into the public or content directory."
 		case .repositoryOutput(let output):
 			"Refusing to publish to \(output.path(percentEncoded: false)), because it is a git checkout, and the files that are not part of the site would be removed."
+		case .outputChanged(let output):
+			"The files in \(output.path(percentEncoded: false)) changed while public assets were prepared. Run the build again."
 		case .notSiteOutput(let output):
 			"Refusing to publish to \(output.path(percentEncoded: false)), because it has files and is not a build of the site. The build deletes each file that the site does not publish. Use an empty folder."
 		}

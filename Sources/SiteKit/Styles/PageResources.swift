@@ -37,6 +37,19 @@ public final class PageResources: Sendable {
 		What the rendering used, so another collector can use it too (``include(_:)``).
 		*/
 		var replays = [@Sendable (PageResources) -> Void]()
+
+		/**
+		Keeps scripts in the order they were first required.
+		*/
+		@discardableResult
+		mutating func insert(script path: RoutePath) -> Bool {
+			guard !scripts.contains(path) else {
+				return false
+			}
+
+			scripts.append(path)
+			return true
+		}
 	}
 
 	/**
@@ -103,14 +116,13 @@ public final class PageResources: Sendable {
 			try render()
 		}
 
-		outer?.include(self)
-
 		let duplicateClassNames = state.withLock(\.duplicateClassNames)
 
 		guard duplicateClassNames.isEmpty else {
 			throw StyleError.duplicateClassNames(duplicateClassNames.sorted())
 		}
 
+		outer?.include(self)
 		return value
 	}
 
@@ -163,11 +175,10 @@ public final class PageResources: Sendable {
 
 	func require(script path: RoutePath) {
 		state.withLock { state in
-			guard !state.scripts.contains(path) else {
+			guard state.insert(script: path) else {
 				return
 			}
 
-			state.scripts.append(path)
 			state.replays.append { $0.require(script: path) }
 		}
 	}
@@ -176,21 +187,22 @@ public final class PageResources: Sendable {
 	Adds the element to the page, once, however many times the page shows it, and its script file to the scripts of the page.
 	*/
 	func require<Element: ScriptedElement>(element: Element.Type) {
-		let isNew = state.withLock { state in
+		require(element: element, script: Element.script.path)
+	}
+
+	/**
+	Records an element and its resolved script together so a snapshot or replay sees both.
+	*/
+	private func require(element: any ScriptedElement.Type, script path: RoutePath) {
+		state.withLock { state in
 			guard !state.elements.contains(where: { $0 == element }) else {
-				return false
+				return
 			}
 
 			state.elements.append(element)
-			state.replays.append { $0.require(element: element) }
-			return true
+			state.insert(script: path)
+			state.replays.append { $0.require(element: element, script: path) }
 		}
-
-		guard isNew else {
-			return
-		}
-
-		require(script: Element.script.path)
 	}
 
 	/**

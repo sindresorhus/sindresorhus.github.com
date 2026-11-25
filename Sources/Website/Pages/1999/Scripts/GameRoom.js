@@ -204,12 +204,20 @@ const setUpGameRoom = (room, {slotPull, slotStatus, derbyPick, derbyBet, derbySt
 	let simonSequence = [];
 	let simonInput = 0;
 	let simonPhase = 'idle';
+	const padLights = new WeakMap();
 
 	const lightPad = async (index, milliseconds) => {
-		simonPads[index].dataset.state = 'lit';
+		const pad = simonPads[index];
+		pad.dataset.state = 'lit';
 		arcade.beep(simonTones[index], milliseconds / 1000, {type: 'triangle', volume: 0.1});
-		await room.wait(milliseconds);
-		delete simonPads[index].dataset.state;
+		const light = room.wait(milliseconds);
+		padLights.set(pad, light);
+		await light;
+
+		if (padLights.get(pad) === light) {
+			padLights.delete(pad);
+			delete pad.dataset.state;
+		}
 	};
 
 	const showSimonSequence = async () => {
@@ -815,7 +823,7 @@ const setUpGameRoom = (room, {slotPull, slotStatus, derbyPick, derbyBet, derbySt
 
 		yatzyBonus.textContent = upperSum() >= 63 ? '50' : `${upperSum()} / 63`;
 		yatzyTotal.textContent = yatzyGrandTotal();
-		yatzyRoll.disabled = yatzy.rolls === 3 && !yatzy.isOver;
+		yatzyRoll.disabled = yatzy.rolls === 3 && !yatzy.isRolling && !yatzy.isOver;
 		yatzyRoll.textContent = yatzy.isOver ? 'New Game' : `Roll the Dice! (${3 - yatzy.rolls} left)`;
 	};
 
@@ -837,7 +845,6 @@ const setUpGameRoom = (room, {slotPull, slotStatus, derbyPick, derbyBet, derbySt
 
 		yatzy.rolls++;
 		yatzy.isRolling = true;
-		const hadFocus = document.activeElement === yatzyRoll;
 		showYatzy();
 
 		// The dice tumble for a moment, unless the visitor prefers less motion.
@@ -856,6 +863,7 @@ const setUpGameRoom = (room, {slotPull, slotStatus, derbyPick, derbyBet, derbySt
 
 		yatzy.dice = yatzy.dice.map((die, index) => (yatzy.kept[index] ? die : randomInteger(1, 6)));
 		yatzy.isRolling = false;
+		const hadFocus = document.activeElement === yatzyRoll;
 		showYatzy();
 		const isYatzy = scoreYatzy('yatzy', yatzy.dice) === 50;
 		room.say(`${isYatzy ? 'YATZY!!! ' : ''}You rolled ${yatzy.dice.join(', ')}. ${yatzy.rolls < 3 ? 'Keep dice and roll again, or pick a row.' : 'Pick a row.'}`, yatzyStatus);
@@ -928,7 +936,7 @@ class GeoCitiesGameRoom extends GeoCitiesElement {
 		setUpGameRoom(this, this.parts);
 	}
 
-	// The roll button is disabled while the dice of the third roll tumble, and the script moves the focus to the score card when they stop, so the focus waits instead of going to another game.
+	// The third roll moves focus to the score card if Roll still has focus when the dice stop, so the general fallback does not move it to another game.
 	focusReplacement(control) {
 		return control === this.parts.yatzyRoll ? undefined : super.focusReplacement(control);
 	}

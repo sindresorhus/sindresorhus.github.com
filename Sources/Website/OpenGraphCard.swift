@@ -40,14 +40,14 @@ struct OpenGraphCard: RouteConvertible {
 	}
 
 	/**
-	What a card shows: its text, and its artwork with the size and modification date of each of its files.
+	What a card shows: its text, and its artwork with the resolved path, size, and modification date of each of its files.
 	*/
 	private struct CacheKey: Hashable {
 		let title: String
 		let subtitle: String
 		let footer: String
 		let artwork: Artwork
-		let artworkFiles: [FileStamp]
+		let artworkStamps: [FileStamp]
 		let appearance: Appearance
 	}
 
@@ -59,23 +59,35 @@ struct OpenGraphCard: RouteConvertible {
 	private static let drawnCards = Mutex<[CacheKey: Data]>([:])
 
 	fileprivate func cachedJPEG() throws -> Data {
-		let artworkFiles: [URL] = switch artwork {
+		// Resolve links once so the cache and drawing use the same files.
+		let resolvedArtwork: Artwork
+		let artworkFiles: [URL]
+
+		switch artwork {
 		case .image(let file):
-			[file]
+			let target = file.resolvingSymlinksInPath()
+			resolvedArtwork = .image(target)
+			artworkFiles = [target]
 		case .appScreenshot(let icon, let screenshot):
-			[icon, screenshot]
+			let iconTarget = icon.resolvingSymlinksInPath()
+			let screenshotTarget = screenshot.resolvingSymlinksInPath()
+			resolvedArtwork = .appScreenshot(icon: iconTarget, screenshot: screenshotTarget)
+			artworkFiles = [iconTarget, screenshotTarget]
 		case .icons(let files):
-			files
+			let targets = files.map { $0.resolvingSymlinksInPath() }
+			resolvedArtwork = .icons(targets)
+			artworkFiles = targets
 		case .calendars:
-			[]
+			resolvedArtwork = artwork
+			artworkFiles = []
 		}
 
 		let key = CacheKey(
 			title: title,
 			subtitle: subtitle,
 			footer: footer,
-			artwork: artwork,
-			artworkFiles: artworkFiles.map { FileStamp($0) },
+			artwork: resolvedArtwork,
+			artworkStamps: artworkFiles.map { FileStamp($0) },
 			appearance: appearance
 		)
 
@@ -83,7 +95,7 @@ struct OpenGraphCard: RouteConvertible {
 			return data
 		}
 
-		let data = try renderJPEG()
+		let data = try renderJPEG(artwork: resolvedArtwork)
 		Self.drawnCards.withLock { $0[key] = data }
 		return data
 	}
@@ -283,6 +295,10 @@ struct OpenGraphCard: RouteConvertible {
 	}
 
 	func renderJPEG() throws -> Data {
+		try renderJPEG(artwork: artwork)
+	}
+
+	private func renderJPEG(artwork: Artwork) throws -> Data {
 		guard let context = Self.makeContext() else {
 			throw OpenGraphCardError.couldNotDraw
 		}
@@ -504,11 +520,9 @@ struct OpenGraphCard: RouteConvertible {
 		let distance = Double(width)
 		context.setShadow(offset: CGSize(width: distance, height: -20), blur: 60, color: CGColor(gray: 0, alpha: 0.15))
 		context.addPath(
-			CGPath(
-				roundedRect: imageFrame.offsetBy(dx: -distance, dy: 0),
-				cornerWidth: cornerRadius(ofIconSize: imageFrame.width),
-				cornerHeight: cornerRadius(ofIconSize: imageFrame.width),
-				transform: nil
+			.roundedRect(
+				imageFrame.offsetBy(dx: -distance, dy: 0),
+				cornerRadius: cornerRadius(ofIconSize: imageFrame.width)
 			)
 		)
 		context.fillPath()
@@ -590,14 +604,7 @@ struct OpenGraphCard: RouteConvertible {
 			// Shadow offsets ignore the flipped coordinates, so a negative height moves the shadow down.
 			context.setShadow(offset: CGSize(width: 0, height: -offset), blur: blur, color: CGColor(gray: 0, alpha: opacity))
 			context.setFillColor(CGColor(gray: 1, alpha: 1))
-			context.addPath(
-				CGPath(
-					roundedRect: frame,
-					cornerWidth: cornerRadius,
-					cornerHeight: cornerRadius,
-					transform: nil
-				)
-			)
+			context.addPath(.roundedRect(frame, cornerRadius: cornerRadius))
 			context.fillPath()
 		}
 	}
@@ -623,14 +630,7 @@ struct OpenGraphCard: RouteConvertible {
 		context.withSavedState {
 			// The icons are larger than the card shows them.
 			context.interpolationQuality = .high
-			context.addPath(
-				CGPath(
-					roundedRect: frame,
-					cornerWidth: cornerRadius,
-					cornerHeight: cornerRadius,
-					transform: nil
-				)
-			)
+			context.addPath(.roundedRect(frame, cornerRadius: cornerRadius))
 			context.clip()
 			// Images draw upside down in flipped coordinates, so they are flipped back.
 			context.translateBy(x: 0, y: imageFrame.minY + imageFrame.maxY)
@@ -702,14 +702,7 @@ struct OpenGraphCard: RouteConvertible {
 				context.withSavedState {
 					context.setShadow(offset: CGSize(width: 0, height: -4), blur: 12, color: CGColor(gray: 0, alpha: 0.08))
 					context.setFillColor(CGColor(gray: 1, alpha: 1))
-					context.addPath(
-						CGPath(
-							roundedRect: patch,
-							cornerWidth: Self.cornerRadius,
-							cornerHeight: Self.cornerRadius,
-							transform: nil
-						)
-					)
+					context.addPath(.roundedRect(patch, cornerRadius: Self.cornerRadius))
 					context.fillPath()
 				}
 
@@ -723,14 +716,7 @@ struct OpenGraphCard: RouteConvertible {
 					)
 
 					context.setFillColor(level.cardColor)
-					context.addPath(
-						CGPath(
-							roundedRect: day,
-							cornerWidth: daySize * 0.2,
-							cornerHeight: daySize * 0.2,
-							transform: nil
-						)
-					)
+					context.addPath(.roundedRect(day, cornerRadius: daySize * 0.2))
 					context.fillPath()
 				}
 			}

@@ -104,9 +104,6 @@ extension Site {
 	) async throws -> BuildReport {
 		var steps = StepTimes()
 
-		// Read while the content loads, as the scripts are about 5 MB.
-		async let loadingScripts = Scripts(project: project)
-
 		let site = try await steps.measure("Load content and data") {
 			try await Site(content: SiteContent.load(
 				from: project,
@@ -116,12 +113,19 @@ extension Site {
 			))
 		}
 
-		let routes = site.routes(includesGallery: isPreview)
-		let scripts = try await loadingScripts
+		let elementScripts = project.elementScripts()
+		let routes = site.routes(includesGallery: isPreview, elementScripts: elementScripts)
 
 		let published = try await steps.measure("Render and write \(routes.count) routes") {
-			try await Scripts.$published.withValue(scripts) {
-				try await Publisher(site: origin, project: project, output: output).publish(routes)
+			let publisher = Publisher(site: origin, project: project, output: output)
+			let publicFiles = try publisher.publicFiles(for: routes)
+			let scripts = try Scripts(publicFiles: publicFiles, elementScripts: elementScripts)
+
+			return try await Scripts.$published.withValue(scripts) {
+				try await publisher.publish(
+					routes,
+					publicFiles: scripts.publicFiles(replacingScriptsIn: publicFiles)
+				)
 			}
 		}
 
@@ -131,10 +135,10 @@ extension Site {
 			// Without the pages of the drafts and the files of their page bundles, so a link to a draft or to its icon is broken in the preview too, like in `website build`. Their own links are not checked either, like in a build.
 			let draftRoutes = site.draftRoutes
 			let draftFiles = Set(draftRoutes.map(\.outputFile))
-			let draftPaths = Set(draftRoutes.map(\.path))
+			let draftBundles = Set(draftRoutes.compactMap(\.bundleOwner))
 			let linkedSite = PublishedSite(
 				routeFiles: published.routeFiles.filter { !draftFiles.contains($0.key) },
-				publicFiles: published.publicFiles.filter { $0.page(in: project).map { !draftPaths.contains($0) } ?? true }
+				publicFiles: published.publicFiles.filter { $0.bundleOwner.map { !draftBundles.contains($0) } ?? true }
 			)
 			// With the links of the Markdown of the pages, as a page does not show a `@Scheduled` block before its first day, and a wrong link in it would otherwise first fail the build of that day.
 			let markdownLinks = site.content.pages.keyed(by: \.path).mapValues { $0.markdown.links.map(\.destination) }
@@ -240,20 +244,25 @@ extension Site {
 		@TaskLocal static var published: Self?
 
 		/**
+		The element files in discovery order, so the build plans routes from the same files that supplied their text.
+		*/
+		let elementScripts: [PublishedAsset]
+
+		/**
+		The JavaScript assets in public and in page bundles, with their captured bytes.
+		*/
+		private let publicScripts: [PublishedAsset]
+
+		/**
 		One snapshot per published script, so its hash, imports, and retained text always describe the same read.
 		*/
-		private(set) var records = [RoutePath: Script]()
+		let records: [RoutePath: Script]
 
 		/**
 		The facts collected from one script file during a build.
 		*/
 		struct Script {
 			let contentHash: String
-
-			/**
-			The text of each script of an element, which the build publishes from here (``elementScript(at:)``), so the file is the text that its hash is of, also when the script is saved during a build of `website serve`. The scripts in `public` are published from their files.
-			*/
-			let elementText: String?
 
 			/**
 			The scripts that each script imports, like `/scripts/geocities.js` to `/scripts/geocities-element.js`.
@@ -323,11 +332,18 @@ extension Site {
 		The script of an element, as it was read for its hash. It throws for a path that is not the script of an element.
 		*/
 		func elementScript(at path: RoutePath) throws -> Data {
-			guard let text = records[path]?.elementText else {
+			guard let bytes = elementScripts.first(where: { $0.path == path })?.snapshot else {
 				throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: path.description])
 			}
 
-			return Data(text.utf8)
+			return bytes
+		}
+
+		/**
+		Replaces the scripts in an asset inventory with the captured paths and bytes that supplied their hashes and imports.
+		*/
+		func publicFiles(replacingScriptsIn assets: [PublishedAsset]) -> [PublishedAsset] {
+			assets.filter { !$0.isJavaScript } + publicScripts
 		}
 
 		/**
@@ -356,15 +372,18 @@ extension Site.Scripts {
 	nonisolated(unsafe) private static let importPattern = /^import\b[^;'\n]*?(?:\bfrom\s*)?'([^']+)'|\bimport\(\s*'([^']+)'\s*\)/
 
 	init(project: Project) throws {
-		let publicScripts = try project.publicFiles()
-			.filter { $0.source.pathExtension == "js" }
+		try self.init(publicFiles: project.publicFiles(), elementScripts: project.elementScripts())
+	}
 
-		let elementScriptFiles = project.elementScripts()
-		let elementScriptPaths = Set(elementScriptFiles.map(\.path))
+	init(publicFiles: [PublishedAsset], elementScripts: [PublishedAsset]) throws {
+		var records = [RoutePath: Script]()
 
-		for asset in publicScripts + elementScriptFiles {
+		func capture(_ asset: PublishedAsset) throws -> PublishedAsset {
 			let path = asset.path
-			let text = try String(contentsOf: asset.source, encoding: .utf8)
+			let bytes = try Data(contentsOf: asset.source)
+			guard let text = String(data: bytes, encoding: .utf8) else {
+				throw CocoaError(.fileReadInapplicableStringEncoding, userInfo: [NSFilePathErrorKey: asset.source.path(percentEncoded: false)])
+			}
 
 			// A module with a syntax error does not run, so the page would silently lose its script.
 			if let error = text.conflictMarkerError(file: asset.source) {
@@ -382,18 +401,33 @@ extension Site.Scripts {
 						(match.2 ?? "", .dynamic)
 					}
 
-					// An import of a script of another site, or of a `data:` URL, can resolve to something that is not a path of the site, like the empty path of `https://example.com`.
+					// Keep the origin when resolving an import, or an external script with the same path could preload a local file.
 					if
-						let resolved = URL(string: String(specifier), relativeTo: URL(string: path.description, relativeTo: Site.url))?.path(),
-						let importedPath = try? RoutePath(validating: resolved)
+						let resolved = URL(string: String(specifier), relativeTo: path.absoluteURL(site: Site.origin))?.absoluteURL,
+						Site.origin.isSameOrigin(as: resolved),
+						let importedPath = try? RoutePath(validating: resolved.path())
 					{
 						imports.insert(Import(path: importedPath, kind: kind))
 					}
 				}
 			}
 
-			records[path] = Script(contentHash: text.contentHash, elementText: elementScriptPaths.contains(path) ? text : nil, imports: imports)
+			records[path] = Script(contentHash: String(bytes.stableHash, radix: 16), imports: imports)
+			return asset.capturing(bytes)
 		}
+
+		publicScripts = try publicFiles.filter(\.isJavaScript).map(capture)
+		self.elementScripts = try elementScripts.map(capture)
+		self.records = records
+	}
+}
+
+private extension PublishedAsset {
+	/**
+	The public assets for which the build collects script metadata.
+	*/
+	var isJavaScript: Bool {
+		source.pathExtension == "js"
 	}
 }
 

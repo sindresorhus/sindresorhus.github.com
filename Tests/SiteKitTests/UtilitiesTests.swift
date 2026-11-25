@@ -106,6 +106,43 @@ struct UtilitiesTests {
 	}
 
 	@Test(.temporaryDirectory)
+	func `file reads through a symbolic link notice edits to its target`() async throws {
+		let root = try URL.temporaryDirectory(files: ["target.txt": "Old"])
+		let target = root.appending(path: "target.txt")
+		let link = root.appending(path: "link.txt")
+		try FileManager().createSymbolicLink(at: link, withDestinationURL: target)
+		let operation = FileRead("symbolic link text") { file in
+			"\(file.lastPathComponent): \(try String(contentsOf: file, encoding: .utf8))"
+		}
+
+		#expect(try await link.cachedValue(using: operation) == "link.txt: Old")
+		try Data("Longer replacement".utf8).write(to: target)
+		#expect(try await link.cachedValue(using: operation) == "link.txt: Longer replacement")
+	}
+
+	@Test(.temporaryDirectory)
+	func `retargeted symbolic links get new cached values even with equal file stamps`() async throws {
+		let root = try URL.temporaryDirectory(files: ["first.txt": "Old", "second.txt": "New"])
+		var first = root.appending(path: "first.txt")
+		var second = root.appending(path: "second.txt")
+		let link = root.appending(path: "link.txt")
+		var values = URLResourceValues()
+		values.contentModificationDate = Date(timeIntervalSince1970: 1_000_000_000)
+		try first.setResourceValues(values)
+		try second.setResourceValues(values)
+		try #require(FileStamp(first) == FileStamp(second))
+		let operation = FileRead("retargeted link text") { file in
+			try String(contentsOf: file, encoding: .utf8)
+		}
+
+		try FileManager().createSymbolicLink(at: link, withDestinationURL: first)
+		#expect(try await link.cachedValue(using: operation) == "Old")
+		try link.removeIfExists()
+		try FileManager().createSymbolicLink(at: link, withDestinationURL: second)
+		#expect(try await link.cachedValue(using: operation) == "New")
+	}
+
+	@Test(.temporaryDirectory)
 	func `file reads preserve typed errors and do not cache failures`() async throws {
 		enum Failure: Error {
 			case unreadable

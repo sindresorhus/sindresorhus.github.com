@@ -565,25 +565,39 @@ extension WebsiteCommand {
 			// The watcher starts before the first build, so edits during the build are seen.
 			let changes = DirectoryWatcher(directories: [project.contentDirectory, project.publicDirectory, sources]).makeAsyncIterator()
 
-			let warnings = await build(server: server)
+			let initialBuild = await build(server: server)
+			server.show(error: initialBuild.error)
 
-			let (listeningPorts, listeningPortContinuation) = AsyncStream.makeStream(of: UInt16.self)
+			let (ports, ready) = AsyncStream<UInt16>.makeStream(bufferingPolicy: .bufferingOldest(1))
 
 			let outcome = try await withThrowingTaskGroup(of: ServeOutcome.self) { group in
 				group.addTask {
 					try await server.run { port in
-						listeningPortContinuation.yield(port)
-						opened(port: port)
+						ready.yield(port)
+						ready.finish()
 					}
 
 					return .stopped
 				}
 
 				group.addTask {
-					await rebuildUntilSourcesChange(changes: changes, sources: sources, server: server, warnings: warnings)
+					// The watcher has already started collecting changes. Process them once the listener has its actual port.
+					var iterator = ports.makeAsyncIterator()
+					guard let port = await iterator.next(), !Task.isCancelled else {
+						return .stopped
+					}
+
+					opened(port: port)
+					return await rebuildUntilSourcesChange(
+						changes: changes,
+						sources: sources,
+						server: server,
+						initialBuild: initialBuild,
+						listeningPort: port
+					)
 				}
 
-				// The server stops before a restart, so the new process can use the port.
+				// Stop the server before restarting, so the new process can use the port.
 				defer {
 					group.cancelAll()
 				}
@@ -591,64 +605,73 @@ extension WebsiteCommand {
 				return try await group.next() ?? .stopped
 			}
 
-			listeningPortContinuation.finish()
-
-			if outcome == .restart {
+			if case .restart(let port) = outcome {
 				// The port the system chose for `--port 0`, so the open pages find the new server.
-				var ports = listeningPorts.makeAsyncIterator()
-				try ToolRestarter.restart(project: project, port: await ports.next() ?? port)
+				try ToolRestarter.restart(project: project, port: port)
 			}
+		}
+
+		private struct SiteBuild {
+			let warnings: [Warning]
+			let error: String?
 		}
 
 		/**
 		Watches for changes: content and public files rebuild the site, and sources rebuild the tool. The scripts of elements in the sources (``ElementScript``) only rebuild the site, as the build reads them from the sources, like the scripts in `public`. Returns `.restart` when the sources changed and the tool was rebuilt, so it can restart, and `.stopped` when the task is cancelled.
 
-		- Parameter warnings: The warnings of the first build, so each rebuild prints only the changes (``build(server:toolError:previousWarnings:editedFiles:)``).
+		- Parameter initialBuild: The first site build, whose warnings and error stay active until another site build replaces them.
 		*/
 		private func rebuildUntilSourcesChange(
 			changes: DirectoryWatcher.Iterator,
 			sources: URL,
 			server: PreviewServer,
-			warnings: [Warning]
+			initialBuild: SiteBuild,
+			listeningPort: UInt16
 		) async -> ServeOutcome {
 			var changes = changes
-			var warnings = warnings
+			var siteBuild = initialBuild
 
 			// The tool that does not build, so a rebuild of the site keeps showing it, as the server still runs the old tool.
 			var toolError: String?
 
+			func showErrors() {
+				let errors = [toolError, siteBuild.error].compactMap(\.self)
+				server.show(error: errors.nilIfEmpty?.joined(separator: "\n\n"))
+			}
+
 			while let changed = await changes.next() {
-				let changedSources = changed.filter { $0.isInside(sources) }
+				let toolFiles = changed.filter { $0.pathExtension != "js" && $0.isInside(sources) }
 
-				if changedSources.contains(where: { $0.pathExtension != "js" }) {
+				if !toolFiles.isEmpty {
 					print("The sources changed. Rebuilding the tool…")
-
-					guard let failure = await ToolRestarter.build(project: .current) else {
-						return .restart
-					}
+					let failure = await ToolRestarter.build(project: .current)
 
 					// The build stopped because the watcher stopped, not because of errors.
 					guard !Task.isCancelled else {
 						return .stopped
 					}
 
+					guard let failure else {
+						return .restart(port: listeningPort)
+					}
+
 					print(failure.terminalMessage)
 					toolError = failure.pageMessage
-					server.show(error: toolError)
+					showErrors()
 
-					// Content that changed at the same time is still rebuilt.
-					guard changed.count > changedSources.count else {
+					// Site inputs that changed at the same time are still rebuilt.
+					guard changed.count > toolFiles.count else {
 						continue
 					}
 				}
 
 				print("Rebuilding the site…")
-				warnings = await build(
+				siteBuild = await build(
 					server: server,
-					toolError: toolError,
-					previousWarnings: warnings,
+					previousBuild: siteBuild,
 					editedFiles: Array(changed)
 				)
+				showErrors()
 			}
 
 			return .stopped
@@ -696,17 +719,16 @@ extension WebsiteCommand {
 
 		The first build prints all the warnings. A rebuild prints only the warnings that are new or gone, the warnings of `website check` at the edited content files, and then a line with the time of the rebuild and the number of warnings, like “Rebuilt in 2s 712ms. 1 warning, as before. 2 check warnings in the edited file.”, so the warnings that an edit causes do not hide among the ones that were printed before. Limitation: the tool forgets the warnings when it restarts after a source change, so its first build prints all of them again. A warning is new when its text or its line changes, so an edit that moves the lines of a file prints its warnings again, as new and gone.
 
-		- Parameter toolError: An error that stays on the pages, like a tool that does not build.
-		- Parameter previousWarnings: The warnings of the previous build, or `nil` for the first build.
+		- Parameter previousBuild: The previous site's warnings and error, or `nil` for the first build.
 		- Parameter editedFiles: The files that changed since the previous build, whose warnings of `website check` a rebuild prints (``printCheckWarnings(of:editedFiles:)``).
-		- Returns: The warnings of the build, or the previous ones when it failed.
+		- Returns: The site's current error and the warnings of the last successful build.
 		*/
 		private func build(
 			server: PreviewServer,
-			toolError: String? = nil,
-			previousWarnings: [Warning]? = nil,
+			previousBuild: SiteBuild? = nil,
 			editedFiles: [URL] = []
-		) async -> [Warning] {
+		) async -> SiteBuild {
+			let previousWarnings = previousBuild?.warnings
 			let buildError: String?
 			var warnings = previousWarnings ?? []
 			let start = ContinuousClock.now
@@ -718,8 +740,8 @@ extension WebsiteCommand {
 					print(frontmatterFormatMessage(count: formattedFiles.count))
 
 					// The watcher reports the formatted files, so the next rebuild builds them, and a build now would build the site twice. The first build is the exception, as no rebuild follows it. Limitation: the next rebuild prints the check warnings only of the formatted files, not of other files of the same change.
-					if let previousWarnings {
-						return previousWarnings
+					if let previousBuild {
+						return previousBuild
 					}
 				}
 
@@ -743,9 +765,7 @@ extension WebsiteCommand {
 				buildError = message
 			}
 
-			let errors = [toolError, buildError].compactMap(\.self)
-			server.show(error: errors.isEmpty ? nil : errors.joined(separator: "\n\n"))
-			return warnings
+			return SiteBuild(warnings: warnings, error: buildError)
 		}
 
 		/**
@@ -803,7 +823,7 @@ extension WebsiteCommand {
 Whether the preview stopped or needs to restart with a rebuilt tool.
 */
 private enum ServeOutcome {
-	case restart
+	case restart(port: UInt16)
 	case stopped
 }
 

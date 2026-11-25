@@ -22,7 +22,7 @@ struct NPMStatistics {
 	}
 
 	/**
-	All the packages, from a complete npm search. `nil` when a request failed or a nonzero search returned an empty page, as partial totals would be wrong.
+	All the packages, from a complete npm search. `nil` when a request failed or the pages do not match the advertised count, as partial totals would be wrong.
 	*/
 	var packages: [Package]? {
 		guard case .complete(_, let packages) = search else {
@@ -187,46 +187,59 @@ struct NPMStatistics {
 	Gets the packages with the npm search, 250 at a time, with their weekly downloads, and at the same time the downloads of all of npm and the most-downloaded packages.
 	*/
 	static func load(cache: ResponseCache, warnings: WarningCollector) async -> Self {
-		var statistics = Self()
-
-		// At the same time as the search.
+		// The registry totals and ranking load at the same time as the search.
+		async let search = loadSearch(cache: cache, warnings: warnings)
 		async let registryWeeklyDownloads = registryWeeklyDownloads(cache: cache, warnings: warnings)
 		async let mostDownloadedPackageNames = mostDownloadedPackageNames(cache: cache, warnings: warnings)
 
-		do {
-			var packages = [Package]()
+		return await Self(search: search, registryWeeklyDownloads: registryWeeklyDownloads, mostDownloadedPackageNames: mostDownloadedPackageNames)
+	}
 
+	/**
+	Reads the search pages. An incomplete search keeps only the total advertised on the first successful page.
+	*/
+	private static func loadSearch(cache: ResponseCache, warnings: WarningCollector) async -> Search {
+		var advertisedTotal: Int?
+		var packages = [Package]()
+		var packageNames = Set<String>()
+
+		do {
 			for offset in stride(from: 0, to: Int.max, by: SearchResult.pageSize) {
 				let url = #URL("https://registry.npmjs.org/-/v1/search").appending(formQueryItems: [URLQueryItem(name: "text", value: "maintainer:sindresorhus"), URLQueryItem(name: "size", value: String(SearchResult.pageSize)), URLQueryItem(name: "from", value: String(offset))])
 				let page = try await cache.decoded(SearchResult.self, from: url)
-				let total = statistics.packageCount ?? page.total
-				statistics.search = .countOnly(total)
-				// An empty wire page with a nonzero total is incomplete, even if all earlier pages loaded.
-				guard page.entryCount > 0 || page.total == 0 else {
+				let total = advertisedTotal ?? page.total
+				advertisedTotal = total
+				packageNames.formUnion(page.packageNames)
+				// Compare distinct wire entries, including packages omitted for invalid dates, with the advertised range.
+				guard
+					page.total == total,
+					offset <= total,
+					page.packageNames.count == min(SearchResult.pageSize, total - offset),
+					packageNames.count == offset + page.packageNames.count
+				else {
 					break
 				}
 
 				packages += page.packages
 
-				guard offset + SearchResult.pageSize < page.total else {
-					statistics.search = .complete(total: total, packages: packages)
-					break
+				guard total - offset > SearchResult.pageSize else {
+					return .complete(total: total, packages: packages)
 				}
 			}
 		} catch {
 			// Without all the pages, the packages are left out, and only the number of packages can remain.
-			var missing = ["their dependents", "their weekly downloads", "their share of all the downloads", "how many of the most-downloaded packages are his"]
+			if !Task.isCancelled {
+				var missing = ["their dependents", "their weekly downloads", "their share of all the downloads", "how many of the most-downloaded packages are his"]
 
-			if statistics.packageCount == nil {
-				missing.insert("their number", at: 0)
+				if advertisedTotal == nil {
+					missing.insert("their number", at: 0)
+				}
+
+				warnings.add(Warning(.failedRequest, "Could not get the npm packages, so the about page leaves out \(missing.formattedList(.and)), and the now page leaves out the npm releases and the numbers of new and updated packages: \(error)"))
 			}
-
-			warnings.add(Warning(.failedRequest, "Could not get the npm packages, so the about page leaves out \(missing.formattedList(.and)), and the now page leaves out the npm releases and the numbers of new and updated packages: \(error)"))
 		}
 
-		statistics.registryWeeklyDownloads = await registryWeeklyDownloads
-		statistics.mostDownloadedPackageNames = await mostDownloadedPackageNames
-		return statistics
+		return advertisedTotal.map(Search.countOnly) ?? .unavailable
 	}
 
 	/**
@@ -308,9 +321,9 @@ private struct SearchResult: Decodable {
 	let total: Int
 
 	/**
-	The number of wire entries, including packages omitted because their dates cannot be read, for pagination.
+	The wire package names, including packages omitted because their dates cannot be read, for pagination.
 	*/
-	let entryCount: Int
+	let packageNames: [String]
 
 	enum CodingKeys: String, CodingKey {
 		case total
@@ -331,7 +344,7 @@ private struct SearchResult: Decodable {
 		let container = try decoder.container(keyedBy: CodingKeys.self)
 		self.total = try container.decode(Int.self, forKey: .total)
 		let objects = try container.decode([Object].self, forKey: .objects)
-		self.entryCount = objects.count
+		self.packageNames = objects.map(\.package.name)
 		// Parse the dates and repository links once, while decoding the page.
 		self.packages = objects.compactMap { object in
 			// Read here, not by the decoder, so one date that cannot be read leaves out its package, not the page.

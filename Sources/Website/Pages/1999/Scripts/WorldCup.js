@@ -392,7 +392,6 @@ class GeoCitiesWorldCup extends GeoCitiesElement {
 	#progress;
 
 	#isSoundOn = false;
-	#isChanting = false;
 	#isHolding = false;
 	#lastGoal;
 	#paperIsShown = false;
@@ -536,8 +535,7 @@ class GeoCitiesWorldCup extends GeoCitiesElement {
 		},
 	};
 
-	#chantTimer;
-	#chantGain;
+	#chant;
 
 	// The scenes of the TV. A cutscene has events at times, and runs by itself, or, in reduced motion, steps to its next event on each press. A press also fast-forwards it to its next event with motion, so nobody waits for the big moments. The other scenes are played.
 	#scene = {kind: 'title', time: 0, events: [], eventIndex: 0};
@@ -1149,7 +1147,7 @@ class GeoCitiesWorldCup extends GeoCitiesElement {
 				this.#toggleSound();
 			},
 			chant: () => {
-				if (this.#isChanting) {
+				if (this.#chant) {
 					this.#stopChant();
 				} else {
 					this.#startChant();
@@ -1479,31 +1477,32 @@ class GeoCitiesWorldCup extends GeoCitiesElement {
 			return;
 		}
 
-		this.#isChanting = true;
-		this.#chantGain = new GainNode(this.#audio.context, {gain: 1});
-		this.#chantGain.connect(this.#audio.output);
+		const gain = new GainNode(this.#audio.context, {gain: 1});
+		gain.connect(this.#audio.output);
+		const chant = {gain, timer: undefined};
+		this.#chant = chant;
 		this.music(true);
 		this.#updateButtons();
-		this.#audio.context.resume().then(() => {
-			this.#singChant(0);
-		}, () => {});
+		this.#audio.context.resume().then(
+			() => this.#singChant(chant, 0),
+			() => this.#stopChant(chant),
+		);
 	}
 
-	#stopChant() {
-		if (!this.#isChanting) {
+	#stopChant(chant = this.#chant) {
+		if (!chant || chant !== this.#chant) {
 			return;
 		}
 
-		this.#isChanting = false;
-		clearTimeout(this.#chantTimer);
-		this.#chantGain?.disconnect();
-		this.#chantGain = undefined;
+		this.#chant = undefined;
+		clearTimeout(chant.timer);
+		chant.gain.disconnect();
 		this.music(false);
 		this.#updateButtons();
 	}
 
-	#singChant(round) {
-		if (!this.#isChanting || !this.#chantGain) {
+	#singChant(chant, round) {
+		if (chant !== this.#chant) {
 			return;
 		}
 
@@ -1526,7 +1525,7 @@ class GeoCitiesWorldCup extends GeoCitiesElement {
 					oscillator.connect(filter).connect(gain);
 				}
 
-				gain.connect(this.#chantGain);
+				gain.connect(chant.gain);
 				oscillator.start(start);
 				oscillator.stop(start + duration + 0.05);
 			}
@@ -1534,13 +1533,13 @@ class GeoCitiesWorldCup extends GeoCitiesElement {
 			when += duration + 0.04;
 		}
 
-		this.#audio.hiss(when - this.#audio.context.currentTime, {volume: 0.05, frequency: 900, quality: 0.6, destination: this.#chantGain});
+		this.#audio.hiss(when - this.#audio.context.currentTime, {volume: 0.05, frequency: 900, quality: 0.6, destination: chant.gain});
 		const length = (when - this.#audio.context.currentTime) * 1000;
-		this.#chantTimer = setTimeout(() => {
+		chant.timer = setTimeout(() => {
 			if (round < 3) {
-				this.#singChant(round + 1);
+				this.#singChant(chant, round + 1);
 			} else {
-				this.#stopChant();
+				this.#stopChant(chant);
 			}
 		}, length + 250);
 	}
@@ -4158,8 +4157,8 @@ class GeoCitiesWorldCup extends GeoCitiesElement {
 
 		this.#buttons.get('sound').setAttribute('aria-pressed', String(this.#isSoundOn));
 		this.#buttons.get('sound').textContent = this.#isSoundOn ? 'Sound: On' : 'Sound: Off';
-		this.#buttons.get('chant').setAttribute('aria-pressed', String(this.#isChanting));
-		this.#buttons.get('chant').textContent = this.#isChanting ? 'Stop the Chant' : 'Start the “Olé, Olé, Olé”';
+		this.#buttons.get('chant').setAttribute('aria-pressed', String(Boolean(this.#chant)));
+		this.#buttons.get('chant').textContent = this.#chant ? 'Stop the Chant' : 'Start the “Olé, Olé, Olé”';
 		this.#buttons.get('replay').disabled = !this.#lastGoal || !type.isResting;
 		this.#buttons.get('paper').disabled = !this.#progress.lastMatch;
 		this.#buttons.get('paper').setAttribute('aria-pressed', String(this.#paperIsShown));

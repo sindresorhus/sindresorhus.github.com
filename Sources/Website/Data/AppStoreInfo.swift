@@ -64,20 +64,42 @@ extension AppStoreID: ValidatedValue {
 /**
 The App Store info of an app, like the price and rating, from the US App Store.
 
-The App Store has a record for each platform of an app. The plain lookup gives the iPhone record of an app that is also a native Mac app (a universal app), and the record of a Mac app without its ratings. The lookup of Mac apps (`entity=desktopSoftware`) gives the Mac records with their ratings. ``lookup(ids:cache:)`` combines them (``adding(macRecord:)``).
+The App Store has a record for each platform of an app. The plain lookup gives the iPhone record of an app that is also a native Mac app (a universal app), and the record of a Mac app without its ratings. The lookup of Mac apps (`entity=desktopSoftware`) gives the Mac records with their ratings. ``lookup(ids:nativeMacIDs:cache:warnings:)`` combines them (``adding(macRecord:)``).
 */
 struct AppStoreInfo: Decodable {
+	private struct Release {
+		let version: String?
+		let currentVersionReleaseDate: Date?
+		let minimumOSVersion: OSVersion?
+	}
+
+	private var release: Release
+
+	/**
+	Download sizes from a single record or from paired Mac and mobile records. Either record can omit its size.
+	*/
+	enum DownloadSizes {
+		case single(Int64?)
+		case universal(mac: Int64?, mobile: Int64?)
+	}
+
+	private(set) var downloadSizes: DownloadSizes
+
 	let id: AppStoreID
 
 	/**
 	The current version, of the Mac version for a universal app.
 	*/
-	private(set) var version: String?
+	var version: String? {
+		release.version
+	}
 
 	/**
 	When the current version was released, of the Mac version for a universal app.
 	*/
-	private(set) var currentVersionReleaseDate: Date?
+	var currentVersionReleaseDate: Date? {
+		release.currentVersionReleaseDate
+	}
 
 	/**
 	The price to download the app, with its currency.
@@ -107,7 +129,7 @@ struct AppStoreInfo: Decodable {
 	let kind: Kind?
 
 	/**
-	Whether the App Store lists a native Mac app (`mac-software`), rather than an iPhone, iPad, or Apple Vision app that may also run on the Mac.
+	Whether the App Store lists the app as `mac-software`. The native Mac record of a universal app can have kind `software` and list a `MacDesktop` device instead.
 	*/
 	var isMacApp: Bool {
 		kind == .macSoftware
@@ -116,7 +138,9 @@ struct AppStoreInfo: Decodable {
 	/**
 	The lowest version of macOS for Mac apps and universal apps, of visionOS for Apple Vision apps, or else of iOS, like `26.0`.
 	*/
-	private(set) var minimumOSVersion: OSVersion?
+	var minimumOSVersion: OSVersion? {
+		release.minimumOSVersion
+	}
 
 	/**
 	The platforms that the App Store lists for the app, decoded from device strings like `iPhone5s-iPhone5s` and `MacDesktop-MacDesktop`. It does not list where iPad apps also run, like on Apple Vision and Macs with Apple silicon. An app with a Mac record also has macOS (``adding(macRecord:)``).
@@ -126,12 +150,23 @@ struct AppStoreInfo: Decodable {
 	/**
 	The download size in bytes, decoded from the text of `fileSizeBytes`, like `"19244046"`, of the Mac version for a universal app.
 	*/
-	private(set) var fileSize: Int64?
+	var fileSize: Int64? {
+		switch downloadSizes {
+		case .single(let size), .universal(let size, _):
+			size
+		}
+	}
 
 	/**
 	The download size in bytes of the iPhone and iPad version of a universal app, which is often another size than the Mac version (``fileSize``), like 1.84 GB and 2.87 GB for Aiko. `nil` for an app with one version.
 	*/
-	private(set) var iOSFileSize: Int64?
+	var iOSFileSize: Int64? {
+		guard case .universal(_, let size) = downloadSizes else {
+			return nil
+		}
+
+		return size
+	}
 
 	/**
 	The main category of the app on the App Store, like `Developer Tools`.
@@ -160,10 +195,20 @@ struct AppStoreInfo: Decodable {
 	}
 
 	init(from decoder: any Decoder) throws {
-		let container = try decoder.container(keyedBy: CodingKeys.self)
+		try self.init(container: decoder.container(keyedBy: CodingKeys.self))
+	}
+
+	/**
+	Decodes an app record from the same fields that the lookup already checked for its kind.
+	*/
+	private init(container: KeyedDecodingContainer<CodingKeys>, knownKind: Kind? = nil) throws {
 		self.id = try container.decode(AppStoreID.self, forKey: .id)
-		self.version = try container.decodeIfPresent(String.self, forKey: .version)
-		self.currentVersionReleaseDate = try container.decodeIfPresent(Date.self, forKey: .currentVersionReleaseDate)
+		self.release = Release(
+			version: try container.decodeIfPresent(String.self, forKey: .version),
+			currentVersionReleaseDate: try container.decodeIfPresent(Date.self, forKey: .currentVersionReleaseDate),
+			minimumOSVersion: (try? container.decode(String.self, forKey: .minimumOSVersion)).flatMap(OSVersion.init)
+		)
+		self.downloadSizes = .single(try container.decodeIfPresent(String.self, forKey: .fileSizeBytes).flatMap(Int64.init))
 
 		let priceAmount = try container.decodeIfPresent(Decimal.self, forKey: .priceAmount)
 		let currencyCode = try container.decodeIfPresent(String.self, forKey: .currencyCode)
@@ -187,8 +232,7 @@ struct AppStoreInfo: Decodable {
 			nil
 		}
 
-		self.kind = try container.decodeIfPresent(String.self, forKey: .kind).flatMap(Kind.init(rawValue:))
-		self.minimumOSVersion = (try? container.decode(String.self, forKey: .minimumOSVersion)).flatMap(OSVersion.init)
+		self.kind = try knownKind ?? Self.appKind(in: container)
 		let devices = try container.decodeIfPresent([String].self, forKey: .supportedDevices) ?? []
 		var platforms = Set<Platform>()
 
@@ -205,9 +249,15 @@ struct AppStoreInfo: Decodable {
 		}
 
 		self.listedPlatforms = platforms
-		self.fileSize = try container.decodeIfPresent(String.self, forKey: .fileSizeBytes).flatMap(Int64.init)
 		self.primaryGenreName = try container.decodeIfPresent(String.self, forKey: .primaryGenreName)
 		self.bundleIdentifier = try container.decodeIfPresent(String.self, forKey: .bundleIdentifier)
+	}
+
+	/**
+	The app kind, or `nil` for a missing or unrecognized kind. A kind of the wrong JSON type is a decoding error.
+	*/
+	private static func appKind(in container: KeyedDecodingContainer<CodingKeys>) throws -> Kind? {
+		try container.decodeIfPresent(String.self, forKey: .kind).flatMap(Kind.init(rawValue:))
 	}
 
 	/**
@@ -258,23 +308,33 @@ struct AppStoreInfo: Decodable {
 
 		var info = self
 		info.rating = [self, macRecord].combinedRating
-		info.version = macRecord.version
-		info.currentVersionReleaseDate = macRecord.currentVersionReleaseDate
-		info.minimumOSVersion = macRecord.minimumOSVersion
-		info.fileSize = macRecord.fileSize
-		info.iOSFileSize = fileSize
+		info.release = macRecord.release
+		info.downloadSizes = .universal(mac: macRecord.fileSize, mobile: fileSize)
 		info.listedPlatforms.formUnion(macRecord.listedPlatforms)
 		return info
 	}
 
-	/**
-	Looks up the apps with two requests: the plain lookup and the lookup of the Mac records (``adding(macRecord:)``). A result that is not an app, like a song for an ID with a typo, is left out, so the build fails with an error at the `appStoreID` of the app.
+	struct Lookup {
+		let records: [AppStoreID: AppStoreInfo]
+		/** The IDs absent from all the responses that could contain them. */
+		let missingIDs: Set<AppStoreID>
+	}
 
-	An empty response is a failed lookup, so a temporary error of Apple keeps the cached response with a warning, or warns when no cached response is available.
+	/**
+	Looks up the plain records and, when requested, the Mac records (``adding(macRecord:)``). A native Mac record returned only by the Mac lookup still counts, including for a universal app. A result that is not an app, like a song for an ID with a typo, is left out, so the build fails with an error at the `appStoreID` of the app.
+
+	An empty response is a failed lookup, so a temporary error of Apple keeps the cached response with a warning, or warns when no cached response is available. If the plain response is empty and the Mac lookup supplies a native record for every ID, the Mac records are complete on their own.
+
+	- Parameter nativeMacIDs: The requested IDs with a native Mac version. If the Mac request fails, an absent native Mac ID cannot be verified. A lookup without Mac apps needs only the plain records.
 	*/
-	static func lookup(ids: [AppStoreID], cache: ResponseCache) async throws -> [AppStoreID: Self] {
+	static func lookup(
+		ids: [AppStoreID],
+		nativeMacIDs: Set<AppStoreID>,
+		cache: ResponseCache,
+		warnings: WarningCollector
+	) async throws -> Lookup {
 		struct Response: Decodable {
-			let results: [AppStoreInfo]
+			let appsByID: [AppStoreID: AppStoreInfo]
 
 			enum CodingKeys: CodingKey {
 				case results
@@ -285,7 +345,7 @@ struct AppStoreInfo: Decodable {
 				var results = try container.nestedUnkeyedContainer(forKey: .results)
 
 				guard !results.isAtEnd else {
-					throw ResponseCache.ReadError("The App Store lookup returned no results.")
+					throw EmptyLookup()
 				}
 
 				var apps = [AppStoreInfo]()
@@ -295,31 +355,79 @@ struct AppStoreInfo: Decodable {
 					let fields = try decoder.container(keyedBy: AppStoreInfo.CodingKeys.self)
 
 					// Other kinds of results, like artists and albums, have no app ID or other app fields.
-					guard try fields.decodeIfPresent(String.self, forKey: .kind).flatMap(Kind.init(rawValue:)) != nil else {
+					guard let kind = try AppStoreInfo.appKind(in: fields) else {
 						continue
 					}
 
-					apps.append(try AppStoreInfo(from: decoder))
+					apps.append(try AppStoreInfo(container: fields, knownKind: kind))
 				}
 
-				self.results = apps
+				self.appsByID = apps.keyed(by: \.id)
 			}
 		}
 
 		guard !ids.isEmpty else {
-			return [:]
+			return Lookup(records: [:], missingIDs: [])
 		}
 
 		let url = #URL("https://itunes.apple.com/lookup").appending(queryItems: [URLQueryItem(name: "id", value: ids.uniqued(by: \.self).map(\.description).joined(separator: ","))])
 
-		// Each request uses its cached response with a warning when it fails, like the other data. An app with only an iPhone version has no Mac record. The Mac records only add to the plain lookup, so when their request fails without a cached response, the apps keep the plain records (a Mac app then has no rating), and the other App Store info stays.
+		// Each request uses its cached response with a warning when it fails, like the other data. An app with only an iPhone version has no Mac record. When the Mac lookup fails without a cached response, the apps keep the plain records (a Mac app then has no rating), and the other App Store info stays.
 		async let records = cache.decoded(Response.self, from: url)
-		async let macRecords = cache.decoded(Response.self, from: url.appending(queryItems: [URLQueryItem(name: "entity", value: "desktopSoftware")]))
-		let macRecordsByID = (try? await macRecords.results.keyed(by: \.id)) ?? [:]
+		async let macRecords = warnings.value(warning: "Could not get the Mac App Store records, so the site uses the plain App Store records") { () async throws -> [AppStoreID: Self] in
+			guard !nativeMacIDs.isEmpty else {
+				return [:]
+			}
 
-		return try await records.results.keyed(by: \.id).mapValues { record in
+			let response = try await cache.decoded(Response.self, from: url.appending(queryItems: [URLQueryItem(name: "entity", value: "desktopSoftware")]))
+			return response.appsByID
+		}
+		let recordsByID: [AppStoreID: Self]
+
+		do {
+			recordsByID = try await records.appsByID
+		} catch {
+			// The cache throws the decoder's error directly for a fresh stored response and wraps it for a new one.
+			let lookupError = (error as? ResponseCache.RequestError)?.underlyingError ?? error
+
+			guard lookupError is EmptyLookup else {
+				throw error
+			}
+
+			let macRecordsByID = await macRecords ?? [:]
+			try Task.checkCancellation()
+			let nativeApps = macRecordsByID.filter { ids.contains($0.key) && $0.value.listedPlatforms.contains(.macOS) }
+
+			guard ids.allSatisfy({ nativeApps[$0] != nil }) else {
+				throw error
+			}
+
+			return Lookup(records: nativeApps, missingIDs: [])
+		}
+
+		let macResponse = await macRecords
+		try Task.checkCancellation()
+		let macRecordsByID = macResponse ?? [:]
+
+		var apps = recordsByID.mapValues { record in
 			macRecordsByID[record.id].map(record.adding(macRecord:)) ?? record
 		}
+
+		for id in ids where apps[id] == nil {
+			if
+				let macRecord = macRecordsByID[id],
+				macRecord.listedPlatforms.contains(.macOS)
+			{
+				apps[id] = macRecord
+			}
+		}
+
+		let unverifiedIDs = macResponse == nil ? nativeMacIDs : []
+		return Lookup(records: apps, missingIDs: Set(ids).subtracting(apps.keys).subtracting(unverifiedIDs))
+	}
+
+	private struct EmptyLookup: Error, CustomStringConvertible {
+		let description = "The App Store lookup returned no results."
 	}
 }
 

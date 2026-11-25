@@ -210,7 +210,7 @@ struct CodeBlock: HTML {
 	}
 
 	/**
-	The names of the commands of a `console` or `sh` block, like `sips` and `killall`, also after `sudo`, and after `&&`, `;`, and `|` in a line, for the site search. A line that is a comment is not a command.
+	The names of the commands of a `console` or `sh` block, like `sips` and `killall`, also after `sudo`, and after `&&`, `;`, and `|` in a line, for the site search. Arguments, including quoted or escaped separators, and comments do not start new commands. This is a best-effort scan of single-line commands.
 	*/
 	var commandNames: [String] {
 		guard
@@ -220,15 +220,33 @@ struct CodeBlock: HTML {
 			return []
 		}
 
-		let commandParts: [Substring] = copiedText
-			.split(separator: "\n")
-			.filter { !$0.hasPrefix("#") }
-			.flatMap { $0.split(separator: /&&|;|\|/) }
+		return copiedText.split(whereSeparator: \.isNewline).flatMap { line in
+			var names = [String]()
+			var expectsCommand = true
 
-		return commandParts.compactMap { command in
-			command.split(separator: " ").first { $0 != "sudo" }.map(String.init)
+			for token in line.matches(of: Self.commandToken) {
+				if token.comment != nil {
+					break
+				}
+
+				if let word = token.word {
+					if expectsCommand, word != "sudo" {
+						names.append(String(word))
+						expectsCommand = false
+					}
+				} else {
+					expectsCommand = true
+				}
+			}
+
+			return names
 		}
 	}
+
+	/**
+	A comment, a command separator, or a word. A word can contain quoted or escaped text, so a separator or `#` in a word stays part of that word.
+	*/
+	nonisolated(unsafe) private static let commandToken = #/(?<comment>\#.*)|&&|;|\|{1,2}|(?<word>(?:\\.|'[^']*'|"(?:[^"\\]|\\.)*"|[^\s;&|\\'"])+)/#
 
 	/**
 	The words of a command, split at its spaces, each with the highlighted parts of the shell code (``String/shellCodeParts``), like `'lungo:toggle'` as a string. A string or a comment with spaces, like `'id of app "Safari"'`, is in more than one word. A word is empty where the command has two spaces in a row.

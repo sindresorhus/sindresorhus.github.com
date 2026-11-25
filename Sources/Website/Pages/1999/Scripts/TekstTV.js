@@ -261,12 +261,11 @@ const renderLine = (text, line) => {
 
 class GeoCitiesTekstTV extends GeoCitiesElement {
 	#current = 100;
-	#shown = 100;
 	#subpage = 0;
 	#typed = '';
 	#isEnglish = false;
 	#hasFoundSecret = false;
-	#searchTimer;
+	#pendingSearch;
 	#subpageTimer;
 	#clockTimer;
 
@@ -282,7 +281,7 @@ class GeoCitiesTekstTV extends GeoCitiesElement {
 
 			const step = event.target.closest('[data-tekst-tv-step]')?.dataset.tekstTvStep;
 			if (step) {
-				this.#searchTimer?.cancel();
+				this.#stopSearch();
 				this.#typed = '';
 				// The page buttons go through the subpages of a page first, like the news.
 				const nextSubpage = this.#subpage + Number(step);
@@ -302,8 +301,6 @@ class GeoCitiesTekstTV extends GeoCitiesElement {
 
 			const jump = event.target.closest('[data-tekst-tv-jump]')?.dataset.tekstTvJump;
 			if (jump) {
-				this.#searchTimer?.cancel();
-				this.#typed = '';
 				this.#search(Number(jump));
 			}
 		});
@@ -335,6 +332,11 @@ class GeoCitiesTekstTV extends GeoCitiesElement {
 
 		this.#render();
 		this.#renderHeader();
+	}
+
+	disconnected() {
+		this.#stopSearch();
+		this.#typed = '';
 	}
 
 	// The clock in the header ticks, and the subpages turn, only while the TV is on screen.
@@ -370,9 +372,10 @@ class GeoCitiesTekstTV extends GeoCitiesElement {
 		const now = new Date();
 		const time = now.toLocaleTimeString('nb-NO', {hour: '2-digit', minute: '2-digit', second: '2-digit'}).replaceAll('.', ':');
 		const date = this.#isEnglish ? 'Fri 31 Dec' : 'Fre 31 des';
-		const requested = this.#typed ? this.#typed.padEnd(3, '-') : String(this.#current);
+		const requested = this.#pendingSearch?.target ?? (this.#typed ? this.#typed.padEnd(3, '-') : this.#current);
+		const shown = this.#pendingSearch?.shown ?? this.#current;
 		header.replaceChildren();
-		renderLine(`^w P${requested} ^y NRK ^w${this.#shown} ^c${date} ^y${time}`, header);
+		renderLine(`^w P${requested} ^y NRK ^w${shown} ^c${date} ^y${time}`, header);
 	}
 
 	#stopSubpages() {
@@ -396,7 +399,6 @@ class GeoCitiesTekstTV extends GeoCitiesElement {
 
 	#show(number) {
 		this.#current = number;
-		this.#shown = number;
 		this.#subpage = 0;
 		this.#typed = '';
 		this.#render();
@@ -412,23 +414,27 @@ class GeoCitiesTekstTV extends GeoCitiesElement {
 		}
 	}
 
+	#stopSearch() {
+		this.#pendingSearch?.timer.cancel();
+		this.#pendingSearch = undefined;
+	}
+
 	// A real decoder waits for the page while the pages go by on the air, one after the other, so the number in the header counts up until the right one comes. A page that does not exist never comes, so it gives up after a while.
 	#search(target) {
-		this.#searchTimer?.cancel();
+		this.#stopSearch();
+		this.#typed = '';
 		const exists = pageNumbers.includes(target);
 		let steps = exists ? randomInteger(6, 14) : 40;
 		// The count starts some pages before the target, so it arrives at the target with the last step.
-		this.#shown = exists ? ((target - steps - 100 + 800) % 800) + 100 : this.#current;
-		this.#searchTimer = this.interval(70, () => {
+		const search = {target, shown: exists ? ((target - steps - 100 + 800) % 800) + 100 : this.#current};
+		search.timer = this.interval(70, () => {
 			steps--;
-			this.#shown = this.#shown >= 899 ? 100 : this.#shown + 1;
+			search.shown = search.shown >= 899 ? 100 : search.shown + 1;
 			if (steps <= 0) {
-				this.#searchTimer.cancel();
+				this.#stopSearch();
 				if (exists) {
 					this.#show(target);
 				} else {
-					this.#typed = '';
-					this.#shown = this.#current;
 					this.#renderHeader();
 					this.say(`Page ${target} is not on the air. A real TV would keep looking forever, so I stopped it.`);
 				}
@@ -438,11 +444,13 @@ class GeoCitiesTekstTV extends GeoCitiesElement {
 
 			this.#renderHeader();
 		});
+		this.#pendingSearch = search;
+		this.#renderHeader();
 	}
 
 	#typeDigit(digit) {
 		// The decoder is busy with the last page number until it finds the page.
-		if (this.#typed.length >= 3) {
+		if (this.#pendingSearch) {
 			return;
 		}
 
@@ -453,9 +461,10 @@ class GeoCitiesTekstTV extends GeoCitiesElement {
 		}
 
 		this.#typed += digit;
-		this.#renderHeader();
 		if (this.#typed.length === 3) {
 			this.#search(Number(this.#typed));
+		} else {
+			this.#renderHeader();
 		}
 	}
 }

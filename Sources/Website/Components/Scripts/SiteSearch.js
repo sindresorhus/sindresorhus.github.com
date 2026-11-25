@@ -1,8 +1,14 @@
-import {cloneTemplate, isMac, parts} from '/scripts/dom.js';
+import {cloneTemplate, isComposingKey, isMac, parts} from '/scripts/dom.js';
 
 /**
 The configuration encoded by SiteSearch.Config in Swift. ScriptTypeTests checks the encoded values against this type.
 @typedef {Readonly<{indexPath: string}>} SiteSearchConfig
+*/
+
+/**
+@typedef {Readonly<{title: string, url: string, words: readonly string[], detail?: string, icon?: string}>} SearchEntry
+@typedef {Readonly<{title: string, symbol: string, entries: readonly SearchEntry[]}>} SearchGroup
+@typedef {Readonly<{groups: readonly SearchGroup[], effectiveQuery: string, queryWords: readonly string[], fallback?: 'closest' | 'partial'}>} SearchResult
 */
 
 // The most results that a group shows at first, so the results of all the groups fit on about one screen. A group with more ends with a button that shows the others.
@@ -14,26 +20,34 @@ const noResultsDelay = 2000;
 /*
 The function that finds the entries of the index that a query is about, in the groups of the index, with the word functions of `/scripts/words.js` and the closest name of `/scripts/edit-distance.js`. An entry matches when its title has the whole query at the start of a word, like “ai” for Ask AI, whose words are too short to be words of the index, or when each word of the query is a word of the entry, another form of it, or the start of it, as the visitor may still be typing it. The entries of one rank are in the order of the index, after the entries of the page that is open (`pagePath`), like the questions of the app on its page.
 
-The entries of one rank whose titles are more about the query come first, like “Change the Default Browser on Mac” before “Change the Default Browser Automatically on Mac”. When the first result only matches by words, like an app by the words of its subtitle, the first title of the first later group that has the whole query in a title is first, as the top hit, so Return opens it, when the query covers more of its words than of the title of the first result, like “Menu Bar Apps” before Menu Bar Spacing for “menu bar apps”. When the first result only matches by words that it does not show, like a page by its headings, a title with all the words of the query counts too, like the question “How can I get a refund?” before the terms for “how do i get a refund”, and so does it for a query of more than one word when the first result does not have the words in its title, like the guide “Flush the DNS Cache on Mac” for “flush dns”, before the Supercharge app and a question with the whole query in a longer title. When nothing matches, the result is the app with the closest name, like Gifski for “gifksi”, with `isClosest`, and else, for a query of more than one word, like “screenshot location”, the entries with the most words of the query, with `isPartial`.
+The entries of one rank whose titles are more about the query come first, like “Change the Default Browser on Mac” before “Change the Default Browser Automatically on Mac”. When the first result only matches by words, like an app by the words of its subtitle, the first title of the first later group that has the whole query in a title is first, as the top hit, so Return opens it, when the query covers more of its words than of the title of the first result, like “Menu Bar Apps” before Menu Bar Spacing for “menu bar apps”. When the first result only matches by words that it does not show, like a page by its headings, a title with all the words of the query counts too, like the question “How can I get a refund?” before the terms for “how do i get a refund”, and so does it for a query of more than one word when the first result does not have the words in its title, like the guide “Flush the DNS Cache on Mac” for “flush dns”, before the Supercharge app and a question with the whole query in a longer title. When nothing matches, the fallback is the app with the closest name, like Gifski for “gifksi” (`closest`). For a query of more than one word, like “screenshot location”, the next fallback is the entries with the most words of the query (`partial`).
 
-A word of the query of 5 or more letters that is not a word of the index, another form of one, or the start of one, is the closest word of the index, like “calendar” for “calender”, and the groups have the corrected query (`correctedQuery`) and the words that the search used (`queryWords`), for the marks in the titles. A word that starts with the closest word, like “photosh” with “photos”, is a longer word that the visitor is still typing, so it is not corrected. Spaces, hyphens, underscores, periods, and slashes are the same in the query and the titles, so “p limit” is the title of p-limit, and “ds store” the start of “DS_Store”, and a word of the query with a part of fewer than 3 letters, like “wi-fi” or “e-mail”, is one word, like the index has it (“wifi” or “email”), when a word of the index starts with it. Only a word that the query has as it is gets a correction, not a word without its apostrophe or a joined word. A question of the general FAQ, which is about all the apps, only needs the words of the query that are not the name of an app, so “supercharge refund” finds “How can I get a refund?”.
+A word of the query of 5 or more letters that is not a word of the index, another form of one, or the start of one, is the closest word of the index, like “calendar” for “calender”. The result has the query that the search used (`effectiveQuery`) and its words (`queryWords`), for the marks in the titles. A word that starts with the closest word, like “photosh” with “photos”, is a longer word that the visitor is still typing, so it is not corrected. Spaces, hyphens, underscores, periods, and slashes are the same in the query and the titles, so “p limit” is the title of p-limit, and “ds store” the start of “DS_Store”, and a word of the query with a part of fewer than 3 letters, like “wi-fi” or “e-mail”, is one word, like the index has it (“wifi” or “email”), when a word of the index starts with it. Only a word that the query has as it is gets a correction, not a word without its apostrophe or a joined word. A question of the general FAQ, which is about all the apps, only needs the words of the query that are not the name of an app, so “supercharge refund” finds “How can I get a refund?”.
 */
 function searchMatcher(index, {wordsIn, wordsMatch, closest, searchKey}) {
-	const [appGroup] = index.groups;
+	const appGroup = index.groups.find(group => group.kind === 'apps');
+	const appEntries = appGroup?.entries ?? [];
 	const indexWords = [...new Set(index.groups.flatMap(group => group.entries.flatMap(entry => entry.words)))];
 	const loose = value => value.replaceAll(/[\s+\-_./]+/g, ' ').trim();
-	const appNames = appGroup.entries.map(app => wordsIn(loose(app.title))).filter(nameWords => nameWords.length > 0);
+	const appNames = appEntries.map(app => wordsIn(loose(app.title))).filter(nameWords => nameWords.length > 0);
 	// The names of a title with a hyphen, and a word of two capital letters with the next word, as one word, like the index has them (`joinedWords(in:)` in Swift), so “wifi” finds “Wi-Fi” in a title like a plain word.
 	const joinedTitle = title => title.replaceAll(/[A-Za-z\d]+(?:-[A-Za-z\d]+)+|\b[A-Z]{2}\s+[A-Za-z\d]+/g, name => name.replaceAll(/[^A-Za-z\d]/g, ''));
 	const titleWordsIn = title => [...new Set([...wordsIn(loose(title)), ...wordsIn(joinedTitle(title))])];
+	// Both title patterns scan the index on each keystroke. Prepare the searchable titles once when the index loads.
+	const searchableTitles = new Map(index.groups.flatMap(group => group.entries.map(entry => {
+		const plain = loose(entry.title);
+		const joined = loose(joinedTitle(entry.title));
+		return [entry, {plain, joined: joined === plain ? undefined : joined}];
+	})));
 
 	// A correction is kept only when the corrected query matches, so “remind me to drink water” does not show results for “drink later”, and else the query is searched as it is (`correctsWords` false).
+	/** @type {(query: string, pagePath: string, correctsWords?: boolean) => SearchResult} */
 	const search = (query, pagePath, correctsWords = true) => {
 		const typedText = query.trim();
 		const looseQuery = loose(typedText);
 
 		if (!looseQuery) {
-			return [];
+			return {groups: [], effectiveQuery: typedText, queryWords: []};
 		}
 
 		// The words with a short part, like “wi-fi” and “e-mail”, as one word, like the index has them (“wifi” and “email”), in place of their parts, so “e-mail” also finds a title with only “email”. A joined word that does not start a word of the index, like “xaxis” for “x-axis”, keeps its parts.
@@ -72,7 +86,22 @@ function searchMatcher(index, {wordsIn, wordsMatch, closest, searchKey}) {
 
 		const wholeWordPattern = new RegExp(`\\b${RegExp.escape(loose(text))}\\b`, 'i');
 		const wordStartPattern = new RegExp(`\\b${RegExp.escape(loose(text))}`, 'i');
-		const hasWord = (words, queryWord) => words.some(word => word.startsWith(queryWord) || wordsMatch(queryWord, word));
+		// Many entries have the same words. Reuse comparisons for this query, with a cap for long pasted text.
+		const matchesByQueryWord = new Map(queryWords.slice(0, 16).map(word => [word, new Map()]));
+		const hasWord = (words, queryWord) => {
+			const matches = matchesByQueryWord.get(queryWord);
+			return words.some(word => {
+				const cached = matches?.get(word);
+
+				if (cached !== undefined) {
+					return cached;
+				}
+
+				const match = word.startsWith(queryWord) || wordsMatch(queryWord, word);
+				matches?.set(word, match);
+				return match;
+			});
+		};
 
 		// The words of the query that are not the name of an app, for the questions of the general FAQ.
 		const appNameWords = new Set(appNames.filter(nameWords => nameWords.every(word => queryWords.includes(word))).flat());
@@ -101,9 +130,15 @@ function searchMatcher(index, {wordsIn, wordsMatch, closest, searchKey}) {
 		// The place of the entry in the order of the results, or `undefined` when it does not match: the query as whole words in the title, then as the start of a word, like “ai” for Aiko after Ask AI, each first at the start of the title, then the words of the query in the title, then in the title and the detail that the result shows, like the subtitle of an app, and then in the other words of the entry, like the headings of a page or the short answer of a guide.
 		const rank = entry => {
 			const neededWords = isGeneralQuestion(entry) && otherWords.length > 0 ? otherWords : queryWords;
+			const {plain, joined} = searchableTitles.get(entry);
 
 			const titleRank = (pattern, firstRank) => {
-				const titleIndex = [entry.title, joinedTitle(entry.title)].map(title => loose(title).search(pattern)).find(titleIndex => titleIndex >= 0) ?? -1;
+				let titleIndex = plain.search(pattern);
+
+				if (titleIndex < 0 && joined !== undefined) {
+					titleIndex = joined.search(pattern);
+				}
+
 				return titleIndex < 0 ? undefined : firstRank + (titleIndex > 0 ? 1 : 0);
 			};
 
@@ -135,11 +170,9 @@ function searchMatcher(index, {wordsIn, wordsMatch, closest, searchKey}) {
 			}))
 			.filter(group => group.matches.length > 0);
 
-		const correctedQuery = corrections.size > 0 ? text : undefined;
-
-		const toResults = (groups, flags = {}) => groups
+		const toResultGroups = groups => groups
 			.filter(group => group.matches.length > 0)
-			.map(({title, symbol, matches}) => ({title, symbol, entries: matches.map(match => match.entry), correctedQuery, queryWords, ...flags}));
+			.map(({title, symbol, matches}) => ({title, symbol, entries: matches.map(match => match.entry)}));
 
 		const groups = matchingGroups(rank);
 
@@ -148,10 +181,15 @@ function searchMatcher(index, {wordsIn, wordsMatch, closest, searchKey}) {
 				return search(query, pagePath, false);
 			}
 
-			const app = closest(searchKey(text), appGroup.entries, {key: entry => searchKey(entry.title)});
+			const app = closest(searchKey(text), appEntries, {key: entry => searchKey(entry.title)});
 
-			if (app) {
-				return [{title: 'App with the Closest Name', symbol: appGroup.symbol, entries: [app], isClosest: true}];
+			if (app && appGroup) {
+				return {
+					groups: [{title: 'App with the Closest Name', symbol: appGroup.symbol, entries: [app]}],
+					effectiveQuery: typedText,
+					queryWords: [],
+					fallback: 'closest',
+				};
 			}
 
 			// The entries with the most words of the query, first the ones with these words in the title.
@@ -167,10 +205,10 @@ function searchMatcher(index, {wordsIn, wordsMatch, closest, searchKey}) {
 					return matchedWordCount(wordsIn(entry.title)) === mostWords ? 0 : 1;
 				};
 
-				return toResults(matchingGroups(partialRank), {isPartial: true});
+				return {groups: toResultGroups(matchingGroups(partialRank)), effectiveQuery: typedText, queryWords, fallback: 'partial'};
 			}
 
-			return [];
+			return {groups: [], effectiveQuery: typedText, queryWords: []};
 		}
 
 		// The whole query in a title (rank 1 or better), or all the words of the query in a title (rank 4) when the first result only has them in words that it does not show (rank 6), or for a query of more than one word, not in its title (rank 5). For a query of one word that the first result shows, like Camera Preview, whose subtitle has “webcam”, only a title that starts with the query (rank 0).
@@ -182,7 +220,7 @@ function searchMatcher(index, {wordsIn, wordsMatch, closest, searchKey}) {
 			groups.unshift({title: 'Top Hit', symbol: topHitGroup.symbol, matches: [topHitGroup.matches.shift()]});
 		}
 
-		return toResults(groups);
+		return {groups: toResultGroups(groups), effectiveQuery: text, queryWords};
 	};
 
 	return search;
@@ -212,13 +250,10 @@ function highlightedText(text, highlight) {
 }
 
 class SiteSearch extends HTMLElement {
-	// The function that finds the results, and the groups before the visitor types, from the index, which loads when the dialog opens the first time, as it is large.
+	// The function that finds the results, including the groups before the visitor types. The index loads when the dialog opens the first time, as it is large.
+	/** @type {((query: string, pagePath: string) => SearchResult) | undefined} */
 	#search;
-	#start;
 	#loading;
-
-	// The links of the results and the buttons that show more of a group, in their order, for the arrow keys and Return.
-	#links = [];
 
 	// The groups whose other results the visitor showed, until the query changes.
 	#expandedGroups = new Set();
@@ -286,8 +321,9 @@ class SiteSearch extends HTMLElement {
 
 		// A failed request is tried again at the next open.
 		this.#loading ??= this.#loadIndex().catch(() => {
-			this.#loading = undefined;
 			parts(this).loadError.hidden = false;
+		}).finally(() => {
+			this.#loading = undefined;
 		});
 	};
 
@@ -299,7 +335,8 @@ class SiteSearch extends HTMLElement {
 		const [{wordMatcher}, {closest, searchKey}, index] = await Promise.all([
 			import('/scripts/words.js'),
 			import('/scripts/edit-distance.js'),
-			fetch(indexPath).then(response => {
+			// Revalidate the published index before using it with this version of the script.
+			fetch(indexPath, {cache: 'no-cache'}).then(response => {
 				if (!response.ok) {
 					throw new Error(`The search index did not load: ${response.status}`);
 				}
@@ -308,8 +345,8 @@ class SiteSearch extends HTMLElement {
 			}),
 		]);
 
-		this.#search = searchMatcher(index, {...wordMatcher(index), closest, searchKey});
-		this.#start = index.start;
+		const search = searchMatcher(index, {...wordMatcher(index), closest, searchKey});
+		this.#search = (query, path) => query ? search(query, path) : {groups: index.start, effectiveQuery: query, queryWords: []};
 
 		// The visitor may have typed while the index loaded.
 		this.#update();
@@ -328,21 +365,18 @@ class SiteSearch extends HTMLElement {
 
 		const {dialog, field, results, partialNote, correctionNote, correctedQuery, empty, emptyQuery, status} = parts(this);
 		const query = field.value.trim();
-		const groups = query ? this.#search(query, location.pathname) : this.#start;
+		const {groups, effectiveQuery, queryWords, fallback} = this.#search(query, location.pathname);
 		// The results of a corrected query have the words of the correction, not the typed words, and the words that the search used, like “email” for “e-mail”, not “mail”.
-		const resultQuery = groups[0]?.correctedQuery ?? query;
-		const highlight = query ? highlightPattern(resultQuery, groups[0]?.queryWords ?? []) : undefined;
-		this.#links = [];
+		const highlight = query ? highlightPattern(effectiveQuery, queryWords) : undefined;
 		results.replaceChildren(...groups.map(group => this.#groupElement(group, highlight)));
 
 		const count = groups.flatMap(group => group.entries).length;
-		const isPartial = query !== '' && groups[0]?.isPartial === true;
-		const isClosest = groups[0]?.isClosest === true;
+		const isClosest = fallback === 'closest';
 		empty.hidden = !query || count > 0;
 		emptyQuery.textContent = query;
-		partialNote.hidden = !isPartial;
-		correctionNote.hidden = resultQuery === query || count === 0 || isClosest;
-		correctedQuery.textContent = resultQuery;
+		partialNote.hidden = fallback !== 'partial';
+		correctionNote.hidden = effectiveQuery === query;
+		correctedQuery.textContent = effectiveQuery;
 
 		// Screen readers hear the number, not all the results again for each change, after the notes that the dialog shows.
 		const countText = `${count === 0 ? 'No' : count} ${count === 1 ? 'result' : 'results'}`;
@@ -350,13 +384,18 @@ class SiteSearch extends HTMLElement {
 		status.textContent = !query ? '' : (isClosest ? 'No results. This is the app with the closest name.' : [...notes, countText].join(' '));
 
 		clearTimeout(this.#noResultsTimer);
-		if ((count === 0 || isClosest || isPartial) && /[\p{L}\p{N}]/u.test(query) && dialog.matches(':popover-open')) {
+		if ((count === 0 || fallback) && /[\p{L}\p{N}]/u.test(query) && dialog.matches(':popover-open')) {
 			this.#noResultsTimer = setTimeout(() => {
 				if (dialog.matches(':popover-open')) {
 					this.#countNoResults(query);
 				}
 			}, noResultsDelay);
 		}
+	}
+
+	// The links and Show More buttons in their current keyboard order.
+	get #resultControls() {
+		return [...parts(this).results.querySelectorAll('a, button')];
 	}
 
 	// The list of a group, with the first results, and a button that shows the others.
@@ -373,7 +412,6 @@ class SiteSearch extends HTMLElement {
 			const item = cloneTemplate(resultTemplate);
 			const itemParts = parts(item);
 			const {link, icon, title, detail} = itemParts;
-			this.#links.push(link);
 			link.href = entry.url;
 			detail.replaceChildren(...highlightedText(entry.detail ?? '', highlight));
 			detail.hidden = !entry.detail;
@@ -395,14 +433,13 @@ class SiteSearch extends HTMLElement {
 			const item = cloneTemplate(moreTemplate);
 			const {moreButton, moreLabel} = parts(item);
 			moreLabel.textContent = `Show ${group.entries.length - entries.length} More`;
-			this.#links.push(moreButton);
 
 			moreButton.addEventListener('click', () => {
-				const index = this.#links.indexOf(moreButton);
+				const index = this.#resultControls.indexOf(moreButton);
 				this.#expandedGroups.add(group.title);
 				this.#render();
 				// The first new result gets the focus, so the keyboard goes on from there.
-				this.#links[index]?.focus();
+				this.#resultControls[index]?.focus();
 			});
 
 			groupList.append(item);
@@ -425,11 +462,11 @@ class SiteSearch extends HTMLElement {
 
 	// The Down Arrow and Up Arrow keys move the focus from the field through the results and back, and Return opens the result with the focus, like any link.
 	#moveFocus = event => {
-		if ((event.key !== 'ArrowDown' && event.key !== 'ArrowUp') || event.isComposing || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+		if ((event.key !== 'ArrowDown' && event.key !== 'ArrowUp') || isComposingKey(event) || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
 			return;
 		}
 
-		const items = [parts(this).field, ...this.#links];
+		const items = [parts(this).field, ...this.#resultControls];
 		const next = items[items.indexOf(document.activeElement) + (event.key === 'ArrowDown' ? 1 : -1)];
 
 		if (next) {
@@ -440,11 +477,11 @@ class SiteSearch extends HTMLElement {
 
 	// Return in the field opens the first result, as it is the best one.
 	#openFirstResult = event => {
-		if (event.key !== 'Enter' || event.isComposing) {
+		if (event.key !== 'Enter' || isComposingKey(event)) {
 			return;
 		}
 
-		const [firstResult] = this.#links;
+		const [firstResult] = this.#resultControls;
 
 		// The start groups are links too, but an empty field has no result to open.
 		if (firstResult && parts(this).field.value.trim()) {
@@ -455,7 +492,7 @@ class SiteSearch extends HTMLElement {
 
 	// Escape closes the dialog also with text in the field, where it would only clear the text of a search field first, as the hint says “Esc to close”. The text stays for the next open.
 	#closeWithEscape = event => {
-		if (event.key !== 'Escape' || event.isComposing) {
+		if (event.key !== 'Escape' || isComposingKey(event)) {
 			return;
 		}
 
@@ -502,7 +539,7 @@ class SiteSearch extends HTMLElement {
 		const isCommandK = event.key?.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
 		const isSlash = event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey;
 
-		if ((!isCommandK && !isSlash) || event.defaultPrevented || event.isComposing) {
+		if ((!isCommandK && !isSlash) || event.defaultPrevented || isComposingKey(event)) {
 			return;
 		}
 

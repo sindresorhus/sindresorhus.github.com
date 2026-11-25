@@ -3010,10 +3010,12 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 		}
 	}
 
-	// An animation of the maze runs for its time, which the visitors who prefer less motion skip.
+	// An animation of the maze runs for its time, which the visitors who prefer less motion skip. It returns the game that started it, which may have been replaced while it waited.
 	async #animate(animation, duration) {
+		const game = this.#game;
+
 		if (this.reducedMotion) {
-			return;
+			return game;
 		}
 
 		this.#maze.animation = {...animation, start: performance.now(), duration};
@@ -3023,7 +3025,12 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 		}
 
 		await this.#wait(duration);
-		this.#maze.animation = undefined;
+
+		if (this.#game === game) {
+			this.#maze.animation = undefined;
+		}
+
+		return game;
 	}
 
 	#describeRoom() {
@@ -3091,7 +3098,11 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 		this.#game.isBusy = true;
 		this.#game.facing = (this.#game.facing + 2) % 4;
 		this.#sounds.steps();
-		await this.#animate({type: 'turn'}, 250);
+
+		if (await this.#animate({type: 'turn'}, 250) !== this.#game) {
+			return;
+		}
+
 		this.#game.isBusy = false;
 		this.#updateHud();
 		this.#drawMaze();
@@ -3102,12 +3113,20 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 		this.#game.isBusy = true;
 		const door = side === 'front' ? [(backDoor.left + backDoor.right) / 2, 170] : (side === 'left' ? [74, 200] : [406, 200]);
 		this.#sounds.steps();
-		await this.#animate({type: 'walk', x: door[0], y: door[1]}, 450);
+
+		if (await this.#animate({type: 'walk', x: door[0], y: door[1]}, 450) !== this.#game) {
+			return;
+		}
+
 		this.#game.cell = neighbor(this.#game.cell, direction);
 		this.#game.facing = direction;
 		this.#maze.popStart = 0;
 		this.parts.mazeBalloon.hidden = true;
-		await this.#animate({type: 'arrive'}, 300);
+
+		if (await this.#animate({type: 'arrive'}, 300) !== this.#game) {
+			return;
+		}
+
 		this.#game.isBusy = false;
 		this.#drawMaze();
 		this.#enterRoom();
@@ -3116,9 +3135,12 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 	async #openDoor(side, direction) {
 		this.#game.isBusy = true;
 		this.#sounds.creak();
-		await this.#animate({type: 'door', side}, 500);
+
+		if (await this.#animate({type: 'door', side}, 500) !== this.#game) {
+			return;
+		}
+
 		this.#passageOf(this.#game.cell, direction).state = 'open';
-		this.#game.isBusy = false;
 		await this.#walk(side, direction);
 	}
 

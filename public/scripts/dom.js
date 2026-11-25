@@ -7,6 +7,10 @@ export const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)
 // Whether the visitor has a precise pointer that can hover, like a mouse or a trackpad, so an effect that follows the pointer, or a preview that shows on hover, is not for touch screens. A media query list, so `.matches` is read when it is needed.
 export const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 
+// WebKit can dispatch the key that confirms a candidate after `compositionend`. Its key code still identifies input method processing.
+/** @param {KeyboardEvent} event */
+export const isComposingKey = event => event.isComposing || event.keyCode === 229;
+
 // Whether the browser runs on a Mac, like for a link to System Settings or the steps of a file dialog of macOS. An iPad asks for desktop sites by default, so it says that it is a Mac too, but its main input is touch, even with a trackpad, while a Mac, also one with a touch screen, has a trackpad or a mouse as its main input. Read once, when the page loads.
 export const isMac = /Mac/.test(navigator.platform) && !(navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches);
 
@@ -104,6 +108,34 @@ export const clockTime = (date, timeZone) => date.toLocaleTimeString('en-US', {t
 /** @param {Date} date */
 export const untilNextMinute = date => 60_000 - (date.getSeconds() * 1000) - date.getMilliseconds();
 
+// Updates a clock as soon as it starts or the page comes back from the back/forward cache, then at the start of each minute. Returns the cleanup for both the timer and the restore listener.
+/** @param {(now: Date) => void} render */
+export function updateEachMinute(render) {
+	/** @type {number | undefined} */
+	let timer;
+	const update = () => {
+		clearTimeout(timer);
+		const now = new Date();
+		render(now);
+		timer = setTimeout(update, untilNextMinute(now));
+	};
+
+	/** @param {PageTransitionEvent} event */
+	const restore = event => {
+		if (event.persisted) {
+			update();
+		}
+	};
+
+	update();
+	window.addEventListener('pageshow', restore);
+
+	return () => {
+		window.removeEventListener('pageshow', restore);
+		clearTimeout(timer);
+	};
+}
+
 // The data of a `JSONScript` in Swift, by its ID, like `const {apps} = scriptData('feedback-data');`. A missing script element throws, so a renamed ID fails at once.
 /**
 @param {string} id
@@ -111,10 +143,10 @@ export const untilNextMinute = date => 60_000 - (date.getSeconds() * 1000) - dat
 */
 export const scriptData = id => JSON.parse(/** @type {HTMLScriptElement} */ (document.getElementById(id)).text);
 
-// Copies the text, and says “Copied” to screen readers from the element, which must have a box, so not an element with `display: contents`. Returns whether it worked, so the caller shows its copied state. Without clipboard access, it does nothing, as the visitor can still select the text. On macOS, VoiceOver can drop the announcement when another event comes at the same time, like the focus moving. The copied state still shows. Safari 26 does not have `ariaNotify`, so there the copy works without the announcement.
+// Copies the text and, when given an element with a box, says “Copied” to screen readers from that element. Returns whether it worked, so the caller shows its copied state. Without clipboard access, it does nothing, as the visitor can still select the text. On macOS, VoiceOver can drop the announcement when another event comes at the same time, like the focus moving. The copied state still shows. Safari 26 does not have `ariaNotify`, so there the copy works without the announcement.
 /**
 @param {string} text
-@param {Element & {ariaNotify?: (announcement: string) => void}} element
+@param {Element & {ariaNotify?: (announcement: string) => void}} [element]
 */
 export async function copy(text, element) {
 	try {
@@ -123,7 +155,7 @@ export async function copy(text, element) {
 		return false;
 	}
 
-	element.ariaNotify?.('Copied');
+	element?.ariaNotify?.('Copied');
 	return true;
 }
 

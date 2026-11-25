@@ -122,6 +122,8 @@ struct ScriptTypeTests {
 			("sudoku-config", satisfying("SudokuBoardConfig", of: "SudokuBoard.js", json: JSONEncoder.pageJSON(try #require(SudokuBoard().config))), nil),
 			("site-header-config", satisfying("SiteHeaderConfig", of: "SiteHeader.js", json: JSONEncoder.pageJSON(try #require(SiteHeader(variant: .standard).config))), nil),
 			("site-search-config", satisfying("SiteSearchConfig", of: "SiteSearch.js", json: JSONEncoder.pageJSON(try #require(SiteSearch().config))), nil),
+			("site-search-result", satisfying("SearchResult", of: "SiteSearch.js", json: #"{"groups":[],"effectiveQuery":"calendar qxz","queryWords":["calendar","qxz"],"fallback":"partial"}"#), nil),
+			("site-search-fallback", satisfying("SearchResult", of: "SiteSearch.js", json: #"{"groups":[],"effectiveQuery":"calendar","queryWords":["calendar"],"fallback":"corrected"}"#), "TS2322"),
 			("project-config-extra", satisfying("ProjectOfTheDayConfig", of: "ProjectOfTheDay.js", json: #"{"listPath": "/npm-packages.json", "randomTitle": "Random Package", "title": "Package of the Day"}"#), "TS2353"),
 		]
 

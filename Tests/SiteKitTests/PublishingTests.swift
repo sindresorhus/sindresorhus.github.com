@@ -83,7 +83,7 @@ struct PublishingTests {
 	}
 
 	@Test
-	func `an isolated sitemap page stays unlinked despite a redirect to it`() async throws {
+	func `an isolated sitemap page stays unlinked despite redirects and metadata that point to it`() async throws {
 		let redirect = Route.redirect(#path("/old"), to: .path(#path("/alone")))
 		let routes = [
 			Route.page(.root) { "" },
@@ -95,7 +95,7 @@ struct PublishingTests {
 		let published = PublishedSite(
 			routeFiles: [
 				"index.html": Data(#"<a href="/linked#top">Linked</a> <a href="/">Home</a> <a href="/old">Old</a>"#.utf8),
-				"linked.html": Data(#"<a href="/">Home</a> <img src="/alone">"#.utf8),
+				"linked.html": Data(#"<link rel="alternate" href="/alone"><meta property="og:url" content="/alone"><a href="/">Home</a><img src="/alone"><a href="/alone.html">File alias</a><!-- <a href="/alone">Commented out</a> -->"#.utf8),
 				"alone.html": Data(#"<link rel="canonical" href="https://example.com/alone">"#.utf8),
 				"hidden.html": Data("".utf8),
 				redirect.outputFile: try await redirect.output.render(site: site),
@@ -122,6 +122,22 @@ struct PublishingTests {
 	}
 
 	@Test
+	func `cached markup resolves relative links from the current route`() async {
+		let html = Data(#"<a href="target">Target</a>"#.utf8)
+		let firstPage = Route.page(#path("/first/page")) { "" }
+		let secondPage = Route.page(#path("/second/page")) { "" }
+		let target = Route.page(#path("/first/target")) { "" }
+		let validator = LinkValidator(site: site)
+		let before = PublishedSite(routeFiles: [firstPage.outputFile: html, target.outputFile: Data()], publicFiles: [])
+		#expect(await validator.brokenLinks(in: [firstPage, target], published: before).isEmpty)
+
+		let after = PublishedSite(routeFiles: [firstPage.outputFile: html, secondPage.outputFile: html, target.outputFile: Data()], publicFiles: [])
+		let problems = await validator.brokenLinks(in: [firstPage, secondPage, target], published: after)
+		#expect(problems.map(\.page) == [secondPage.path])
+		#expect(problems.map(\.destination) == ["target"])
+	}
+
+	@Test
 	func `links in templates are checked like navigation links`() async {
 		let routes = [Route.page(.root) { "" }, Route.page(#path("/other")) { "" }]
 		let template = #"<template><a href="/other#answer"></a><a href="/other#missing"></a><a href="/missing"></a><a href="https://elsewhere.com/missing"></a></template>"#
@@ -130,6 +146,75 @@ struct PublishingTests {
 
 		#expect(problems.map(\.problem) == [.missingFile("/missing"), .missingFragment("/other#missing")])
 		#expect(problems.allSatisfy { $0.page == .root })
+	}
+
+	@Test
+	func `document ID lookups exclude nested template contents`() async {
+		let html = ##"""
+		<template id="card-template">
+			<template><span id="live-target"></span><button aria-controls="only-in-parent">Missing local target</button></template>
+			<template><span id="live-target"></span><button aria-controls="live-target">Local target</button></template>
+			<!-- </template> -->
+			<script type="text/plain"> </template> </script>
+			<span id="only-in-parent"></span>
+			<label for="template-field">Template field</label>
+			<input id="template-field">
+			<span id="duplicate-in-template"></span><span id="duplicate-in-template"></span>
+		</TEMPLATE >
+		<div id="live-target"></div>
+		<a href="#card-template">Template element</a>
+		<a href="#live-target">Live target</a>
+		<a href="#template-field">Missing target</a>
+		<label for="template-field">Missing field</label>
+		"""##
+		let root = Route.page(.root) { "" }
+		let other = Route.page(#path("/other")) { "" }
+		let crossPageLink = ##"<a href="/#template-field">Missing cross-page target</a>"##
+		let published = PublishedSite(routeFiles: [root.outputFile: Data(html.utf8), other.outputFile: Data(crossPageLink.utf8)], publicFiles: [])
+		let problems = await LinkValidator(site: site).brokenLinks(in: [root, other], published: published)
+
+		#expect(problems.filter { $0.page == root.path }.map(\.link) == ["#duplicate-in-template", "#template-field", #"aria-controls="only-in-parent""#, #"for="template-field""#])
+		#expect(problems.filter { $0.page == other.path }.map(\.link) == ["/#template-field"])
+	}
+
+	@Test
+	func `video posters are checked as resources`() async {
+		let html = #"<video poster="/poster.png"></video><video poster="/missing.png"></video><div poster="/ignored.png"></div>"#
+		let routes = [Route.page(.root) { html }, Route.file(#path("/poster.png")) { Data() }]
+		let published = PublishedSite(routeFiles: ["index.html": Data(html.utf8), "poster.png": Data()], publicFiles: [])
+		let problems = await LinkValidator(site: site).brokenLinks(in: routes, published: published)
+
+		#expect(problems.map(\.problem) == [.missingFile("/missing.png")])
+	}
+
+	@Test
+	func `a differently capitalized site host still gets its links checked`() async {
+		let html = #"<a href="https://EXAMPLE.COM/missing">Missing</a><a href="https://OTHER.COM/missing">Other site</a>"#
+		let routes = [Route.page(.root) { html }]
+		let published = PublishedSite(routeFiles: ["index.html": Data(html.utf8)], publicFiles: [])
+		let problems = await LinkValidator(site: site).brokenLinks(in: routes, published: published)
+
+		#expect(problems.map(\.link) == ["https://EXAMPLE.COM/missing"])
+	}
+
+	@Test
+	func `responsive image candidates are checked as resources`() async {
+		let html = #"<picture><source srcset="/available.png 1x, /missing.jxl 2x"><img src="/available.png" srcset="data:image/png;base64,abc 1x, /also-missing.png 2x"></picture>"#
+		let routes = [Route.page(.root) { html }, Route.file(#path("/available.png")) { Data() }]
+		let published = PublishedSite(routeFiles: ["index.html": Data(html.utf8), "available.png": Data()], publicFiles: [])
+		let problems = await LinkValidator(site: site).brokenLinks(in: routes, published: published)
+
+		#expect(problems.map(\.problem) == [.missingFile("/also-missing.png"), .missingFile("/missing.jxl")])
+	}
+
+	@Test
+	func `responsive image URL tokens keep internal commas and accept candidates without descriptors`() async {
+		let html = #"<picture><source srcset="/local,file.webp, /unknown-path.svg"><source srcset="/local,file.webp 320w, /long-unavailable-name.jpg 960w"><img src="/local,file.webp"></picture><div srcset="/ignored.png"></div>"#
+		let routes = [Route.page(.root) { html }, Route.file(#path("/local,file.webp")) { Data() }]
+		let published = PublishedSite(routeFiles: ["index.html": Data(html.utf8), "local,file.webp": Data()], publicFiles: [])
+		let problems = await LinkValidator(site: site).brokenLinks(in: routes, published: published)
+
+		#expect(problems.map(\.problem) == [.missingFile("/long-unavailable-name.jpg"), .missingFile("/unknown-path.svg")])
 	}
 
 	/**
@@ -458,6 +543,7 @@ struct PublishingTests {
 		#expect(signature == Data([0xFF, 0x0A]) || signature == Data([0x00, 0x00]))
 		#expect(try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? .max < image.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
 		#expect(try await image.jpegXLVersion(cacheDirectory: cache) == copy)
+		#expect(cache.files.map(\.lastPathComponent) == [copy.lastPathComponent])
 	}
 
 	@Test(.temporaryDirectory)
@@ -514,6 +600,33 @@ struct PublishingTests {
 		#expect(RoutePath("/blog").relative(to: #path("/blog")) == "")
 		#expect(RoutePath.root.relative(to: .root) == "")
 		#expect(RoutePath("/blogroll").relative(to: #path("/blog")) == nil)
+	}
+
+	@Test
+	func `route and output paths treat slash as a separator before combining marks`() throws {
+		let name = "\u{301}example.txt"
+		let rootFile = try RoutePath(validating: "/\(name)")
+		#expect(rootFile.relativePath == name)
+		#expect(rootFile.percentEncodedPath == "/%CC%81example.txt")
+		#expect(RoutePath.root.appending(name) == rootFile)
+		#expect(try LinkDestination(validating: "/\(name)") == .path(rootFile))
+
+		let nested = try RoutePath(validating: "/folder//\(name)/")
+		let folder = #path("/folder")
+		#expect(nested.description == "/folder/\(name)")
+		#expect(nested.parent == folder)
+		#expect(nested.starts(with: folder))
+		#expect(nested.relative(to: folder) == name)
+		#expect(nested.replacingPathExtension("jpg").description == "/folder/\u{301}example.jpg")
+		let unicodeParent = try RoutePath(validating: "/café")
+		let unicodeChild = try RoutePath(validating: "/cafe\u{301}/\(name)")
+		#expect(unicodeChild.relative(to: unicodeParent) == name)
+
+		#expect(throws: ContentError.self) {
+			try PublishedFilePath(validating: "/\(name)")
+		}
+		#expect("/%CC%81example.txt".servedFileCandidates.map(\.description) == [name, "\(name).html", "\(name)/index.html"])
+		#expect("/directory\u{600}/".servedFileCandidates.map(\.description) == ["directory\u{600}/index.html"])
 	}
 
 	@Test
@@ -702,6 +815,22 @@ struct PublishingTests {
 	}
 
 	@Test
+	func `link delimiters stay separate from a following combining mark`() throws {
+		let mark = "\u{301}"
+		let query = [URLQueryItem(name: "\(mark)key", value: "value")]
+
+		#expect(try LinkDestination(validating: "#\(mark)heading") == .fragment("\(mark)heading"))
+		#expect(try LinkDestination(validating: "/sample#\(mark)heading") == .path(#path("/sample"), fragment: "\(mark)heading"))
+		#expect(try LinkDestination(validating: "/sample?\(mark)key=value") == .path(#path("/sample"), query: query))
+
+		for delimiter in ["?", "#", "%", " "] {
+			#expect(throws: ContentError.self) {
+				try RoutePath(validating: "/sample\(delimiter)\(mark)path")
+			}
+		}
+	}
+
+	@Test
 	func `redirect destinations retain their site paths and encoded queries`() {
 		let destination = RedirectDestination.path(#path("/feedback"), query: [URLQueryItem(name: "product", value: "A & B+C")])
 		#expect(destination.absoluteURL(site: site).absoluteString == "https://example.com/feedback?product=A%20%26%20B%2BC")
@@ -816,6 +945,26 @@ struct PublishingTests {
 		#expect(index.contains("<sitemap><loc>https://example.com/sitemap-0.xml</loc></sitemap>"))
 	}
 
+	@Test(.temporaryDirectory)
+	func `the published video sitemap keeps text and drops controls forbidden by XML`() async throws {
+		let project = try makeProject(publicFiles: ["robots.txt": ""])
+		let output = project.root.appending(path: "dist")
+		let video = SitemapEntry.Video(
+			title: "New\u{B} & familiar features",
+			description: "Short\u{1F} demo: <today>\u{FFFE}",
+			thumbnail: AbsoluteURL(#URL("https://example.com/poster.jpg")),
+			content: AbsoluteURL(#URL("https://example.com/demo.mp4"))
+		)
+		let routes: [Route] = [.page(#path("/app"), sitemapEntry: SitemapEntry(videos: [video])) { "" }]
+		try await Publisher(site: site, project: project, output: output).publish(routes)
+		let sitemap = try String(contentsOf: output.appending(path: "sitemap-0.xml"), encoding: .utf8)
+		let document = try XMLDocument(xmlString: sitemap)
+
+		#expect(try Sitemap.pagePaths(inXML: sitemap) == [#path("/app")])
+		#expect(try document.nodes(forXPath: "//*[local-name()='title']").first?.stringValue == "New & familiar features")
+		#expect(try document.nodes(forXPath: "//*[local-name()='description']").first?.stringValue == "Short demo: <today>")
+	}
+
 	@Test
 	func `sitemap page paths include the root and decoded names but exclude images`() throws {
 		let xml = """
@@ -922,6 +1071,145 @@ struct PublishingTests {
 		#expect(!output.appending(path: "b/c.html").exists)
 		#expect(!output.appending(path: "b").exists)
 		#expect(output.appending(path: "robots.txt").isFile)
+	}
+
+	@Test(.temporaryDirectory)
+	func `a failed render leaves the previous publication intact`() async throws {
+		let project = try makeProject(publicFiles: ["robots.txt": "Old asset"])
+		let output = project.root.appending(path: "dist")
+		let publisher = Publisher(site: site, project: project, output: output)
+		try await publisher.publish([.page(.root) { "Old home" }, .page(#path("/old")) { "Old page" }])
+
+		try Data("New asset".utf8).write(to: project.publicDirectory.appending(path: "robots.txt"))
+		let error = try await #require(throws: PublishingError.self) {
+			try await publisher.publish([.page(.root) { "New home" }, .page(#path("/broken")) { throw CocoaError(.fileReadCorruptFile) }])
+		}
+
+		guard case .renderFailed(#path("/broken"), _) = error else {
+			Issue.record("Expected a render error for /broken, got \(error)")
+			return
+		}
+
+		#expect(try String(contentsOf: output.appending(path: "index.html"), encoding: .utf8) == "Old home")
+		#expect(try String(contentsOf: output.appending(path: "old.html"), encoding: .utf8) == "Old page")
+		#expect(try String(contentsOf: output.appending(path: "robots.txt"), encoding: .utf8) == "Old asset")
+	}
+
+	@Test(.temporaryDirectory)
+	func `an asset removed during rendering leaves the previous publication intact`() async throws {
+		let project = try makeProject(publicFiles: ["robots.txt": "Old asset", "other.txt": "Other old asset"])
+		let output = project.root.appending(path: "dist")
+		let publisher = Publisher(site: site, project: project, output: output)
+		try await publisher.publish([.page(.root) { "Old home" }, .page(#path("/old")) { "Old page" }])
+
+		let removedAsset = project.publicDirectory.appending(path: "robots.txt")
+		try Data("New content for the other asset".utf8).write(to: project.publicDirectory.appending(path: "other.txt"))
+		await #expect(throws: PublishingError.self) {
+			try await publisher.publish([
+				.page(.root) { "New home" },
+				.file(#path("/render.bin")) {
+					try removedAsset.removeIfExists()
+					return Data([1])
+				},
+			])
+		}
+
+		#expect(!removedAsset.exists)
+		#expect(try String(contentsOf: output.appending(path: "index.html"), encoding: .utf8) == "Old home")
+		#expect(try String(contentsOf: output.appending(path: "old.html"), encoding: .utf8) == "Old page")
+		#expect(try String(contentsOf: output.appending(path: "robots.txt"), encoding: .utf8) == "Old asset")
+		#expect(try String(contentsOf: output.appending(path: "other.txt"), encoding: .utf8) == "Other old asset")
+	}
+
+	@Test(.temporaryDirectory, arguments: [
+		("public/images/asset.png", "images/asset.png"),
+		("content/page/asset.png", "page/asset.png"),
+	])
+	func `a broken source asset link stops publishing and keeps the previous output`(sourcePath: String, publishedPath: String) async throws {
+		let root = try URL.temporaryDirectory(files: ["content/page/index.md": "Old page", "public/images/.keep": "", "shared/asset.png": "Old asset"])
+		let project = Project(root: root)
+		let output = root.appending(path: "dist")
+		let target = root.appending(path: "shared/asset.png")
+		let link = root.appending(path: sourcePath)
+		try FileManager().createSymbolicLink(at: link, withDestinationURL: target)
+		let publisher = Publisher(site: site, project: project, output: output)
+		let source = Route.Source.page(file: root.appending(path: "content/page/index.md"))
+		try await publisher.publish([Route.page(#path("/page")) { "Old page" }.source(source)])
+		#expect(try String(contentsOf: output.appending(path: publishedPath), encoding: .utf8) == "Old asset")
+
+		try target.removeIfExists()
+		let error = try await #require(throws: PublishingError.self) {
+			try await publisher.publish([Route.page(#path("/page")) { "New page" }.source(source)])
+		}
+		guard case .fileSystem = error else {
+			Issue.record("Expected a source asset file error, got \(error)")
+			return
+		}
+
+		#expect(try String(contentsOf: output.appending(path: publishedPath), encoding: .utf8) == "Old asset")
+		#expect(try String(contentsOf: output.appending(path: "page.html"), encoding: .utf8) == "Old page")
+	}
+
+	@Test(.temporaryDirectory)
+	func `a cancelled render cannot publish its completed result`() async throws {
+		let project = try makeProject(publicFiles: ["robots.txt": ""])
+		let output = project.root.appending(path: "dist")
+		let publisher = Publisher(site: site, project: project, output: output)
+		try await publisher.publish([.page(.root) { "Old home" }])
+
+		let started = AsyncStream<Void>.makeStream()
+		let gate = AsyncStream<Void>.makeStream()
+		let task = Task {
+			defer { started.continuation.finish() }
+			return try await publisher.publish([
+				.page(.root) { "New home" },
+				.file(#path("/render.bin")) {
+					started.continuation.yield(())
+					for await _ in gate.stream {}
+					return Data([1])
+				},
+			])
+		}
+
+		var starts = started.stream.makeAsyncIterator()
+		try #require(await starts.next() != nil)
+		task.cancel()
+		gate.continuation.finish()
+		let error = try await #require(throws: PublishingError.self) {
+			try await task.value
+		}
+
+		guard case .cancelled = error else {
+			Issue.record("Expected a cancellation, got \(error)")
+			return
+		}
+
+		#expect(try String(contentsOf: output.appending(path: "index.html"), encoding: .utf8) == "Old home")
+		#expect(!output.appending(path: "render.bin").exists)
+	}
+
+	@Test(.temporaryDirectory)
+	func `publishing checks that the output is still safe after rendering`() async throws {
+		let project = try makeProject(publicFiles: ["robots.txt": ""])
+		let output = project.root.appending(path: "dist")
+		let unrelatedFile = output.appending(path: "notes.txt")
+		try output.createDirectory()
+
+		let publisher = Publisher(site: site, project: project, output: output)
+		let error = try await #require(throws: PublishingError.self) {
+			try await publisher.publish([.file(#path("/render.bin")) {
+				try Data("Keep this file".utf8).write(to: unrelatedFile)
+				return Data([1])
+			}])
+		}
+
+		guard case .notSiteOutput = error else {
+			Issue.record("Expected an unsafe output error, got \(error)")
+			return
+		}
+
+		#expect(try String(contentsOf: unrelatedFile, encoding: .utf8) == "Keep this file")
+		#expect(!output.appending(path: "render.bin").exists)
 	}
 
 	@Test(.temporaryDirectory)
@@ -1043,6 +1331,16 @@ struct PublishingTests {
 		#expect(await LinkValidator(site: site).brokenLinks(in: routes, published: published).isEmpty)
 	}
 
+	@Test
+	func `link checks decode numeric HTML references exactly once`() async {
+		let html = ##"<div id='fish&#x2d;finder'></div><div id='&amp;#45;'></div><a href='#fish&#45;finder'>Find</a><a href='#%26%2345%3B'>Literal reference</a>"##
+		let route = Route.page(.root) { html }
+		let published = PublishedSite(routeFiles: [route.outputFile: Data(html.utf8)], publicFiles: [])
+
+		let brokenLinks = await LinkValidator(site: site).brokenLinks(in: [route], published: published)
+		#expect(brokenLinks.isEmpty)
+	}
+
 	/**
 	An `id` is literal text, so `a%20b` is the ID itself. Only the fragment of a link is percent-decoded, so `#a%2520b` links to it.
 	*/
@@ -1144,6 +1442,23 @@ struct PublishingTests {
 
 		#expect(try project.publicFiles().map(\.path).contains(#path("/apps/dato/icon.png")))
 		#expect(project.publicPath(ofContentFile: link) == #path("/apps/dato/icon.png"))
+	}
+
+	@Test(.temporaryDirectory, arguments: ["notes.txt", "\u{301}notes.txt"])
+	func `an output file cannot also contain another file`(filename: String) async throws {
+		let project = try makeProject(publicFiles: ["Releases": "Public file"])
+		let output = project.root.appending(path: "dist")
+		let publisher = Publisher(site: site, project: project, output: output)
+		try await publisher.publish([.page(#path("/old")) { "Keep the old page" }])
+
+		let path = RoutePath("/releases/\(filename)")
+		let error = try await #require(throws: PublishingError.self) {
+			try await publisher.publish([.text(path) { "Release notes" }])
+		}
+
+		#expect(error.description.contains("public/Releases"))
+		#expect(error.description.contains(path.description))
+		#expect(try String(contentsOf: output.appending(path: "old.html"), encoding: .utf8) == "Keep the old page")
 	}
 
 	@Test(.temporaryDirectory)
@@ -1250,7 +1565,7 @@ struct PublishingTests {
 
 		let routes: [Route] = [
 			.page(#path("/")) {
-				##"<pre id="sample" tabindex="0"><code>&lt;a href="/missing"&gt;&lt;p id="sample" aria-labelledby="nope"&gt;</code></pre> <a href="#sample">Fine</a> <pre aria-labelledby="missing-label">Text</pre>"##
+				##"<!-- <pre> --> <a href="/dangling">Broken</a> <pre title='Code with > and href="/just-text"' id="sample" tabindex="0"><code>&lt;a href="/missing"&gt;&lt;p id="sample" aria-labelledby="nope"&gt;</code></pre> <a href="#sample">Fine</a> <pre aria-labelledby="missing-label">Text</pre>"##
 			},
 		]
 
@@ -1258,6 +1573,7 @@ struct PublishingTests {
 		let brokenLinks = await LinkValidator(site: site).brokenLinks(in: routes, published: published)
 
 		#expect(brokenLinks.map(\.description) == [
+			"/: /dangling",
 			#"/: aria-labelledby="missing-label" (missing ID)"#,
 		])
 	}
@@ -1277,7 +1593,9 @@ struct PublishingTests {
 		)
 		let output = project.root.appending(path: "dist")
 
-		let files = try await Publisher(site: site, project: project, output: output).publish([.page(#path("/apps/dato")) { "" }]).files
+		let route = Route.page(#path("/apps/dato")) { "" }
+			.source(.page(file: project.contentDirectory.appending(path: "apps/dato/index.md")))
+		let files = try await Publisher(site: site, project: project, output: output).publish([route]).files
 
 		#expect(files.isSuperset(of: ["robots.txt", "apps/dato/icon.png"]))
 		#expect(!files.contains("apps/dato/index.md"))
@@ -1309,7 +1627,14 @@ struct PublishingTests {
 		)
 		let output = project.root.appending(path: "dist")
 
-		let files = try await Publisher(site: site, project: project, output: output).publish([.page(#path("/dato")) { "" }, .page(#path("/blog/post")) { "" }]).files
+		let routes = [
+			// A canonical redirect still owns the icon displayed in the apps list.
+			Route.redirect(#path("/dato"), to: #path("/elsewhere"))
+				.source(.page(file: project.contentDirectory.appending(path: "apps/dato/index.md"))),
+			Route.page(#path("/blog/post")) { "" }
+				.source(.page(file: project.contentDirectory.appending(path: "blog/post/index.md"))),
+		]
+		let files = try await Publisher(site: site, project: project, output: output).publish(routes).files
 
 		#expect(files.isSuperset(of: ["robots.txt", "dato/icon.png", "blog/post/image.png"]))
 		#expect(!files.contains("apps/dato/icon.png"))
@@ -1324,20 +1649,25 @@ struct PublishingTests {
 	/**
 	A draft has no page, so the images of an app before its launch are not published either.
 	*/
-	@Test(.temporaryDirectory)
-	func `the files of a page bundle without a page are not published`() async throws {
+	@Test(.temporaryDirectory, arguments: [false, true])
+	func `the files of a page bundle without its own page are not published`(hasUnrelatedPage: Bool) async throws {
 		let project = try Project(
 			root: URL.temporaryDirectory(
 				files: [
 					"public/robots.txt": "",
 					"content/apps/draft/index.md": "Draft",
 					"content/apps/draft/icon.png": "icon",
+					"content/pages/draft/index.md": "Unrelated page at the same path",
 				]
 			),
-			pageRoutes: ["content/apps": .root]
+			pageRoutes: ["content/apps": .root, "content/pages": .root]
 		)
 
-		let published = try await Publisher(site: site, project: project, output: project.root.appending(path: "dist")).publish([])
+		let routes = hasUnrelatedPage ? [
+			Route.page(#path("/draft")) { "" }
+				.source(.page(file: project.contentDirectory.appending(path: "pages/draft/index.md"))),
+		] : []
+		let published = try await Publisher(site: site, project: project, output: project.root.appending(path: "dist")).publish(routes)
 
 		#expect(published.files.contains("robots.txt"))
 		#expect(!published.files.contains("draft/icon.png"))
@@ -1357,8 +1687,10 @@ struct PublishingTests {
 			)
 		)
 
+		let route = Route.page(#path("/apps/dato")) { "" }
+			.source(.page(file: project.contentDirectory.appending(path: "apps/dato/index.md")))
 		await #expect(throws: PublishingError.self) {
-			try await Publisher(site: site, project: project, output: project.root.appending(path: "dist")).publish([.page(#path("/apps/dato")) { "" }])
+			try await Publisher(site: site, project: project, output: project.root.appending(path: "dist")).publish([route])
 		}
 	}
 
@@ -1678,6 +2010,20 @@ struct PublishingTests {
 		#expect(readCount.withLock { $0 } == 2)
 	}
 
+	@Test(.temporaryDirectory)
+	func `a value read from a new file does not fill the cache for a missing file`() async throws {
+		let file = try URL.temporaryDirectory().appending(path: "file.txt")
+		let operation = FileRead<String, any Error>("text") { file in
+			try Data("new".utf8).write(to: file)
+			return try String(contentsOf: file, encoding: .utf8)
+		}
+
+		#expect(try await file.cachedValue(using: operation) == "new")
+		try file.removeIfExists()
+		#expect(try await file.cachedValue(using: operation) == "new")
+		#expect(file.isFile)
+	}
+
 	@Test(.temporaryDirectory, arguments: ["png", "jpg"])
 	func `image sizes are the pixel sizes of images`(fileExtension: String) throws {
 		let file = try URL.temporaryDirectory().appending(path: "image.\(fileExtension)")
@@ -1838,5 +2184,117 @@ extension PublishingTests {
 		#expect(problems.map(\.problem) == [.missingFragment("/target#absent")])
 		#expect(problems.map(\.destination) == ["/target#absent"])
 		#expect(problems.map(\.link) == ["/target#absent"])
+	}
+
+	@Test
+	func `link checks use the exact Unicode spelling of element IDs`() async {
+		let sourceHTML = """
+		<a href="/target#caf%C3%A9">Composed</a>
+		<a href="/target#cafe%CC%81">Decomposed</a>
+		<a href="/target#nai%CC%88ve">Missing spelling</a>
+		"""
+		let targetHTML = """
+		<p id="caf\u{E9}">Composed</p>
+		<p id="cafe\u{301}">Decomposed</p>
+		<p id="na\u{EF}ve">Composed only</p>
+		<button aria-controls="nai\u{308}ve">Missing spelling</button>
+		"""
+		let routes = [Route.page(.root) { sourceHTML }, Route.page(#path("/target")) { targetHTML }]
+		let published = PublishedSite(routeFiles: ["index.html": Data(sourceHTML.utf8), "target.html": Data(targetHTML.utf8)], publicFiles: [])
+
+		let problems = await LinkValidator(site: site).brokenLinks(in: routes, published: published)
+
+		#expect(problems.count == 2)
+		#expect(problems.contains { $0.page == .root && $0.destination == "/target#nai%CC%88ve" })
+		#expect(problems.contains { $0.page == #path("/target") && $0.problem == .missingReference(attribute: .ariaControls, id: "nai\u{308}ve") })
+	}
+
+	@Test(.temporaryDirectory)
+	func `the published sitemap reads back paths with encoded punctuation`() async throws {
+		let project = try makeProject(publicFiles: ["robots.txt": ""])
+		let output = project.root.appending(path: "dist")
+		let path = RoutePath("/old page%#help?topic")
+		let routes = [Route.page(path) { "Help" }]
+
+		try await Publisher(site: site, project: project, output: output).publish(routes)
+
+		let sitemap = try String(contentsOf: output.appending(path: "sitemap-0.xml"), encoding: .utf8)
+		#expect(sitemap.contains("https://example.com/old%20page%25%23help%3Ftopic"))
+		#expect(try Sitemap.pagePaths(inXML: sitemap) == [path])
+	}
+
+	@Test(.temporaryDirectory)
+	func `output files cannot use different spellings of the same directory`() async throws {
+		let project = try makeProject(publicFiles: ["Assets/Documents/readme.txt": "Static text"])
+		let output = project.root.appending(path: "dist")
+		let publisher = Publisher(site: site, project: project, output: output)
+		try await publisher.publish([.page(#path("/old")) { "Keep the old page" }])
+
+		let error = try await #require(throws: PublishingError.self) {
+			try await publisher.publish([.text(#path("/Assets/documents/summary.txt")) { "Generated text" }])
+		}
+
+		#expect(error.description.contains("Assets/Documents"))
+		#expect(error.description.contains("Assets/documents"))
+		#expect(try String(contentsOf: output.appending(path: "old.html"), encoding: .utf8) == "Keep the old page")
+	}
+
+	@Test
+	func `a link to a different service on the site host is external`() async {
+		let html = #"""
+		<a href="https://example.com:8443/service">Other service</a>
+		<a href="https://example.com:443/missing">Explicit HTTPS port</a>
+		<a href="http://example.com:80/legacy">Explicit HTTP port</a>
+		<a href="https://example.com/no-port">Canonical site</a>
+		"""#
+		let route = Route.page(.root) { html }
+		let published = PublishedSite(routeFiles: ["index.html": Data(html.utf8)], publicFiles: [])
+
+		let problems = await LinkValidator(site: site).brokenLinks(in: [route], published: published)
+
+		#expect(Set(problems.map(\.link)) == [
+			"https://example.com:443/missing",
+			"http://example.com:80/legacy",
+			"https://example.com/no-port",
+		])
+	}
+
+	@Test
+	func `an output element checks each control in its for attribute`() async {
+		let html = """
+		<input id="first">
+		<input id="second">
+		<output for="first second">Valid output</output>
+		<output for="first\tmissing">Missing control</output>
+		<label for="second third">Labels still take one ID</label>
+		"""
+		let route = Route.page(.root) { html }
+		let published = PublishedSite(routeFiles: ["index.html": Data(html.utf8)], publicFiles: [])
+
+		let problems = await LinkValidator(site: site).brokenLinks(in: [route], published: published)
+
+		#expect(Set(problems.map(\.problem)) == [
+			.missingReference(attribute: .for, id: "missing"),
+			.missingReference(attribute: .for, id: "second third"),
+		])
+	}
+
+	@Test
+	func `a site on an explicit port still checks relative links and its own URLs`() async {
+		let origin = SiteOrigin(#URL("http://example.com:8080"))
+		let html = #"""
+		<a href="/relative">Relative</a>
+		<a href="http://example.com:8080/absolute">Absolute</a>
+		<a href="https://EXAMPLE.com:8080/alternate-scheme">Alternate scheme</a>
+		<a href="http://example.com:80/other">Default port</a>
+		<a href="https://example.com/default">Implicit HTTPS port</a>
+		<a href="//example.com:8080/protocol-relative">Protocol-relative link</a>
+		"""#
+		let route = Route.page(.root) { html }
+		let published = PublishedSite(routeFiles: ["index.html": Data(html.utf8)], publicFiles: [])
+
+		let problems = await LinkValidator(site: origin).brokenLinks(in: [route], published: published)
+
+		#expect(Set(problems.map(\.link)) == ["/relative", "http://example.com:8080/absolute", "https://EXAMPLE.com:8080/alternate-scheme"])
 	}
 }

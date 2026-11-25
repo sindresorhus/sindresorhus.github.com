@@ -70,19 +70,9 @@ public struct SiteContent: Sendable {
 	let featuredApps: [App]
 
 	/**
-	The drafts (`isDraft: true`), which only the preview of `website serve` loads, so it shows each one at its URL (``Site/draftRoutes``). They are apart from the other content, so no list, feed, sitemap, or `llms.txt` has them. `website build` and `website check` have none.
+	The drafts (`isDraft: true`), kept apart from the content in lists, feeds, the sitemap, and `llms.txt`. Only the preview of `website serve` publishes them (``Site/draftRoutes``).
 	*/
 	let drafts: Drafts
-
-	/**
-	The content files of the drafts by the paths of their pages, in every build, so a broken link to a draft says that it goes to a draft (``draftFile(ofLink:)``).
-	*/
-	private let draftFiles: [RoutePath: URL]
-
-	/**
-	The draft apps and posts, in every build, so `website check` compares their dates with the published ones (``oldDraftDateWarnings()``). They have no pages: only the preview has those (``drafts``).
-	*/
-	let datedDrafts: (apps: [App], posts: [BlogPost])
 
 	/**
 	The words of `content/spelling-allowlist.txt` in lowercase, for the spelling checker. One word per line, where a line that starts with `#` is a comment.
@@ -90,19 +80,39 @@ public struct SiteContent: Sendable {
 	let spellingAllowlist: Set<String>
 
 	struct Drafts: Sendable {
-		var apps = [App]()
-		var posts = [BlogPost]()
+		/**
+		The draft apps and posts, in every build, so `website check` compares their dates with the published ones.
+		*/
+		let apps: [App]
+		let posts: [BlogPost]
+		let guides: [Guide]
 
 		/**
-		The draft guides whose apps are published, as a guide page needs its apps. A draft guide about a draft app has no page.
+		The draft guides ready for preview. A draft guide about a draft app has no page. `nil` outside preview.
 		*/
-		var guides = [Guide.Resolved]()
+		let previewGuides: [Guide.Resolved]?
+
+		static let empty = Self(
+			apps: [],
+			posts: [],
+			guides: [],
+			previewGuides: nil
+		)
 
 		/**
-		The content files of the drafts, for the checks of the edited files in `website serve`.
+		The drafts the preview can publish, with the content files for checks in `website serve`.
 		*/
-		var files: [MarkdownFile] {
-			apps.map(\.file) + posts.map(\.file) + guides.map(\.guide.file)
+		var preview: (apps: [App], posts: [BlogPost], guides: [Guide.Resolved])? {
+			previewGuides.map { (apps, posts, $0) }
+		}
+
+		/**
+		The content file of a draft, in every build, so a broken link to a draft can name its file.
+		*/
+		func file(at path: RoutePath) -> URL? {
+			apps.first { $0.path == path }?.file.url
+				?? posts.first { $0.path == path }?.file.url
+				?? guides.first { $0.path == path }?.file.url
 		}
 	}
 
@@ -173,9 +183,7 @@ public struct SiteContent: Sendable {
 		settingsFile: SOMLFile<SiteSettings>,
 		openSourceFile: SOMLFile<OpenSourceCatalog>,
 		featuredApps: [App] = [],
-		drafts: Drafts = Drafts(),
-		draftFiles: [RoutePath: URL] = [:],
-		datedDrafts: (apps: [App], posts: [BlogPost]) = ([], []),
+		drafts: Drafts = .empty,
 		spellingAllowlist: Set<String> = [],
 		appData: AppData = .none,
 		recentRepositories: [GitHubRepository] = [],
@@ -202,8 +210,6 @@ public struct SiteContent: Sendable {
 		// References are resolved while their diagnostics are collected, not silently filtered here.
 		self.featuredApps = featuredApps
 		self.drafts = drafts
-		self.draftFiles = draftFiles
-		self.datedDrafts = datedDrafts
 		self.spellingAllowlist = spellingAllowlist
 		self.appData = appData
 		self.recentRepositories = recentRepositories
@@ -220,11 +226,12 @@ public struct SiteContent: Sendable {
 	/**
 	Loads the content, and the data from the App Store, GitHub, npm, and Bluesky. Content mistakes are thrown together, as ``ContentErrors``.
 
-	- Parameter includesDrafts: Loads the drafts too (``drafts``), only for the preview of `website serve`.
+	- Parameter includesDrafts: Prepares the drafts for publication, only for the preview of `website serve`.
 	*/
 	public static func load(from project: Project, externalData: ExternalData, buildDate: Date = .now, includesDrafts: Bool = false) async throws -> Self {
 		let warnings = WarningCollector()
 		let lastCommitDates = await project.lastCommitDates()
+		try Task.checkCancellation()
 
 		// Git does not say why it failed, so a repository without dates is a warning, but a project that is not a repository, like in a test, has no dates on purpose.
 		if
@@ -352,27 +359,35 @@ public struct SiteContent: Sendable {
 		}
 
 		// A draft guide can be written in any order, so the preview only shows it when it has the shape of a guide and its apps and screenshot resolve (``Guide/Resolved``), and warns about what it still needs, without stopping the preview of the other pages.
-		var draftGuides = [Guide.Resolved]()
+		let previewGuides: [Guide.Resolved]?
 
 		if includesDrafts {
 			let appsBySlug = apps.entries.keyed(by: \.slug)
+			var draftGuides = [Guide.Resolved]()
 
-			for guide in loadedGuides.drafts {
+			for guide in guides.drafts {
 				let shapeErrors = guide.shapeErrors()
 
-				for error in shapeErrors {
-					warnings.add(Warning(.unfinishedDraftGuide, at: error.file.map { .file($0, line: error.line) }, error.reason))
+				guard shapeErrors.isEmpty else {
+					for error in shapeErrors {
+						warnings.add(Warning(.unfinishedDraftGuide, at: error.file.map { .file($0, line: error.line) }, error.reason))
+					}
+
+					continue
 				}
 
-				if let resolved = Guide.Resolved(guide: guide, apps: guide.apps.compactMap { appsBySlug[$0] }) {
-					draftGuides.append(resolved)
-				} else if shapeErrors.isEmpty {
+				guard let resolved = Guide.Resolved(guide: guide, apps: guide.apps.compactMap { appsBySlug[$0] }) else {
 					warnings.add(guide.warning(.unfinishedDraftGuide, at: .apps, "An app of the draft guide or its screenshot does not exist, so the preview has no page for it."))
+					continue
 				}
-			}
-		}
 
-		let draftDocuments: [any ContentDocument] = apps.drafts + posts.drafts + guides.drafts
+				draftGuides.append(resolved)
+			}
+
+			previewGuides = draftGuides
+		} else {
+			previewGuides = nil
+		}
 
 		let content = Self(
 			apps: apps.entries,
@@ -384,13 +399,12 @@ public struct SiteContent: Sendable {
 			settingsFile: settingsFile,
 			openSourceFile: openSourceFile,
 			featuredApps: references.featuredApps,
-			drafts: includesDrafts ? Drafts(
-				apps: loadedApps.drafts,
-				posts: loadedPosts.drafts,
-				guides: draftGuides
-			) : Drafts(),
-			draftFiles: Dictionary(draftDocuments.map { ($0.path, $0.file.url) }) { first, _ in first },
-			datedDrafts: (apps.drafts, posts.drafts),
+			drafts: Drafts(
+				apps: apps.drafts,
+				posts: posts.drafts,
+				guides: guides.drafts,
+				previewGuides: previewGuides
+			),
 			spellingAllowlist: Set(spellingAllowlist.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") }.map { $0.lowercased() }),
 			buildDate: buildDate,
 			project: project,
@@ -428,7 +442,7 @@ public struct SiteContent: Sendable {
 	*/
 	private static func resolveReferences(
 		apps: [App],
-		unloadedAppSlugs: Set<String>,
+		unloadedAppSlugs: Set<ContentSlug>,
 		guides: [Guide],
 		settings: SOMLFile<SiteSettings>?
 	) -> (featuredApps: [App], guides: [Guide.Resolved], errors: [ContentError]) {
@@ -459,24 +473,32 @@ public struct SiteContent: Sendable {
 		addSharedIDErrors(of: \.setappID, at: .setappID, sharing: "Setapp link and rating")
 
 		// The feedback page opens the first app that has a name, in any case (``FeedbackData/AppData/names``), so a name of two apps would open the wrong app for one of them.
-		var appsByFeedbackName = [String: App]()
+		let feedbackApps = apps.filter { !$0.isArchived }
+		var appsByFeedbackName = Dictionary(feedbackApps.map { ($0.slug.value, $0) }) { first, _ in first }
 
-		for app in apps {
-			for name in [app.title, app.slug.value] {
-				appsByFeedbackName[name.feedbackLookupKey] = appsByFeedbackName[name.feedbackLookupKey] ?? app
+		/**
+		Reserves a name, or reports a conflict at the title or alias that the author can change.
+		*/
+		func reserveFeedbackName(_ name: String, for app: App, at key: App.Frontmatter.CodingKeys, index: Int? = nil) {
+			let lookupKey = name.feedbackLookupKey
+
+			if
+				let other = appsByFeedbackName[lookupKey],
+				other.path != app.path
+			{
+				errors.append(app.error(at: key, index: index, "`\(name)` is also a name of \(other.title), so the feedback page could open the wrong app."))
+			} else {
+				appsByFeedbackName[lookupKey] = app
 			}
 		}
 
-		for app in apps {
+		for app in feedbackApps {
+			reserveFeedbackName(app.title, for: app, at: .title)
+		}
+
+		for app in feedbackApps {
 			for (index, name) in app.feedbackNames.enumerated() {
-				if
-					let other = appsByFeedbackName[name.feedbackLookupKey],
-					other.path != app.path
-				{
-					errors.append(app.error(at: .feedbackNames, index: index, "`\(name)` is also a name of \(other.title), so the feedback page could open the wrong app."))
-				} else {
-					appsByFeedbackName[name.feedbackLookupKey] = app
-				}
+				reserveFeedbackName(name, for: app, at: .feedbackNames, index: index)
 			}
 		}
 
@@ -521,7 +543,7 @@ public struct SiteContent: Sendable {
 		func recommendedApps(of slugs: [ContentSlug], use: String, makeError: (_ index: Int, _ reason: String) -> ContentError) -> [(index: Int, app: App)] {
 			slugs.enumerated().compactMap { index, slug in
 				guard let app = appsBySlug[slug] else {
-					if unloadedAppSlugs.contains(slug.value) {
+					if unloadedAppSlugs.contains(slug) {
 						return nil
 					}
 
@@ -600,7 +622,12 @@ public struct SiteContent: Sendable {
 
 		// The info only adds the prices, the ratings, and the versions, like to the app pages and to the numbers of the about and now pages, so a failed lookup does not fail the build.
 		async let appStoreInfo = warnings.value(warning: "Could not get the App Store info, so the app pages leave out the prices and the ratings and have less structured data, the about page leaves out the ratings, and the now page leaves out the App Store updates") {
-			try await AppStoreInfo.lookup(ids: apps.compactMap(\.appStoreID), cache: cache)
+			try await AppStoreInfo.lookup(
+				ids: apps.compactMap(\.appStoreID),
+				nativeMacIDs: Set(apps.filter { $0.platforms.contains(.macOS) }.compactMap(\.appStoreID)),
+				cache: cache,
+				warnings: warnings
+			)
 		}
 		// Like the App Store info, the ratings and prices of the Gumroad apps only add to the pages.
 		async let gumroadProducts = GumroadProduct.load(ids: apps.compactMap(\.purchase.gumroad?.id), cache: cache, warnings: warnings)
@@ -614,7 +641,7 @@ public struct SiteContent: Sendable {
 			try await github.popularRepositories()
 		}
 		async let gitHubAccount = warnings.value(warning: "Could not get the numbers of the GitHub account and its organizations, like the repos and the stars, so the about page leaves them out, and the now page leaves out the new npm packages") {
-			try await github.account()
+			try await github.account(warnings: warnings)
 		}
 		async let npmStatistics = NPMStatistics.load(cache: cache, warnings: warnings)
 		async let recentActivity = RecentActivity.load(
@@ -647,12 +674,12 @@ public struct SiteContent: Sendable {
 
 		let loadedAppStoreInfo = await appStoreInfo
 
-		// When the lookup works, an app without a result likely has a wrong App Store ID, so its links go nowhere. It is an error, like a `releasesRepository` that does not exist. A failed lookup is only a warning above, and an empty result counts as a failed one, like an empty feed of reviews, so neither stops a deploy. Limitation: an app that Apple removes from the store stops the build until it is archived.
+		// When every lookup that could have a record works, an app without a result likely has a wrong App Store ID, so its links go nowhere. It is an error, like a `releasesRepository` that does not exist. A failed lookup is only a warning above, and an empty result counts as a failed one, like an empty feed of reviews, so neither stops a deploy. Limitation: an app that Apple removes from the store stops the build until it is archived.
 		if let loadedAppStoreInfo {
 			let unknownIDErrors = apps.filter { !$0.isArchived }.compactMap { app -> ContentError? in
 				guard
 					let id = app.appStoreID,
-					loadedAppStoreInfo[id] == nil
+					loadedAppStoreInfo.missingIDs.contains(id)
 				else {
 					return nil
 				}
@@ -667,7 +694,7 @@ public struct SiteContent: Sendable {
 
 		var content = self
 		content.appData = await AppData(
-			appStoreInfo: loadedAppStoreInfo ?? [:],
+			appStoreInfo: loadedAppStoreInfo?.records ?? [:],
 			gumroadProducts: gumroadProducts,
 			appcasts: appcasts,
 			appStoreReviews: appStoreReviews,
@@ -762,6 +789,14 @@ extension SiteContent {
 	*/
 	var listedApps: [App] {
 		apps.filter(\.isListed)
+	}
+
+	/**
+	The macOS versions with an older download for a listed app, newest first. The older downloads page and the site search (``SiteSearch/Index``) have a section for each.
+	*/
+	var macOSVersionsWithOlderDownloads: [MacOSVersion] {
+		let versions = Set(listedApps.flatMap(\.olderVersions).map(\.macOS))
+		return MacOSVersion.allCases.reversed().filter(versions.contains)
 	}
 
 	/**
@@ -883,10 +918,17 @@ extension SiteContent {
 	}
 
 	/**
-	The sale that the app is in on the day of the build, for the note on its page: a sale of a page (``MarkdownPage/sales(on:project:)``), like the discounts page, that links to the page of the app or to its product on Gumroad (``Sale/includes(_:)``), so only a paid and active app.
+	The published guide topics, with the same guides for the index, topic pages, and Markdown export.
+	*/
+	var guideTopicGroups: [Guide.TopicGroup<Guide.Resolved>] {
+		Guide.TopicGroup.grouping(guides, by: \.guide.frontmatter.topic)
+	}
+
+	/**
+	The sale that the app is in on the day of the build, for the note on its page: a sale of a page (``MarkdownPage/sales``), like the discounts page, that links to the page of the app or to its product on Gumroad (``Sale/includes(_:)``), so only a paid and active app.
 	*/
 	func sale(of app: App) -> Sale? {
-		pages.flatMap { $0.sales(on: today, project: project) }.first { $0.includes(app) }
+		pages.lazy.flatMap(\.sales).first { $0.includes(app) }
 	}
 
 	/**
@@ -931,7 +973,7 @@ extension SiteContent {
 			return nil
 		}
 
-		return draftFiles[path]
+		return drafts.file(at: path)
 	}
 
 	func page(_ path: RoutePath) -> MarkdownPage? {

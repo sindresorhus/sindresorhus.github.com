@@ -149,20 +149,20 @@ struct SuggestedQuestionTests {
 		let content = try await SiteContent.website
 		let site = Site(content: content)
 		let index = SiteSearch.Index(site: site)
-		let entries = Dictionary(uniqueKeysWithValues: index.groups.map { group in (group.title, group.entries.map(\.url.description)) })
+		let entries = Dictionary(uniqueKeysWithValues: index.groups.map { group in (group.kind, group.entries.map(\.url.description)) })
 
-		#expect(entries["Guides"]?.contains("/guides/open-files-with-enter-finder-mac") == true)
-		#expect(entries["Questions"]?.contains("/dato#missing-calendars") == true)
-		#expect(entries["Questions"]?.contains("/apps/faq#refund") == true)
+		#expect(entries[.guides]?.contains("/guides/open-files-with-enter-finder-mac") == true)
+		#expect(entries[.questions]?.contains("/dato#missing-calendars") == true)
+		#expect(entries[.questions]?.contains("/apps/faq#refund") == true)
 		// A question with the own answer of an app is there for each app, not only for the first app with the same question.
-		#expect(entries["Questions"]?.contains("/dato#can-you-localize-the-app-into-my-language") == true)
-		#expect(entries["Pages"]?.contains("/apps/discounts") == true)
-		#expect(entries["Sections"]?.contains("/actions#url-scheme") == true)
-		#expect(entries["Tips"]?.contains("/aiko#batch") == true)
-		#expect(entries["Open Source"]?.contains("https://github.com/chalk/chalk") == true)
+		#expect(entries[.questions]?.contains("/dato#can-you-localize-the-app-into-my-language") == true)
+		#expect(entries[.pages]?.contains("/apps/discounts") == true)
+		#expect(entries[.sections]?.contains("/actions#url-scheme") == true)
+		#expect(entries[.tips]?.contains("/aiko#batch") == true)
+		#expect(entries[.openSource]?.contains("https://github.com/chalk/chalk") == true)
 		// The questions and the tips are in their own groups, not in the sections.
-		#expect(entries["Sections"]?.contains("/dato#missing-calendars") == false)
-		#expect(entries["Sections"]?.contains("/aiko#batch") == false)
+		#expect(entries[.sections]?.contains("/dato#missing-calendars") == false)
+		#expect(entries[.sections]?.contains("/aiko#batch") == false)
 
 		let source = try SiteSearch.script.source
 		// Only the matching, without the custom element, which needs a page, and without the imports, which a script that is not a module cannot have.
@@ -190,7 +190,7 @@ struct SuggestedQuestionTests {
 			context.setObject(query, forKeyedSubscript: "query" as NSString)
 			context.setObject(group, forKeyedSubscript: "group" as NSString)
 			context.setObject(page, forKeyedSubscript: "page" as NSString)
-			return context.evaluateScript("search(query, page).find(candidate => candidate.title === group)?.entries.map(entry => entry.url) ?? []")?.toArray() as? [String] ?? []
+			return context.evaluateScript("search(query, page).groups.find(candidate => candidate.title === group)?.entries.map(entry => entry.url) ?? []")?.toArray() as? [String] ?? []
 		}
 
 		// A title that starts with the query comes first, also for a word that is too short to be a word of the index.
@@ -201,7 +201,7 @@ struct SuggestedQuestionTests {
 		#expect(results(for: "zzzqqq", in: "Apps").isEmpty)
 		for query in ["-", "+", "/", "..."] {
 			context.setObject(query, forKeyedSubscript: "query" as NSString)
-			#expect(context.evaluateScript("search(query, '/').length")?.toInt32() == 0, "\(query)")
+			#expect(context.evaluateScript("search(query, '/').groups.length")?.toInt32() == 0, "\(query)")
 		}
 		// A whole match in the title of a later group is the top hit, before the app that only matches by its subtitle.
 		#expect(results(for: "convert a video to a gif", in: "Top Hit") == ["/guides/convert-video-to-gif-mac"])
@@ -209,8 +209,24 @@ struct SuggestedQuestionTests {
 		#expect(results(for: "missing", in: "Questions", on: "/dato").first?.hasPrefix("/dato#") == true)
 		// Without a match, the app with the closest name, for a word too short to correct.
 		#expect(results(for: "daot", in: "App with the Closest Name") == ["/dato"])
+		#expect(context.evaluateScript("""
+		const closestApp = search('daot', '/');
+		closestApp.fallback === 'closest' && closestApp.effectiveQuery === 'daot' && closestApp.queryWords.length === 0;
+		""")?.toBool() == true)
+
+		// The matcher finds the apps by their identity, wherever the group appears.
+		let closestWithReorderedGroups = context.evaluateScript("""
+		const reorderedIndex = {...index, groups: index.groups.toReversed()};
+		const reorderedSearch = searchMatcher(reorderedIndex, {...wordMatcher(reorderedIndex), closest, searchKey});
+		reorderedSearch('daot', '/').groups[0]?.entries[0]?.url;
+		""")?.toString()
+		#expect(closestWithReorderedGroups == "/dato")
 		// A typo in a word of 5 or more letters is corrected to the closest word of the index, but not a word that the visitor is still typing.
 		#expect(results(for: "calender", in: "Apps").contains("/menu-bar-calendar"))
+		#expect(context.evaluateScript("""
+		const corrected = search('calender', '/');
+		corrected.effectiveQuery === 'calendar' && corrected.queryWords.includes('calendar') && corrected.fallback === undefined;
+		""")?.toBool() == true)
 		#expect(results(for: "gifksi", in: "Apps").first == "/gifski")
 		// A name with a hyphen or a short part in any spelling.
 		#expect(results(for: "p limit", in: "Top Hit") == ["https://github.com/sindresorhus/p-limit"])
@@ -220,10 +236,10 @@ struct SuggestedQuestionTests {
 		#expect(results(for: "e-mail", in: "Pages").contains("/guides/browsers-links-and-email"))
 		// A word that the query does not have as it is, like a word without its apostrophe, is not corrected, as the text of the correction would not show it.
 		context.setObject("calender's", forKeyedSubscript: "query" as NSString)
-		#expect(context.evaluateScript("search(query, '/').some(group => group.correctedQuery !== undefined)")?.toBool() == false)
+		#expect(context.evaluateScript("search(query, '/').effectiveQuery === query")?.toBool() == true)
 		// A correction is kept only when the corrected query matches, so “water” is not “later” in results of some of the words.
 		context.setObject("remind me to drink water", forKeyedSubscript: "query" as NSString)
-		#expect(context.evaluateScript("search(query, '/').some(group => group.correctedQuery !== undefined)")?.toBool() == false)
+		#expect(context.evaluateScript("search(query, '/').effectiveQuery === query")?.toBool() == true)
 		// A joined name in a title is a title match, like a plain word, so “wifi” finds the guides with “Wi-Fi” in their titles first.
 		#expect(results(for: "wifi", in: "Guides").first?.contains("wi-fi") == true, "\(results(for: "wifi", in: "Guides"))")
 		// The marks in the titles allow a hyphen between the letters, like the joined words.
@@ -234,12 +250,12 @@ struct SuggestedQuestionTests {
 		// Search can open the FAQ section itself by its acronym or its full name, in either word order and with a typo.
 		for query in ["velja faq", "faq for velja", "velja frequently asked questions", "vleja faq"] {
 			context.setObject(query, forKeyedSubscript: "query" as NSString)
-			#expect(context.evaluateScript("search(query, '/')[0]?.entries[0]?.url")?.toString() == "/velja#faq", "\(query)")
+			#expect(context.evaluateScript("search(query, '/').groups[0]?.entries[0]?.url")?.toString() == "/velja#faq", "\(query)")
 		}
 
 		#expect(results(for: "faq for ai actions", in: "Sections", on: "/actions").first == "/ai-actions#faq")
 		context.setObject("faq", forKeyedSubscript: "query" as NSString)
-		#expect(context.evaluateScript("search(query, '/')[0]?.entries[0]?.url")?.toString() == "/apps/faq")
+		#expect(context.evaluateScript("search(query, '/').groups[0]?.entries[0]?.url")?.toString() == "/apps/faq")
 		// “Key” matches “Keys” more closely than “Keyboard”.
 		#expect(results(for: "mac key keyboard", in: "Guides").first == "/guides/toggle-function-keys-shortcut-mac")
 		// A guide by the name of its Terminal command, and the older versions by the number of a macOS version.
@@ -249,6 +265,16 @@ struct SuggestedQuestionTests {
 		#expect(results(for: "change default browser", in: "Top Hit") == ["/guides/change-default-browser-mac"])
 		// When no entry has all the words, the entries with the most of them.
 		#expect(results(for: "screenshot location", in: "Guides").contains("/guides/change-screenshot-location-mac"))
+		#expect(context.evaluateScript("""
+		const partialIndex = {...index, groups: [{kind: 'guides', title: 'Guides', entries: [{title: 'Calendar', words: ['calendar'], url: '/calendar'}]}]};
+		const partialSearch = searchMatcher(partialIndex, {...wordMatcher(partialIndex), closest, searchKey});
+		const partial = partialSearch('calender qxz', '/');
+		partial.fallback === undefined && partial.groups.length === 0 && partial.effectiveQuery === 'calender qxz';
+		""")?.toBool() == true)
+		#expect(context.evaluateScript("""
+		const matched = partialSearch('calendar qxz', '/');
+		matched.fallback === 'partial' && matched.groups[0].entries[0].url === '/calendar' && matched.queryWords.includes('calendar');
+		""")?.toBool() == true)
 
 		#expect(context.exception == nil, "\(context.exception?.toString() ?? "")")
 	}

@@ -145,8 +145,8 @@ struct ExternalDataDecodingTests {
 		let app = try await App(publicationDate: "2026-01-01", frontmatter: "releasesRepository: 'sindresorhus/test'")
 		let info = try AppStoreInfo(json: #"{"trackId":123,"version":"2.0","currentVersionReleaseDate":"2025-12-31T00:00:00Z"}"#)
 		let listing = AppListing(app: app, appStoreInfo: info, releases: [
-			GitHubRelease(tagName: "v1.0", publishedAt: Date(year: 2026, month: 1, day: 1), notes: .empty),
-			GitHubRelease(tagName: "v3.0", publishedAt: Date(year: 2026, month: 10, day: 1), notes: .empty),
+			GitHubRelease(tag: "v1.0", publishedAt: Date(year: 2026, month: 1, day: 1), notes: .empty),
+			GitHubRelease(tag: "v3.0", publishedAt: Date(year: 2026, month: 10, day: 1), notes: .empty),
 		])
 		let candidates = listing.versionReleases
 

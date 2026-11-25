@@ -833,7 +833,7 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 	#small = this.#smallCanvas.getContext('2d');
 
 	// My video: a drawing of me with my headset, in my room with the unicorn poster, or the real webcam of the visitor, made small and blocky.
-	#webcam = {stream: undefined, video: undefined, isAsking: false};
+	#webcam;
 
 	#webcamCanvas = new OffscreenCanvas(160, 120);
 
@@ -945,7 +945,7 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 	// File Transfer: the photo of Pusen over a modem, which shares the line with the video, so it goes faster with the video paused. A BMP is stored from the bottom up, so it appears from the bottom.
 	#photoSource = new OffscreenCanvas(80, 60);
 
-	#transfer = {run: 0, isActive: false, direction: 'in'};
+	#transfer;
 
 	// The window: the directory logs on when NetMeeting opens the first time, and everything waits while it is closed, off the screen, or the tab is hidden.
 	#hasOpened = false;
@@ -1016,13 +1016,13 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 		}
 
 		this.on(this.parts.webcam, 'click', async () => {
-			if (this.#webcam.stream) {
+			if (this.#webcam?.srcObject) {
 				this.#stopWebcam();
 				this.say('Your webcam is off. Mormor sees the drawing of Sindre again.');
 				return;
 			}
 
-			if (this.#webcam.isAsking) {
+			if (this.#webcam) {
 				return;
 			}
 
@@ -1041,34 +1041,41 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 			const video = document.createElement('video');
 			video.muted = true;
 			video.playsInline = true;
-			this.#webcam.isAsking = true;
-			let stream;
+			this.#webcam = video;
 
 			try {
-				stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 160}, height: {ideal: 120}}, audio: false});
+				const stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 160}, height: {ideal: 120}}, audio: false});
+
+				// The call could have ended, or NetMeeting gone out of sight, while the browser asked.
+				if (this.#webcam === video && !this.isVisible) {
+					this.#stopWebcam();
+				}
+
+				if (this.#webcam !== video) {
+					stopTracks(stream);
+					return;
+				}
+
 				video.srcObject = stream;
 				await video.play();
 			} catch {
-				stopTracks(stream);
-				this.say('No webcam, or the browser said no. Mormor sees the drawing of Sindre.');
-				return;
-			} finally {
-				this.#webcam.isAsking = false;
-			}
+				if (this.#webcam === video) {
+					this.#stopWebcam();
+					this.say('No webcam, or the browser said no. Mormor sees the drawing of Sindre.');
+				}
 
-			// The call could have ended, or NetMeeting gone out of sight, while the browser asked.
-			if (token !== this.#call.token || !this.isVisible) {
-				stopTracks(stream);
-				this.say('The webcam stays off: the call ended, or NetMeeting went out of sight.');
 				return;
 			}
 
-			this.#webcam.stream = stream;
-			this.#webcam.video = video;
+			if (this.#webcam !== video) {
+				return;
+			}
+
 			this.parts.webcam.setAttribute('aria-pressed', 'true');
 			this.parts.webcam.setAttribute('aria-label', 'Stop my real webcam');
 			this.parts.localVideo.setAttribute('aria-label', 'My video: your real webcam, 160 × 120, in blocks');
-			this.#drawLocal();			this.say('Your real webcam is on, at 160 × 120, like a QuickCam of 1999.');
+			this.#drawLocal();
+			this.say('Your real webcam is on, at 160 × 120, like a QuickCam of 1999.');
 			this.#queueLine(token, 'OH! Now I see the real you! You need a haircut. And some sleep.');
 		});
 
@@ -1118,9 +1125,10 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 				return;
 			}
 
+			const token = this.#call.token;
 			const answer = await this.ask({icon: '❓', text: 'Mormor did not say ha det yet. Do you want to hang up on your grandmother?', buttons: ['Yes', 'No'], opener: this.parts.hangUp});
 
-			if (answer !== 'Yes' || this.#call.state !== 'connected') {
+			if (answer !== 'Yes' || token !== this.#call.token) {
 				return;
 			}
 
@@ -1357,9 +1365,15 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 		drawPhoto(this.#photoSource);
 
 		this.on(this.parts.transferCancel, 'click', () => {
+			const transfer = this.#transfer;
+
+			if (!transfer) {
+				return;
+			}
+
 			this.#failTransfer('You cancelled it.');
 			this.say('You cancelled the transfer.');
-			this.#queueLine(this.#call.token, this.#transfer.direction === 'in' ? 'Oh, it stopped. Ask about Pusen again, and I will send him again.' : 'Oh, it stopped. Was it something nice? Send it again, dear.');
+			this.#queueLine(this.#call.token, transfer.direction === 'in' ? 'Oh, it stopped. Ask about Pusen again, and I will send him again.' : 'Oh, it stopped. Was it something nice? Send it again, dear.');
 		});
 
 		this.on(this.parts.sendFile, 'click', async () => {
@@ -1370,14 +1384,15 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 			const isOpen = this.#toolPanels.get('transfer').hidden;
 			this.#setTool('transfer', isOpen);
 
-			if (!isOpen || this.#transfer.isActive) {
+			if (!isOpen || this.#transfer) {
 				return;
 			}
 
+			const token = this.#call.token;
 			const answer = await this.ask({title: 'Send File', icon: '📁', text: 'Send ROCKY.BMP to Mormor? It is a photo of Rocky, my pet rock. 58 KB.', buttons: ['Send', 'Cancel'], opener: this.parts.sendFile});
 
 			if (answer === 'Send') {
-				inBackground(this.#startTransfer(this.#call.token, 'out'));
+				inBackground(this.#startTransfer(token, 'out'));
 			}
 		});
 
@@ -1407,8 +1422,7 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 		if (!isVisible) {
 			this.#stopSpeaking();
 
-			if (this.#webcam.stream) {
-				this.#stopWebcam();
+			if (this.#stopWebcam()) {
 				this.say('Your webcam turned off, as NetMeeting was out of sight. Press the camera button to turn it on again.');
 			}
 
@@ -1786,8 +1800,10 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 	}
 
 	#drawLocal() {
-		if (this.#webcam.video && this.#webcam.video.readyState >= 2) {
-			this.#webcamContext.drawImage(this.#webcam.video, 0, 0, 160, 120);
+		const video = this.#webcam;
+
+		if (video && video.readyState >= 2) {
+			this.#webcamContext.drawImage(video, 0, 0, 160, 120);
 			this.#pixelate(this.#webcamCanvas, this.#localContext);
 			return;
 		}
@@ -1797,13 +1813,20 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 	}
 
 	#stopWebcam() {
-		stopTracks(this.#webcam.stream);
-		this.#webcam.stream = undefined;
-		this.#webcam.video = undefined;
+		const video = this.#webcam;
+		this.#webcam = undefined;
+
+		if (!video?.srcObject) {
+			return false;
+		}
+
+		stopTracks(video.srcObject);
+		video.srcObject = null;
 		this.parts.webcam.setAttribute('aria-pressed', 'false');
 		this.parts.webcam.setAttribute('aria-label', 'Use my real webcam');
 		this.parts.localVideo.setAttribute('aria-label', 'My video: a drawing of Sindre');
 		this.#drawLocal();
+		return true;
 	}
 
 	#videoFrame() {
@@ -2226,7 +2249,7 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 		this.#call.seconds++;
 		this.parts.callInfo.textContent = `In a call with Mormor ${clock(this.#call.seconds)}`;
 
-		if (this.#call.seconds >= 160 && !this.#hasMammaPickedUp && !this.#call.isSayingGoodbye && !this.#transfer.isActive) {
+		if (this.#call.seconds >= 160 && !this.#hasMammaPickedUp && !this.#call.isSayingGoodbye && !this.#transfer) {
 			inBackground(this.#mammaPicksUp());
 		}
 	}
@@ -2685,24 +2708,25 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 	}
 
 	#failTransfer(reason) {
-		if (!this.#transfer.isActive) {
+		const transfer = this.#transfer;
+
+		if (!transfer) {
 			return;
 		}
 
-		this.#transfer.run++;
-		this.#transfer.isActive = false;
+		this.#transfer = undefined;
 		this.parts.transferCancel.disabled = true;
-		this.parts.transferInfo.textContent = `The transfer of ${files[this.#transfer.direction].name} failed. ${reason}`;
+		this.parts.transferInfo.textContent = `The transfer of ${files[transfer.direction].name} failed. ${reason}`;
 	}
 
 	async #startTransfer(token, direction) {
-		if (this.#transfer.isActive || this.#call.state !== 'connected') {
+		if (this.#transfer || token !== this.#call.token || this.#call.state !== 'connected') {
 			return;
 		}
 
-		const run = ++this.#transfer.run;
 		const file = files[direction];
-		Object.assign(this.#transfer, {isActive: true, direction});
+		const transfer = {direction};
+		this.#transfer = transfer;
 		this.#setTool('transfer', true);
 		this.parts.transferName.textContent = direction === 'in' ? `Receiving ${file.name} from Mormor` : `Sending ${file.name} to Mormor`;
 		this.parts.transferCancel.disabled = false;
@@ -2725,7 +2749,7 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 		while (received < file.size) {
 			await this.#during(token, 250);
 
-			if (run !== this.#transfer.run) {
+			if (transfer !== this.#transfer) {
 				return;
 			}
 
@@ -2752,7 +2776,7 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 			}
 		}
 
-		this.#transfer.isActive = false;
+		this.#transfer = undefined;
 		this.parts.transferCancel.disabled = true;
 		this.parts.transferProgress.style.width = '100%';
 

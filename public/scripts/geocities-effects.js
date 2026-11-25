@@ -32,29 +32,31 @@ let taskStatus;
 
 const showStatus = () => {
 	const scrolled = scrollingMessage.slice(scrollOffset) + scrollingMessage.slice(0, scrollOffset);
-	statusText.textContent = linkStatus ?? taskStatus ?? (reducedMotion.matches ? 'Document: Done' : scrolled);
+	statusText.textContent = linkStatus ?? taskStatus?.message ?? (reducedMotion.matches ? 'Document: Done' : scrolled);
 };
 
 const setTaskStatus = message => {
-	taskStatus = message;
+	taskStatus = {message};
 	showStatus();
+	return taskStatus;
 };
 
 // Clears the message of a task, unless another task has replaced it, like Back during Reload.
-const clearTaskStatus = message => {
-	if (taskStatus === message) {
-		setTaskStatus(undefined);
+const clearTaskStatus = status => {
+	if (taskStatus === status) {
+		taskStatus = undefined;
+		showStatus();
 	}
 };
 
 // Shows the message while the task runs.
 const withTaskStatus = async (message, task) => {
-	setTaskStatus(message);
+	const status = setTaskStatus(message);
 
 	try {
 		return await task();
 	} finally {
-		clearTaskStatus(message);
+		clearTaskStatus(status);
 	}
 };
 
@@ -109,9 +111,10 @@ document.addEventListener('focusout', () => {
 const throbber = document.querySelector('#geocities-navigator-throbber');
 let busyCount = 0;
 let scrollTimer;
+let reloadAnimation;
 
 const showThrobber = () => {
-	if (busyCount > 0 || scrollTimer !== undefined) {
+	if (busyCount > 0 || scrollTimer !== undefined || reloadAnimation) {
 		throbber.dataset.state = 'loading';
 	} else {
 		delete throbber.dataset.state;
@@ -185,28 +188,46 @@ const reloadSteps = [
 	['Transferring data from www.geocities.com (91%)…', 91],
 	['Document: Done', 100],
 ];
-let isReloading = false;
+const stopReload = () => {
+	reloadAnimation?.cancel();
+	reloadAnimation = undefined;
+	statusProgress.style.width = '0';
+	showThrobber();
+};
 
-const reload = () => whileBusy(async () => {
-	isReloading = true;
+const reload = async () => {
+	if (reloadAnimation) {
+		return;
+	}
+
 	const fade = panel.animate([{opacity: 1}, {opacity: 0.1}], {duration: 300, fill: 'forwards'});
+	reloadAnimation = fade;
+	showThrobber();
+	let status;
 
 	for (const [message, percent] of reloadSteps) {
-		setTaskStatus(message);
+		status = setTaskStatus(message);
 		statusProgress.style.width = `${percent}%`;
 		// The connection is the slow part, like on a real modem.
 		await wait(percent < 20 ? 700 : 450);
+
+		if (reloadAnimation !== fade) {
+			return;
+		}
 	}
 
 	startGIFs();
 	fade.reverse();
-	await fade.finished;
-	fade.cancel();
-	statusProgress.style.width = '0';
-	clearTaskStatus(reloadSteps.at(-1)[0]);
-	isReloading = false;
+	await fade.finished.catch(() => {});
+
+	if (reloadAnimation !== fade) {
+		return;
+	}
+
+	stopReload();
+	clearTaskStatus(status);
 	showToast('Reloaded! It looks exactly the same, which is how you know it worked.');
-});
+};
 
 // Search jumps to a random part of the page, like “I’m Feeling Lucky”, and lights up its heading.
 const searchLucky = async () => {
@@ -311,11 +332,7 @@ const toolbarActions = {
 		await whileBusy(() => withTaskStatus('Going forward to the year 2000…', () => wait(800)));
 		showToast('The future is not available yet. Please try again on January 1, 2000.');
 	},
-	reload() {
-		if (!isReloading) {
-			reload();
-		}
-	},
+	reload,
 	home() {
 		welcome.scrollIntoView({behavior: reducedMotion.matches ? 'instant' : 'smooth'});
 		welcome.focus({preventScroll: true});
@@ -332,6 +349,7 @@ const toolbarActions = {
 		showToast(isLocked ? 'Security is off again. Go wild.' : 'This page is now protected by 40-bit encryption. A Pentium II cracks it in about a week, so your secrets are safe until next Friday.');
 	},
 	stop() {
+		stopReload();
 		const count = stopGIFs();
 		withTaskStatus('Transfer interrupted!', () => wait(3000));
 		showToast(`Transfer interrupted! ${count} GIFs stopped. Press Reload to start them again.`);

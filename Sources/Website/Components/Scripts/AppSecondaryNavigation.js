@@ -37,7 +37,8 @@ class AppSecondaryNavigation extends HTMLElement {
 
 		const visibleRatio = 0.1;
 
-		this.#observer(([entry]) => {
+		this.#observer(entries => {
+			const entry = entries.at(-1);
 			// Only when the hero is above the view, not below it, like after opening a link to a section further down.
 			const isScrolledAway = entry.intersectionRatio < visibleRatio && entry.boundingClientRect.top < 0;
 			header.toggleAttribute('data-app-hero-scrolled-away', isScrolledAway);
@@ -66,15 +67,19 @@ class AppSecondaryNavigation extends HTMLElement {
 			headings.push(panel);
 		}
 
-		// The menu of the site header has the sections on phones, and marks the same section when it opens.
+		// The site header menu shows the same section links on phones. Mark the current section in both menus as it changes.
 		const header = this.closest('site-header');
+		const mobileLinks = header ? partList(header, 'sectionLink') : [];
+		const footer = document.getElementById('site-footer');
 
 		// The area above the scroll padding is behind the header. A heading above a line a little below it has been scrolled past, which includes a heading that a section link scrolled to.
-		const line = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 20;
-		let isAtEnd = false;
+		let line;
 
 		const update = () => {
-			// At the end of the page, the last section may be too short to scroll past the header. On a page with the box to get the app, the last boundary is the box, which has no link, so no section is marked there. The position is read here, not from the observer entries, as a jump, like with the Home key, can move a heading past the line without an entry for it.
+			// Read both boundaries when updating. A jump, like with the Home key, can move headings past the line without an entry, and the footer observer can report its new position after scroll completion.
+			const footerBounds = footer?.getBoundingClientRect();
+			const isAtEnd = footerBounds && footerBounds.top <= document.documentElement.clientHeight && footerBounds.bottom >= 0;
+			// At the end of the page, the last section may be too short to scroll past the header. On a page with the box to get the app, the last boundary is the box, which has no link, so no section is marked there.
 			const activeHeading = isAtEnd ? headings.at(-1) : headings.findLast(heading => heading.getBoundingClientRect().top < line);
 
 			const currentLink = activeHeading && links.find(link => headingOf.get(link) === activeHeading);
@@ -83,34 +88,42 @@ class AppSecondaryNavigation extends HTMLElement {
 				link.ariaCurrent = link === currentLink ? 'location' : null;
 			}
 
-			if (!header) {
-				return;
-			}
-
-			if (currentLink) {
-				header.dataset.currentSection = currentLink.hash;
-			} else {
-				delete header.dataset.currentSection;
+			for (const link of mobileLinks) {
+				link.ariaCurrent = link.hash === currentLink?.hash ? 'location' : null;
 			}
 		};
 
-		// The observer only says when to update. The threshold of 1 also reports a heading when its top passes the line, not only when all of it has. A section link scrolls the heading to the scroll padding, where it can stop with its top above the line and its bottom below it.
-		const headingObserver = this.#observer(update, {rootMargin: `-${line}px 0px 0px 0px`, threshold: [0, 1]});
+		const {signal} = this.#abortController;
+		let headingObserver;
+		const observeHeadings = () => {
+			// A short screen has no sticky header. A resize can change that, and an observer's root margin cannot be changed in place.
+			const newLine = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 20;
+
+			if (line === newLine) {
+				return;
+			}
+
+			line = newLine;
+			headingObserver?.disconnect();
+			// The observer only says when to update. The threshold of 1 also reports a heading when its top passes the line, not only when all of it has. A section link scrolls the heading to the scroll padding, where it can stop with its top above the line and its bottom below it.
+			headingObserver = new IntersectionObserver(update, {rootMargin: `-${line}px 0px 0px 0px`, threshold: [0, 1]});
+
+			for (const heading of headings) {
+				headingObserver.observe(heading);
+			}
+
+			update();
+		};
+
+		observeHeadings();
+		addEventListener('resize', observeHeadings, {signal});
+		signal.addEventListener('abort', () => headingObserver.disconnect(), {once: true});
 
 		// A jump can move every heading without changing whether it is in the area, so there is no observer entry.
-		addEventListener('scrollend', update, {signal: this.#abortController.signal});
-
-		for (const heading of headings) {
-			headingObserver.observe(heading);
-		}
-
-		const footer = document.getElementById('site-footer');
+		addEventListener('scrollend', update, {signal});
 
 		if (footer) {
-			this.#observer(([entry]) => {
-				isAtEnd = entry.isIntersecting;
-				update();
-			}).observe(footer);
+			this.#observer(update).observe(footer);
 		}
 	}
 }

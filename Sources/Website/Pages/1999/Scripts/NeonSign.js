@@ -7,7 +7,6 @@ class GeoCitiesNeonSign extends GeoCitiesElement {
 		const signLetters = [...sign.querySelectorAll('[aria-hidden] > span')].filter(letter => /\p{L}/u.test(letter.textContent));
 		// The d of “Sindre’s” has a bad tube, so it flickers more than the others.
 		const weakLetter = signLetters[3];
-		let isSignVisible = false;
 		let quietUntil = 0;
 		let isSputtering = false;
 		let fallenLetter;
@@ -15,55 +14,72 @@ class GeoCitiesNeonSign extends GeoCitiesElement {
 		let kickOutcomes = [];
 		let lastKickOutcome;
 
-		const flickerLetter = async letter => {
-			letter.dataset.state = 'off';
-			await this.wait(randomBetween(50, 120));
+		// The pending step owns both the timer and the cleanup of a dark letter.
+		let cancelFlicker;
 
-			if (letter !== fallenLetter) {
-				delete letter.dataset.state;
-			}
+		const afterFlickerDelay = (delay, callback, restore) => {
+			const timer = this.timeout(delay, () => {
+				cancelFlicker = undefined;
+				restore?.();
+				callback();
+			});
+
+			cancelFlicker = () => {
+				timer.cancel();
+				cancelFlicker = undefined;
+				restore?.();
+			};
 		};
-
-		// Whether a flicker is waiting or running, so there is only one chain of them.
-		let isFlickering = false;
 
 		// The next flicker, only while the sign is in view. The chain stops when it leaves the view, and starts again when it comes back.
 		const scheduleFlicker = () => {
-			isFlickering = isSignVisible;
-
-			if (isFlickering) {
-				this.timeout(randomBetween(900, 3000), flicker);
+			if (visibility.isVisible && !isSputtering && !cancelFlicker) {
+				afterFlickerDelay(randomBetween(900, 3000), flicker);
 			}
 		};
 
-		const flicker = async () => {
-			if (!this.reducedMotion && !isSputtering && Date.now() > quietUntil) {
-				const letter = Math.random() < 0.5 ? weakLetter : randomItem(signLetters);
-
-				if (letter !== fallenLetter) {
-					await flickerLetter(letter);
-
-					// Sometimes it flickers twice, but never fast enough to flash.
-					if (Math.random() < 0.4) {
-						await this.wait(250);
-						await flickerLetter(letter);
-					}
-				}
-			}
-
-			scheduleFlicker();
-		};
-
-		this.watchVisibility(sign, isVisible => {
-			isSignVisible = isVisible;
-
-			if (isVisible && !isFlickering) {
+		const flickerLetter = (letter, callback) => {
+			if (letter === fallenLetter) {
 				scheduleFlicker();
+				return;
+			}
+
+			letter.dataset.state = 'off';
+			afterFlickerDelay(randomBetween(50, 120), callback, () => {
+				if (letter !== fallenLetter) {
+					delete letter.dataset.state;
+				}
+			});
+		};
+
+		const flicker = () => {
+			if (this.reducedMotion || Date.now() <= quietUntil) {
+				scheduleFlicker();
+				return;
+			}
+
+			const letter = Math.random() < 0.5 ? weakLetter : randomItem(signLetters);
+			flickerLetter(letter, () => {
+				// Sometimes it flickers twice, but never fast enough to flash.
+				if (Math.random() < 0.4) {
+					afterFlickerDelay(250, () => flickerLetter(letter, scheduleFlicker));
+				} else {
+					scheduleFlicker();
+				}
+			});
+		};
+
+		const visibility = this.watchVisibility(sign, isVisible => {
+			if (isVisible) {
+				scheduleFlicker();
+			} else {
+				cancelFlicker?.();
 			}
 		});
 
 		// All the letters go dark, and come back on one by one, unless the visitor prefers reduced motion. Kicks wait until it is done, and the status says why.
 		const sputter = async () => {
+			cancelFlicker?.();
 			isSputtering = true;
 			this.say('Bzzzzt…');
 
@@ -84,6 +100,7 @@ class GeoCitiesNeonSign extends GeoCitiesElement {
 			}
 
 			isSputtering = false;
+			scheduleFlicker();
 		};
 
 		const kickResults = {

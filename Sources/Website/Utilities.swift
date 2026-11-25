@@ -414,7 +414,11 @@ enum Schema {
 		let thumbnailUrl: URL
 
 		let contentUrl: URL
-		let uploadDate: SOML.Date
+
+		/**
+		The first publication date and time in ISO 8601, with a time zone.
+		*/
+		let uploadDate: SOML.Instant
 	}
 
 	struct Offer: Encodable {
@@ -453,15 +457,15 @@ enum Schema {
 		The same validated and rounded rating that the page shows: the average of stars on a store, or the percentage of positive ratings on Setapp, on the 100-point scale that Setapp uses in its own structured data.
 		*/
 		init(rating: AppRating) {
+			self.ratingCount = rating.count
+
 			switch rating {
 			case .store(let rating):
 				self.ratingValue = rating.roundedAverage
-				self.ratingCount = rating.count
 			case .setapp(let rating):
 				self.ratingValue = Double(rating.percentPositive)
 				self.bestRating = 100
 				self.worstRating = 0
-				self.ratingCount = rating.count
 			}
 		}
 	}
@@ -626,13 +630,13 @@ extension Schema.SoftwareApplication {
 
 		// A video without its date, like in a test without git, is left out, as Google needs the date.
 		video = app.media.compactMap(\.video).compactMap { asset in
-			asset.uploadDate.map { date in
+			asset.uploadDate.flatMap(SOML.Instant.init).map { uploadDate in
 				Schema.VideoObject(
 					name: app.demoVideoTitle,
 					description: app.subtitle,
 					thumbnailUrl: asset.poster.absoluteURL,
 					contentUrl: asset.path.absoluteURL,
-					uploadDate: SOML.Date(date)
+					uploadDate: uploadDate
 				)
 			}
 		}
@@ -660,6 +664,20 @@ extension Schema.Review {
 	}
 }
 
+extension CGPath {
+	/**
+	A rectangular path with the same radius in each direction.
+	*/
+	static func roundedRect(_ rectangle: CGRect, cornerRadius: Double) -> Self {
+		Self(
+			roundedRect: rectangle,
+			cornerWidth: cornerRadius,
+			cornerHeight: cornerRadius,
+			transform: nil
+		)
+	}
+}
+
 extension CGColor {
 	/**
 	An sRGB color from a hex value, like `0x0F172A`.
@@ -675,6 +693,65 @@ extension CGColor {
 }
 
 extension CGImage {
+	enum BitmapFormat {
+		case grayscale8
+		case premultipliedRGBA8
+
+		var bytesPerPixel: Int {
+			switch self {
+			case .grayscale8: 1
+			case .premultipliedRGBA8: 4
+			}
+		}
+	}
+
+	/**
+	Draws the image into owned bytes, with no padding between rows. A size of `nil` uses the image's own dimensions.
+	*/
+	func bitmapBytes(
+		format: BitmapFormat,
+		size: PixelSize? = nil,
+		interpolationQuality: CGInterpolationQuality = .default
+	) -> [UInt8]? {
+		let width = size?.width ?? self.width
+		let height = size?.height ?? self.height
+		let (colorSpace, alpha): (CGColorSpace?, CGImageAlphaInfo) = switch format {
+		case .grayscale8: (CGColorSpaceCreateDeviceGray(), .none)
+		case .premultipliedRGBA8: (CGColorSpace(name: CGColorSpace.sRGB), .premultipliedLast)
+		}
+		let (bytesPerRow, rowOverflow) = width.multipliedReportingOverflow(by: format.bytesPerPixel)
+		let (byteCount, imageOverflow) = bytesPerRow.multipliedReportingOverflow(by: height)
+
+		guard
+			let colorSpace,
+			!rowOverflow,
+			!imageOverflow
+		else {
+			return nil
+		}
+
+		var pixels = [UInt8](repeating: 0, count: byteCount)
+		let drewImage = pixels.withUnsafeMutableBytes { buffer in
+			guard let context = CGContext(
+				data: buffer.baseAddress,
+				width: width,
+				height: height,
+				bitsPerComponent: 8,
+				bytesPerRow: bytesPerRow,
+				space: colorSpace,
+				bitmapInfo: alpha.rawValue
+			) else {
+				return false
+			}
+
+			context.interpolationQuality = interpolationQuality
+			context.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
+			return true
+		}
+
+		return drewImage ? pixels : nil
+	}
+
 	/**
 	The first image of a PNG or JPEG file, or `nil` when it cannot be read.
 	*/
@@ -717,42 +794,12 @@ extension CGImage {
 	The largest group by hue (one of 12) of the opaque, saturated pixels of a 32 × 32 copy of the image, where more saturated and brighter pixels count more, with the number of opaque pixels and of colored pixels. `nil` when the image cannot be drawn or has no colored pixels.
 	*/
 	private var vividHues: (largest: HueGroup, opaqueCount: Int, coloredCount: Int)? {
-		let side = 32
-		let bytesPerPixel = 4
-		let bytesPerRow = side * bytesPerPixel
-		var pixels = [UInt8](repeating: 0, count: side * bytesPerRow)
+		let format: BitmapFormat = .premultipliedRGBA8
 
-		guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
-			return nil
-		}
-
-		let drewImage = pixels.withUnsafeMutableBytes { buffer in
-			guard let context = CGContext(
-				data: buffer.baseAddress,
-				width: side,
-				height: side,
-				bitsPerComponent: 8,
-				bytesPerRow: bytesPerRow,
-				space: colorSpace,
-				bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-			) else {
-				return false
-			}
-
-			context.interpolationQuality = .medium
-			context.draw(
-				self,
-				in: CGRect(
-					x: 0,
-					y: 0,
-					width: side,
-					height: side
-				)
-			)
-			return true
-		}
-
-		guard drewImage else {
+		guard
+			let size = PixelSize(width: 32, height: 32),
+			let pixels = bitmapBytes(format: format, size: size, interpolationQuality: .medium)
+		else {
 			return nil
 		}
 
@@ -760,7 +807,7 @@ extension CGImage {
 		var opaqueCount = 0
 		var coloredCount = 0
 
-		for offset in stride(from: 0, to: pixels.count, by: bytesPerPixel) {
+		for offset in stride(from: 0, to: pixels.count, by: format.bytesPerPixel) {
 			let alpha = Double(pixels[offset + 3]) / 255
 
 			guard alpha > 0.9 else {

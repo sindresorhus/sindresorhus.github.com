@@ -2,7 +2,7 @@ import Elementary
 import SiteKit
 
 /**
-Links as quiet chips, with optional links to other pages or an overflow menu as the last chips (``LastChip``), like the section links of an app page and the app categories of the apps page. The menu has the chip variant. A link with the icon of an app (``LabeledLink/iconPath``) shows the icon before its title. The chips are centered rows of about the same length, and a page aligns them to the start with `textAlign(.leading)`. With `scrollsOnPhones`, the chips are one row that scrolls sideways on phones, like the many groups of a long page, and the links to other pages are the first chips of the row.
+Links as quiet chips, with optional links to other pages or an overflow menu as the last chips (``LastChip``), like the section links of an app page and the app categories of the apps page. The menu has the chip variant. A link with the icon of an app (``LabeledLink/icon``) shows the icon before its title. The chips are centered rows of about the same length, and a page aligns them to the start with `textAlign(.leading)`. With `scrollsOnPhones`, the chips are one row that scrolls sideways on phones, like the many groups of a long page, and the links to other pages are the first chips of the row.
 
 ```swift
 ChipNavigation(label: "App categories", links: AppCategory.chips.map(\.link), lastChip: .menu(OverflowMenu(label: "More app pages", groups: groups, variant: .chip)))
@@ -41,9 +41,9 @@ struct ChipNavigation: HTML {
 		nav {
 			for link in links {
 				// The icon of one of my apps is before its name, like the social links. It is decorative, so the name of the link stays the title.
-				if let iconPath = link.iconPath {
+				if let icon = link.icon {
 					Link(destination: link.destination) {
-						AppIcon(decorative: iconPath, jpegXL: link.iconJPEGXL, size: 20)
+						AppIcon(decorative: icon, size: 20)
 							.style(Styles.appIcon)
 
 						link.title

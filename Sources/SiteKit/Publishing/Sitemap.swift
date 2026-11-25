@@ -108,7 +108,7 @@ public struct Sitemap {
 			let url = try AbsoluteURL(validating: parsedURL).value
 			// The home page can be without its slash, like `https://sindresorhus.com`.
 			let path = url.path(percentEncoded: false)
-			return try RoutePath(validating: path.isEmpty ? "/" : path)
+			return try RoutePath(validatingDecodedPath: path.isEmpty ? "/" : path)
 		}
 	}
 
@@ -129,7 +129,7 @@ public struct Sitemap {
 
 				let lastModified = entry.lastModified.map { "<lastmod>\($0)</lastmod>" } ?? ""
 				let images = entry.images.map { "<image:image><image:loc>\($0.value.absoluteString.escapedForHTML)</image:loc></image:image>" }.joined()
-				let videos = entry.videos.map { "<video:video><video:thumbnail_loc>\($0.thumbnail.value.absoluteString.escapedForHTML)</video:thumbnail_loc><video:title>\($0.title.escapedForHTML)</video:title><video:description>\($0.description.escapedForHTML)</video:description><video:content_loc>\($0.content.value.absoluteString.escapedForHTML)</video:content_loc></video:video>" }.joined()
+				let videos = entry.videos.map { "<video:video><video:thumbnail_loc>\($0.thumbnail.value.absoluteString.escapedForHTML)</video:thumbnail_loc><video:title>\($0.title.escapedForSitemapText)</video:title><video:description>\($0.description.escapedForSitemapText)</video:description><video:content_loc>\($0.content.value.absoluteString.escapedForHTML)</video:content_loc></video:video>" }.joined()
 				return "<url><loc>\(page.path.absoluteURL(site: site).absoluteString.escapedForHTML)</loc>\(lastModified)\(images)\(videos)</url>"
 			}
 			.joined()
@@ -144,6 +144,24 @@ public struct Sitemap {
 				#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\#(entries)</urlset>"#
 			},
 		]
+	}
+}
+
+extension String {
+	/**
+	Escapes the text of a sitemap element and drops characters that XML 1.0 forbids.
+	*/
+	fileprivate var escapedForSitemapText: String {
+		let scalars = unicodeScalars.filter {
+			switch $0.value {
+			case 0x9, 0xA, 0xD, 0x20...0xD7FF, 0xE000...0xFFFD, 0x10000...0x10FFFF:
+				true
+			default:
+				false
+			}
+		}
+
+		return String(String.UnicodeScalarView(scalars)).escapedForHTML
 	}
 }
 

@@ -10,49 +10,40 @@ const vertexShader = `
 `;
 
 /**
-Draws the fragment shader over the whole canvas of the WebGL context, with `gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)`. It compiles and links the shaders, gives them the corners of the canvas, and calls `setUp(program)`, where the caller gets the locations of its uniforms and sets its other state, like blending. Returns `false` when the shaders do not compile on the device, like one without high precision.
+Prepares a program that draws the fragment shader over the whole canvas with `gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)`. It compiles and links the shaders and gives the program the corners of the canvas. Returns the program so the caller can set up its uniforms and other state, like blending. Returns `undefined` when the shaders do not compile on the device, like one without high precision.
 
-The GPU can lose the canvas, like after the device sleeps, which removes the program and all the state. Then it tells the browser that the page sets up the canvas again, so the browser gives it back when it can, and then it sets up everything again and calls `setUp(program)` again. The caller stops drawing on `webglcontextlost`, and starts again on `webglcontextrestored`, as its listener runs after the setup. If the shaders do not compile again, `setUp` is not called, so the caller can tell that the canvas is not set up, and stays as it is.
+The GPU can lose the canvas, like after the device sleeps. This removes the program and all the state. The caller stops drawing on `webglcontextlost` and prevents the default event action to request restoration. On `webglcontextrestored`, the caller creates a new program and sets up its state before drawing again.
 */
-export function startShader(gl, {fragment, setUp}) {
-	const start = () => {
-		const program = gl.createProgram();
-
-		for (const [type, source] of [[gl.VERTEX_SHADER, vertexShader], [gl.FRAGMENT_SHADER, fragment]]) {
-			const shader = gl.createShader(type);
-			gl.shaderSource(shader, source);
-			gl.compileShader(shader);
-			gl.attachShader(program, shader);
-		}
-
-		gl.linkProgram(program);
-
-		if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-			return false;
-		}
-
-		gl.useProgram(program);
-		gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-		const position = gl.getAttribLocation(program, 'position');
-		gl.enableVertexAttribArray(position);
-		gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-
-		setUp(program);
-		return true;
-	};
-
-	if (!start()) {
-		return false;
+export function createShaderProgram(gl, fragment) {
+	const program = gl.createProgram();
+	if (!program) {
+		return;
 	}
 
-	gl.canvas.addEventListener('webglcontextlost', event => {
-		event.preventDefault();
-	});
+	for (const [type, source] of [[gl.VERTEX_SHADER, vertexShader], [gl.FRAGMENT_SHADER, fragment]]) {
+		const shader = gl.createShader(type);
+		if (!shader) {
+			return;
+		}
 
-	gl.canvas.addEventListener('webglcontextrestored', start);
+		gl.shaderSource(shader, source);
+		gl.compileShader(shader);
+		gl.attachShader(program, shader);
+	}
 
-	return true;
+	gl.linkProgram(program);
+
+	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+		return;
+	}
+
+	gl.useProgram(program);
+	gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+	const position = gl.getAttribLocation(program, 'position');
+	gl.enableVertexAttribArray(position);
+	gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+	return program;
 }
 
 /**
@@ -92,8 +83,8 @@ export function shaderLoop(canvas, {frame, canRun, startTime = 0}) {
 		}
 	};
 
-	new IntersectionObserver(([entry]) => {
-		isOnScreen = entry.isIntersecting;
+	new IntersectionObserver(entries => {
+		isOnScreen = entries.at(-1).isIntersecting;
 		update();
 	}).observe(canvas);
 

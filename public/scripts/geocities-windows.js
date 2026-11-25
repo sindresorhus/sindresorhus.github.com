@@ -1995,7 +1995,7 @@ const iePage = document.querySelector('#geocities-win-ie-page');
 const ieStatus = document.querySelector('#geocities-win-ie-status');
 const ieProgress = document.querySelector('#geocities-win-ie-progress');
 const ieTemplates = Object.fromEntries([...ieWindow.querySelectorAll('[data-win-ie-template]')].map(template => [template.dataset.winIeTemplate, template]));
-const ie = {history: [], index: -1, run: 0};
+const ie = {history: [], index: -1, operation: undefined};
 
 const iePages = {
 	'about:home': ['home', 'Where do you want to go today?'],
@@ -2043,12 +2043,42 @@ const setLoading = isLoading => {
 	setBusy('ie', isLoading);
 };
 
-const loadPage = async address => {
-	const run = ++ie.run;
+const finishLoading = () => {
+	setLoading(false);
+	ieProgress.style.width = '0';
+};
+
+const finishIEOperation = () => {
+	const button = ie.operation?.button;
+	ie.operation = undefined;
+	finishLoading();
+
+	if (button?.disabled) {
+		setEnabled(button, true);
+	}
+};
+
+const startIEOperation = button => {
+	finishIEOperation();
+	const operation = {button};
+	ie.operation = operation;
+
+	if (button) {
+		setEnabled(button, false);
+	}
+
+	return operation;
+};
+
+const loadPage = async (address, operation) => {
+	if (operation !== ie.operation) {
+		return;
+	}
+
 	const [name, title] = iePages[address] ?? ['error', 'Cannot find server'];
 
 	if (name === 'home') {
-		setLoading(false);
+		finishIEOperation();
 		showPage(address, name, title);
 		ieStatus.textContent = 'Done';
 		return;
@@ -2062,35 +2092,51 @@ const loadPage = async address => {
 		ieProgress.style.width = `${percent}%`;
 		await wait(randomInteger(500, 1100));
 
-		if (run !== ie.run) {
+		if (operation !== ie.operation) {
 			return;
 		}
 	}
 
-	setLoading(false);
-	ieProgress.style.width = '0';
+	finishIEOperation();
 	showPage(address, name, title);
 };
 
 const go = address => {
+	// This navigation owns both its dial-up prompt and the eventual page load.
+	const operation = startIEOperation();
+
 	if (address === 'about:home' || dialUp.state === 'connected') {
-		loadPage(address);
+		loadPage(address, operation);
 		return;
 	}
 
 	ask({title: 'Dial-up Connection', icon: '📞', text: 'Select the service you want to connect to, and then enter your user name and password.\n\nConnect to: Telenor Internett\nUser name: sindre', buttons: ['Connect', 'Work Offline']}).then(answer => {
+		if (operation !== ie.operation) {
+			return;
+		}
+
 		if (answer === 'Connect') {
+			// A connection already in progress may have finished while the prompt was open.
+			if (dialUp.state === 'connected') {
+				loadPage(address, operation);
+				return;
+			}
+
 			// The Connect To window goes away when it connects, like in Windows, and Internet Explorer comes back to the front.
 			dialUp.onConnect = () => {
 				closeWindow('dialup');
-				loadPage(address);
+				loadPage(address, operation);
 			};
 
 			openWindow('dialup', ieAddress);
 			connectDialUp();
-		} else if (answer === 'Work Offline') {
-			showPage(address, 'offline', 'Web page unavailable while offline');
-			ieStatus.textContent = 'Working offline';
+		} else {
+			finishIEOperation();
+
+			if (answer === 'Work Offline') {
+				showPage(address, 'offline', 'Web page unavailable while offline');
+				ieStatus.textContent = 'Working offline';
+			}
 		}
 	});
 };
@@ -2120,9 +2166,7 @@ const ieActions = {
 		}
 	},
 	stop() {
-		ie.run++;
-		setLoading(false);
-		ieProgress.style.width = '0';
+		finishIEOperation();
 		ieStatus.textContent = 'Done';
 	},
 	refresh() {
@@ -2135,32 +2179,45 @@ const ieActions = {
 		go(ie.history[ie.index]);
 	},
 	async ram(button) {
-		setEnabled(button, false);
+		const operation = startIEOperation(button);
 
 		for (const megabytes of [1, 2, 3]) {
 			ieStatus.textContent = `Downloading RAM… ${megabytes} of 32 MB`;
 			await wait(1200);
+
+			if (operation !== ie.operation) {
+				return;
+			}
 		}
 
+		finishIEOperation();
 		ieStatus.textContent = 'Done';
-		setEnabled(button, true);
 		await ask({title: 'Download More RAM', icon: '❌', text: 'The RAM did not fit through the modem. Try a wider phone cord.', opener: button});
 	},
 	async update(button) {
-		setEnabled(button, false);
+		const operation = startIEOperation(button);
 		setLoading(true);
 
 		for (const number of [1, 2, 3]) {
 			ieStatus.textContent = `Installing update ${number} of 1,999…`;
 			ieProgress.style.width = `${number * 30}%`;
 			await wait(1000);
+
+			if (operation !== ie.operation) {
+				return;
+			}
 		}
 
-		setLoading(false);
-		ieProgress.style.width = '0';
+		finishLoading();
 		ieStatus.textContent = 'Done';
 		setEnabled(button, true);
 		const answer = await ask({title: 'Windows Update', icon: '❓', text: 'You must restart your computer before the new settings will take effect.\n\nDo you want to restart your computer now?', buttons: ['Yes', 'No'], opener: button});
+
+		if (operation !== ie.operation) {
+			return;
+		}
+
+		finishIEOperation();
 
 		if (answer === 'Yes') {
 			updateRestarts = 1;
@@ -2185,6 +2242,12 @@ ieWindow.addEventListener('click', event => {
 onOpen.ie = () => {
 	if (ie.history.length === 0) {
 		navigate('about:home');
+	}
+};
+
+onClose.ie = () => {
+	if (ie.operation?.button) {
+		ieActions.stop();
 	}
 };
 
@@ -2374,7 +2437,7 @@ const mediaProgress = document.querySelector('#geocities-win-media-progress');
 const mediaTime = document.querySelector('#geocities-win-media-time');
 const mediaStatus = document.querySelector('#geocities-win-media-status');
 const stillPath = mediaVideo.getAttribute('src');
-const media = {seconds: 0, timer: undefined, isBuffered: false, run: 0};
+const media = {seconds: 0, isBuffered: false, playback: undefined};
 const mediaLength = 15;
 
 const showMediaTime = () => {
@@ -2384,20 +2447,20 @@ const showMediaTime = () => {
 };
 
 const pauseMedia = (message = 'Paused') => {
-	clearInterval(media.timer);
-	media.timer = undefined;
-	media.run++;
+	clearInterval(media.playback?.interval);
+	media.playback = undefined;
 	mediaBuffering.hidden = true;
 	mediaVideo.src = stillPath;
 	announce(mediaStatus, message);
 };
 
 const playMedia = async () => {
-	if (media.timer) {
+	if (media.playback?.interval !== undefined) {
 		return;
 	}
 
-	const run = ++media.run;
+	const playback = {interval: undefined};
+	media.playback = playback;
 
 	if (!media.isBuffered) {
 		mediaBuffering.hidden = false;
@@ -2406,7 +2469,7 @@ const playMedia = async () => {
 			mediaBuffering.textContent = `Buffering… ${percent}%`;
 			await wait(450);
 
-			if (run !== media.run) {
+			if (playback !== media.playback) {
 				return;
 			}
 		}
@@ -2423,7 +2486,7 @@ const playMedia = async () => {
 		announce(mediaStatus, 'Playing DANCING BABY.AVI. Ooga chaka!');
 	}
 
-	media.timer = setInterval(() => {
+	playback.interval = setInterval(() => {
 		media.seconds = (media.seconds + 1) % (mediaLength + 1);
 		showMediaTime();
 	}, 1000);
@@ -2548,7 +2611,7 @@ function stopSound() {
 }
 
 const playRecording = () => {
-	if (recorder.recording) {
+	if (recorder.recording?.kind === 'capturing') {
 		return;
 	}
 
@@ -2584,61 +2647,84 @@ const playRecording = () => {
 };
 
 const stopRecording = () => {
-	recorder.isStarting = false;
+	const recording = recorder.recording;
 
-	if (recorder.recording?.state === 'recording') {
-		recorder.recording.stop();
+	if (recording?.kind === 'requesting') {
+		recorder.recording = undefined;
+	} else if (recording?.kind === 'capturing' && recording.mediaRecorder.state === 'recording') {
+		recording.mediaRecorder.stop();
 	}
 };
 
 // The recording goes through a MediaRecorder, and the sound that it makes is decoded back into samples for the effects.
 const record = async () => {
-	if (recorder.recording || recorder.isStarting) {
+	// A new recording can start while the previous sound is decoding.
+	if (recorder.recording && recorder.recording.kind !== 'decoding') {
 		return;
 	}
 
 	stopSound();
-	recorder.isStarting = true;
 
 	if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-		recorder.isStarting = false;
 		loadTada();
 		announce(soundStatus, 'This computer has no microphone. Here is TADA.WAV instead.');
 		return;
 	}
 
+	const request = {kind: 'requesting'};
+	recorder.recording = request;
 	let stream;
 
 	try {
 		stream = await navigator.mediaDevices.getUserMedia({audio: true});
 	} catch {
-		recorder.isStarting = false;
-		loadTada();
-		announce(soundStatus, 'No microphone, or you said no. Here is TADA.WAV instead.');
-		return;
-	}
-
-	// Stop, or closing the window, while the browser asked for the microphone cancels the recording.
-	if (!recorder.isStarting) {
-		for (const track of stream.getTracks()) {
-			track.stop();
+		if (recorder.recording === request) {
+			recorder.recording = undefined;
+			loadTada();
+			announce(soundStatus, 'No microphone, or you said no. Here is TADA.WAV instead.');
 		}
 
 		return;
 	}
 
-	recorder.isStarting = false;
+	const releaseStream = () => {
+		for (const track of stream.getTracks()) {
+			track.stop();
+		}
+	};
 
-	const context = audio();
-	const analyser = context.createAnalyser();
-	const input = context.createMediaStreamSource(stream);
-	input.connect(analyser);
+	// Stop, or closing the window, while the browser asked for the microphone cancels the recording.
+	if (recorder.recording !== request) {
+		releaseStream();
+		return;
+	}
+
+	stopSound();
+	let context;
+	let analyser;
+	let input;
+	let mediaRecorder;
+
+	try {
+		context = audio();
+		analyser = context.createAnalyser();
+		mediaRecorder = new MediaRecorder(stream);
+		input = context.createMediaStreamSource(stream);
+		input.connect(analyser);
+		mediaRecorder.start();
+	} catch {
+		recorder.recording = undefined;
+		releaseStream();
+		input?.disconnect();
+		announce(soundStatus, 'Could not start recording.');
+		return;
+	}
+
 	const samples = new Float32Array(analyser.fftSize);
-	const mediaRecorder = new MediaRecorder(stream);
 	const chunks = [];
 	const startedAt = performance.now();
 	let frame;
-	recorder.recording = mediaRecorder;
+	recorder.recording = {kind: 'capturing', mediaRecorder};
 
 	const draw = () => {
 		recorder.position = (performance.now() - startedAt) / 1000;
@@ -2657,31 +2743,39 @@ const record = async () => {
 	});
 
 	// Sound Recorder stops at 60 seconds, like the one of Windows 98, also in a hidden tab, where the frames stop.
-	const limit = setTimeout(() => {
-		mediaRecorder.stop();
-	}, 60_000);
+	const limit = setTimeout(stopRecording, 60_000);
 
 	mediaRecorder.addEventListener('stop', async () => {
 		clearTimeout(limit);
 		cancelAnimationFrame(frame);
 
-		for (const track of stream.getTracks()) {
-			track.stop();
+		releaseStream();
+		input.disconnect();
+
+		// The capture still owns its stream until this event, even after MediaRecorder.stop() changes its state.
+		const decoding = {kind: 'decoding'};
+		recorder.recording = decoding;
+		let buffer;
+		try {
+			buffer = await context.decodeAudioData(await new Blob(chunks, {type: mediaRecorder.mimeType}).arrayBuffer());
+		} catch {
+			// A recording that cannot be decoded falls back to TADA.WAV below.
 		}
 
-		input.disconnect();
+		if (recorder.recording !== decoding) {
+			return;
+		}
+
 		recorder.recording = undefined;
 
-		try {
-			const buffer = await context.decodeAudioData(await new Blob(chunks, {type: mediaRecorder.mimeType}).arrayBuffer());
+		if (buffer) {
 			setSound(buffer, 'Recorded! Press ▶ to hear yourself, then try Reverse or Faster.');
-		} catch {
+		} else {
 			loadTada();
 			announce(soundStatus, 'The recording got lost. Here is TADA.WAV instead.');
 		}
 	});
 
-	mediaRecorder.start();
 	announce(soundStatus, 'Recording… Say something! Press ⏹ to stop. It stops by itself at 60 seconds.');
 	draw();
 };
@@ -2958,8 +3052,8 @@ const finishMove = async before => {
 		const game = freecell;
 		const answer = await ask({title: 'Game Over', icon: '🃏', text: `There are no more legal moves.\n\nYou lost game #${freecell.game}. Do you want to undo, or play again?`, buttons: ['Undo', 'New Game']});
 
-		// A new game could have started while the question was open.
-		if (game !== freecell) {
+		// The visitor can undo the move or start a new game while the question is open.
+		if (game !== freecell || game.undo.at(-1) !== before) {
 			return;
 		}
 
@@ -3428,7 +3522,7 @@ const channels = document.querySelector('#geocities-win-channels');
 const ticker = document.querySelector('#geocities-win-ticker');
 const tickerText = document.querySelector('#geocities-win-ticker-text');
 const recovery = document.querySelector('#geocities-win-recovery');
-let channelClicks = 0;
+let activeDesktop;
 
 const crashActiveDesktop = () => {
 	webPage.hidden = true;
@@ -3441,7 +3535,8 @@ const crashActiveDesktop = () => {
 
 const setActiveDesktop = isOn => {
 	webToggle.checked = isOn;
-	channelClicks = 0;
+	activeDesktop = isOn ? {channelClicks: 0} : undefined;
+	setBusy('web', false);
 
 	if (isOn) {
 		desktop.dataset.winWeb = '';
@@ -3462,7 +3557,7 @@ const setActiveDesktop = isOn => {
 };
 
 commands.web = () => {
-	setActiveDesktop(!desktop.hasAttribute('data-win-web'));
+	setActiveDesktop(!activeDesktop);
 };
 
 webToggle.addEventListener('change', () => {
@@ -3476,7 +3571,13 @@ document.querySelector('#geocities-win-recovery-restore').addEventListener('clic
 
 for (const button of channels.querySelectorAll('[data-win-channel]')) {
 	button.addEventListener('click', async () => {
-		channelClicks++;
+		const session = activeDesktop;
+
+		if (!session) {
+			return;
+		}
+
+		session.channelClicks++;
 		tickerText.textContent = {
 			unicorn: 'UNICORN TV: A unicorn was seen in Bergen. It was a horse with an ice cream cone. ★ ',
 			waffle: 'WAFFLE WEATHER: 100% chance of waffles. Brunost later in the day. ★ ',
@@ -3485,13 +3586,13 @@ for (const button of channels.querySelectorAll('[data-win-channel]')) {
 		}[button.dataset.winChannel].repeat(2);
 
 		// The third channel is one too many for the Active Desktop.
-		if (channelClicks === 3) {
+		if (session.channelClicks === 3) {
 			setBusy('web', true);
 			await wait(1200);
-			setBusy('web', false);
 
 			// The visitor could have turned off the Active Desktop while it was busy.
-			if (desktop.hasAttribute('data-win-web')) {
+			if (activeDesktop === session) {
+				setBusy('web', false);
 				crashActiveDesktop();
 			}
 		}
@@ -3563,7 +3664,7 @@ const setY2K = async isOn => {
 		dropIcons();
 		const answer = await ask({title: 'Y2K', icon: '🐛', text: 'The year 2000 is not supported by this computer. It thinks the year is 1900.\n\nAll the icons fell down, as gravity was different in 1900.', buttons: ['Back to 1999', 'Party Like It’s 1999']});
 
-		if (answer === 'Back to 1999') {
+		if (isY2K && answer === 'Back to 1999') {
 			dateYear.value = '1999';
 			showCalendar();
 			setY2K(false);
@@ -3906,18 +4007,22 @@ onOpen.find = () => {
 
 // Close Program lists what runs, and ends it for real. Ctrl+Alt+Del opens it, and pressing it again restarts the computer.
 const tasksList = document.querySelector('#geocities-win-tasks-list');
+const tasksWindow = windowOf('tasks');
 const tasksStatus = document.querySelector('#geocities-win-tasks-status');
 const tray = document.querySelector('#geocities-win-tray');
 const backgroundTasks = new Set(['Explorer', 'Systray', 'Glitter', 'Napster', 'Y2kbug']);
 
+// Closing a window hides it before the observer updates the order.
+const listedTaskWindows = () => openOrder.filter(appWindow => !appWindow.hidden && appWindow !== tasksWindow);
+
 const listTasks = () => {
-	const names = [...openOrder.filter(appWindow => appWindow !== windowOf('tasks')).map(appWindow => titleOf(appWindow)), ...backgroundTasks];
+	const names = [...listedTaskWindows().map(titleOf), ...backgroundTasks];
 	tasksList.replaceChildren(...names.map(name => new Option(name === 'Glitter' ? 'Glitter (Not responding)' : name, name)));
 	tasksList.selectedIndex = 0;
 };
 
 const endTask = async name => {
-	const appWindow = openOrder.find(element => titleOf(element) === name);
+	const appWindow = listedTaskWindows().find(element => titleOf(element) === name);
 
 	if (appWindow) {
 		if (appWindow === fixerWindow && isFrozen()) {
@@ -4171,10 +4276,10 @@ commands.logoff = async () => {
 const boot = document.querySelector('#geocities-win-boot');
 const bootText = document.querySelector('#geocities-win-boot-text');
 const bootLogo = document.querySelector('#geocities-win-boot-logo');
-let bootRun = 0;
+let bootOperation;
 
 const finishBoot = () => {
-	bootRun++;
+	bootOperation = undefined;
 	boot.hidden = true;
 	delete boot.dataset.state;
 	tray.hidden = false;
@@ -4183,7 +4288,15 @@ const finishBoot = () => {
 };
 
 async function restart({isImproper = false} = {}) {
-	const run = ++bootRun;
+	const operation = {
+		onInput(event) {
+			if (event.key === 'Escape') {
+				event.stopPropagation();
+				finishBoot();
+			}
+		},
+	};
+	bootOperation = operation;
 	closeStartMenu();
 	leaveDosMode();
 	closeAllWindows();
@@ -4200,7 +4313,7 @@ async function restart({isImproper = false} = {}) {
 		for (const step of ['Media descriptor', 'File allocation tables', 'Directory structure', 'File system', 'Free space', 'Surface scan (1,999 GIFs)']) {
 			await wait(550);
 
-			if (run !== bootRun) {
+			if (operation !== bootOperation) {
 				return;
 			}
 
@@ -4209,7 +4322,7 @@ async function restart({isImproper = false} = {}) {
 
 		await wait(900);
 
-		if (run !== bootRun) {
+		if (operation !== bootOperation) {
 			return;
 		}
 
@@ -4219,7 +4332,7 @@ async function restart({isImproper = false} = {}) {
 	bootText.textContent = 'Starting Windows 98…';
 	await wait(1500);
 
-	if (run !== bootRun) {
+	if (operation !== bootOperation) {
 		return;
 	}
 
@@ -4228,17 +4341,29 @@ async function restart({isImproper = false} = {}) {
 	playSound('startup');
 	await wait(3500);
 
-	if (run === bootRun) {
+	if (operation === bootOperation) {
 		finishBoot();
 	}
 }
 
-boot.addEventListener('keydown', event => {
-	if (event.key === 'Escape') {
+// The startup screen gives a key or click to the operation that is using it.
+const handleBootInput = event => {
+	bootOperation?.onInput?.(event);
+};
+boot.addEventListener('keydown', handleBootInput);
+boot.addEventListener('click', handleBootInput);
+
+const waitForBootInput = async (operation, milliseconds) => {
+	const {promise, resolve} = Promise.withResolvers();
+	operation.onInput = event => {
 		event.stopPropagation();
-		finishBoot();
-	}
-});
+		resolve();
+	};
+	const timer = milliseconds === undefined ? undefined : setTimeout(resolve, milliseconds);
+	await promise;
+	clearTimeout(timer);
+	delete operation.onInput;
+};
 
 // The 3D Maze screen saver: a maze of brick walls, walked with a hand on the right wall. The gray rocks turn the world upside down, the rat runs around, and the smiley is the way out. Any key, a tap, or moving the mouse stops it.
 const maze = document.querySelector('#geocities-win-maze');
@@ -5071,7 +5196,8 @@ shutDownForm.addEventListener('submit', event => {
 
 // Stand by turns the screen black, and never wakes up properly, like in 1999. Then ScanDisk has to check the drive.
 async function standBy() {
-	const run = ++bootRun;
+	const operation = {};
+	bootOperation = operation;
 	closeStartMenu();
 	closeAllWindows();
 	boot.hidden = false;
@@ -5080,12 +5206,9 @@ async function standBy() {
 	bootText.textContent = 'Zzz… The computer is on standby. Press any key, or tap, to wake it up.';
 	boot.focus();
 
-	await new Promise(resolve => {
-		boot.addEventListener('keydown', resolve, {once: true});
-		boot.addEventListener('click', resolve, {once: true});
-	});
+	await waitForBootInput(operation);
 
-	if (run !== bootRun) {
+	if (operation !== bootOperation) {
 		return;
 	}
 
@@ -5094,14 +5217,14 @@ async function standBy() {
 	await wait(2500);
 	setBusy('standby', false);
 
-	if (run !== bootRun) {
+	if (operation !== bootOperation) {
 		return;
 	}
 
 	bootText.textContent = 'Windows could not resume from standby.\n\nYour computer will restart. (No computer ever woke up from standby in 1999.)';
 	await wait(3000);
 
-	if (run === bootRun) {
+	if (operation === bootOperation) {
 		restart({isImproper: true});
 	}
 }
@@ -5140,7 +5263,8 @@ function leaveDosMode() {
 
 // CIH, also called Chernobyl, woke up on April 26, 1999, and erased the BIOS of computers all over the world. Setting the date to April lets it out.
 async function cih() {
-	const run = ++bootRun;
+	const operation = {};
+	bootOperation = operation;
 	closeStartMenu();
 	closeAllWindows();
 	boot.hidden = false;
@@ -5150,25 +5274,22 @@ async function cih() {
 	boot.focus();
 	await wait(3000);
 
-	if (run !== bootRun) {
+	if (operation !== bootOperation) {
 		return;
 	}
 
 	bootText.textContent = Array.from({length: 12}, () => Array.from({length: 40}, () => randomItem([...'░▒▓█▄▀■□¤§¶ÆØÅ#@%&'])).join('')).join('\n');
 	await wait(1500);
 
-	if (run !== bootRun) {
+	if (operation !== bootOperation) {
 		return;
 	}
 
 	bootText.textContent = 'Award Modular BIOS v4.51PG\n\nBIOS ROM checksum error\nKeyboard error or no keyboard present\n\nPress F1 to continue, DEL to enter SETUP';
 
-	await Promise.race([wait(5000), new Promise(resolve => {
-		boot.addEventListener('keydown', resolve, {once: true});
-		boot.addEventListener('click', resolve, {once: true});
-	})]);
+	await waitForBootInput(operation, 5000);
 
-	if (run !== bootRun) {
+	if (operation !== bootOperation) {
 		return;
 	}
 
@@ -5177,7 +5298,7 @@ async function cih() {
 	showCalendar();
 	await wait(4000);
 
-	if (run === bootRun) {
+	if (operation === bootOperation) {
 		restart();
 	}
 }

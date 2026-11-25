@@ -109,14 +109,14 @@ enum SiteFeed: CaseIterable {
 		}
 	}
 
-	func feed(content: SiteContent) -> Feed {
-		Feed(
-			link,
-			link: website,
+	func route(content: SiteContent) -> Route {
+		link.route(
+			website: website,
 			description: channelDescription,
-			image: Site.feedImage,
-			items: items(content: content).sorted(using: KeyPathComparator(\.publicationDate, order: .reverse))
-		)
+			image: Site.feedImage
+		) {
+			items(content: content).sorted(using: KeyPathComparator(\.publicationDate, order: .reverse))
+		}
 	}
 
 	private func items(content: SiteContent) -> [Item] {

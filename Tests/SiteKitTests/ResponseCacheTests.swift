@@ -18,6 +18,50 @@ struct ResponseCacheTests {
 		let date: Date
 	}
 
+	@Test(.temporaryDirectory)
+	func `a late not-modified response cannot replace a newer body`() async throws {
+		let (revalidationStarted, started) = AsyncStream<Void>.makeStream()
+		let (sendRevalidation, send) = AsyncStream<Void>.makeStream()
+		let original = try ETagServer(beforeSending: { response in
+			if response.hasPrefix("HTTP/1.1 304") {
+				started.yield()
+				for await _ in sendRevalidation {
+					break
+				}
+			}
+		})
+		let replacement = try ETagServer(.etag(bodies: [#"{"value": 0}"#, #"{"value": 2}"#]))
+		let originalURL = try #require(URL(string: "http://127.0.0.1:\(try await original.start())/value"))
+		let replacementURL = try #require(URL(string: "http://127.0.0.1:\(try await replacement.start())/value"))
+		defer {
+			send.finish()
+			original.stop()
+			replacement.stop()
+		}
+
+		let directory = try URL.temporaryDirectory()
+		let cache = ResponseCache(directory: directory, maximumAge: .seconds(60))
+		let cacheIdentity = "one response served by both URLs"
+		#expect(try await cache.decoded(from: originalURL, cacheIdentity: cacheIdentity, decode: { try JSONDecoder().decode(Value.self, from: $0) }) == Value(value: 1))
+		_ = try await URLSession.shared.data(from: replacementURL)
+
+		async let revalidated = cache.decoded(from: originalURL, cacheIdentity: cacheIdentity, maximumAge: .zero) {
+			try JSONDecoder().decode(Value.self, from: $0)
+		}
+		var awaitingRevalidation = revalidationStarted.makeAsyncIterator()
+		await awaitingRevalidation.next()
+		let refreshed = try await cache.decoded(from: replacementURL, cacheIdentity: cacheIdentity, maximumAge: .zero) {
+			try JSONDecoder().decode([String: Int].self, from: $0)
+		}
+		#expect(refreshed == ["value": 2])
+		send.yield()
+		_ = try await revalidated
+
+		#expect(try await cache.decoded(from: originalURL, cacheIdentity: cacheIdentity, decode: { try JSONDecoder().decode(Value.self, from: $0) }) == Value(value: 2))
+		let diskOnly = ResponseCache(directory: directory, maximumAge: .seconds(60))
+		#expect(try await diskOnly.decoded(from: originalURL, cacheIdentity: cacheIdentity, decode: { try JSONDecoder().decode(Value.self, from: $0) }) == Value(value: 2))
+	}
+
 	@Test
 	func `an HTTP request preserves successful and not-modified statuses`() async throws {
 		let server = try ETagServer()
@@ -160,6 +204,126 @@ struct ResponseCacheTests {
 		#expect(server.answers == ["200", "200"])
 	}
 
+	@Test
+	func `a disabled cache fetches changes even with a nonzero maximum age`() async throws {
+		let server = try ETagServer(.etag(bodies: [#"{"value": 1}"#, #"{"value": 2}"#, "unreadable"]))
+		let port = try await server.start()
+		defer {
+			server.stop()
+		}
+
+		let cache = ResponseCache(directory: nil, maximumAge: .seconds(60))
+		let url = try #require(URL(string: "http://127.0.0.1:\(port)/value"))
+
+		#expect(try await cache.decoded(Value.self, from: url) == Value(value: 1))
+		let nextBuild = cache.forAnotherBuild
+		#expect(try await nextBuild.decoded(Value.self, from: url) == Value(value: 2))
+		await #expect(throws: ResponseCache.RequestError.self) {
+			try await nextBuild.decoded(Value.self, from: url)
+		}
+		#expect(server.answers == ["200", "200", "200"])
+		#expect(nextBuild.warnings.isEmpty)
+	}
+
+	@Test(.temporaryDirectory)
+	func `an unreadable fresh entry fails once and is replaced on the next read`() async throws {
+		let server = try ETagServer(.etag(bodies: [#"{"oldValue": 1}"#, #"{"value": 2}"#]))
+		let port = try await server.start()
+		defer {
+			server.stop()
+		}
+
+		let directory = try URL.temporaryDirectory()
+		let url = try #require(URL(string: "http://127.0.0.1:\(port)/value"))
+		let oldCache = ResponseCache(directory: directory, maximumAge: .seconds(60))
+		#expect(try await oldCache.decoded([String: Int].self, from: url) == ["oldValue": 1])
+
+		let cache = ResponseCache(directory: directory, maximumAge: .seconds(60))
+		await #expect(throws: DecodingError.self) {
+			try await cache.decoded(Value.self, from: url)
+		}
+		#expect(server.answers == ["200"])
+		#expect(try await cache.decoded(Value.self, from: url) == Value(value: 2))
+		let nextBuild = ResponseCache(directory: directory, maximumAge: .seconds(60))
+		#expect(try await nextBuild.decoded(Value.self, from: url) == Value(value: 2))
+		#expect(server.answers == ["200", "200"])
+		#expect(cache.warnings.isEmpty)
+	}
+
+	@Test(.temporaryDirectory)
+	func `an older decode failure cannot discard the response saved while it was reading`() async throws {
+		let server = try ETagServer(.etag(bodies: [#"{"oldValue": 1}"#, #"{"value": 2}"#]))
+		let port = try await server.start()
+		defer {
+			server.stop()
+		}
+
+		let directory = try URL.temporaryDirectory()
+		let url = try #require(URL(string: "http://127.0.0.1:\(port)/value"))
+		let cache = ResponseCache(directory: directory, maximumAge: .seconds(60))
+		#expect(try await cache.decoded([String: Int].self, from: url) == ["oldValue": 1])
+
+		let (decoding, started) = AsyncStream<Void>.makeStream()
+		let replacementSaved = NSConditionLock(condition: 0)
+		func releaseDecoder() {
+			replacementSaved.lock()
+			replacementSaved.unlock(withCondition: 1)
+		}
+
+		let read = Task {
+			try await cache.decoded(from: url) { data in
+				started.yield()
+				// The production decoder is synchronous. Hold this fixture on the original bytes until the other read saves.
+				guard replacementSaved.lock(whenCondition: 1, before: .now.addingTimeInterval(10)) else {
+					throw ResponseCache.ReadError("Timed out waiting for the replacement")
+				}
+
+				replacementSaved.unlock()
+				return try JSONDecoder().decode(Value.self, from: data)
+			}
+		}
+		var waits = decoding.makeAsyncIterator()
+		_ = await waits.next()
+		do {
+			defer { releaseDecoder() }
+			#expect(try await cache.forAnotherBuild.decoded(Value.self, from: url, maximumAge: .zero) == Value(value: 2))
+		}
+
+		await #expect(throws: DecodingError.self) {
+			try await read.value
+		}
+		let diskOnly = ResponseCache(directory: directory, maximumAge: .seconds(60))
+		#expect(try await diskOnly.decoded(Value.self, from: url) == Value(value: 2))
+		#expect(server.answers == ["200", "200"])
+	}
+
+	@Test(.temporaryDirectory)
+	func `an unsuccessful refresh of an outdated entry preserves bytes another decoder can read`() async throws {
+		let server = try ETagServer(.etag(bodies: [#"{"oldValue": 1}"#, "unreadable"]))
+		let port = try await server.start()
+		defer {
+			server.stop()
+		}
+
+		let directory = try URL.temporaryDirectory()
+		let url = try #require(URL(string: "http://127.0.0.1:\(port)/value"))
+		let seed = ResponseCache(directory: directory, maximumAge: .seconds(60))
+		#expect(try await seed.decoded([String: Int].self, from: url) == ["oldValue": 1])
+
+		let cache = ResponseCache(directory: directory, maximumAge: .seconds(60))
+		let error = try await #require(throws: ResponseCache.RequestError.self) {
+			try await cache.decoded(Value.self, from: url, maximumAge: .zero)
+		}
+		guard case .unreadableBody = error.failure else {
+			Issue.record("Expected an unreadable response from the server, got \(error.failure)")
+			return
+		}
+
+		#expect(try await cache.decoded([String: Int].self, from: url) == ["oldValue": 1])
+		#expect(server.answers == ["200", "200"])
+		#expect(cache.warnings.isEmpty)
+	}
+
 	/**
 	The server allows the response to be cached for a minute, like GitHub. So with the cache of Foundation, the second request would be answered from that cache, and the server would never get it.
 	*/
@@ -218,6 +382,28 @@ struct ResponseCacheTests {
 
 		#expect(try await cache.forAnotherBuild.decoded(Value.self, from: request) == Value(value: 1))
 		#expect(server.answers == ["200"])
+	}
+
+	@Test(.temporaryDirectory)
+	func `replacing a response refreshes memory entries for every decoded type`() async throws {
+		struct OtherValue: Decodable, Equatable {
+			let value: Int
+		}
+
+		let server = try ETagServer(.etag(bodies: [#"{"value": 1}"#, #"{"value": 2}"#]))
+		let port = try await server.start()
+
+		defer {
+			server.stop()
+		}
+
+		let cache = ResponseCache(directory: try URL.temporaryDirectory(), maximumAge: .seconds(60))
+		let url = try #require(URL(string: "http://127.0.0.1:\(port)/value"))
+
+		#expect(try await cache.decoded(Value.self, from: url) == Value(value: 1))
+		#expect(try await cache.decoded(OtherValue.self, from: url, maximumAge: .zero) == OtherValue(value: 2))
+		#expect(try await cache.forAnotherBuild.decoded(Value.self, from: url) == Value(value: 2))
+		#expect(server.answers == ["200", "200"])
 	}
 
 	@Test(.temporaryDirectory)
@@ -326,6 +512,47 @@ struct ResponseCacheTests {
 		#expect(server.answers.count == 2)
 	}
 
+	@Test(.temporaryDirectory, arguments: [true, false], [true, false])
+	func `cancellation during decoding leaves the usable response alone`(isFresh: Bool, checksCancellation: Bool) async throws {
+		let server = try ETagServer(.etag(bodies: ["cached", "fetched"]))
+		let port = try await server.start()
+
+		defer {
+			server.stop()
+		}
+
+		let directory = try URL.temporaryDirectory()
+		let url = try #require(URL(string: "http://127.0.0.1:\(port)/value"))
+		let seed = ResponseCache(directory: directory, maximumAge: .seconds(60))
+		#expect(try await seed.decoded(from: url) { String(decoding: $0, as: UTF8.self) } == "cached")
+
+		let cache = ResponseCache(directory: directory, maximumAge: isFresh ? .seconds(60) : .zero)
+		let task = Task {
+			try await cache.decoded(from: url) { data in
+				let value = String(decoding: data, as: UTF8.self)
+
+				if isFresh || value == "fetched" {
+					withUnsafeCurrentTask { $0?.cancel() }
+
+					if checksCancellation {
+						try Task.checkCancellation()
+					}
+				}
+
+				return value
+			}
+		}
+
+		await #expect(throws: CancellationError.self) {
+			try await task.value
+		}
+		#expect(cache.warnings.isEmpty)
+
+		let next = ResponseCache(directory: directory, maximumAge: .seconds(60))
+		#expect(try await next.decoded(from: url) { String(decoding: $0, as: UTF8.self) } == "cached")
+		#expect(server.answers == (isFresh ? ["200"] : ["200", "200"]))
+	}
+
 	/**
 	Like the review feeds of the App Store when Apple refuses the requests of a Mac: one warning for the host, not one for each URL, and the later builds of `website serve` do not ask again while the cached value is fresh, but still warn, as the data is still old.
 	*/
@@ -388,6 +615,7 @@ struct ResponseCacheTests {
 			return
 		}
 		#expect(!reason.isEmpty)
+		#expect(error.underlyingError is URLError)
 		let description = String(describing: error)
 		#expect(description.hasPrefix("Could not get \(url), because the request failed: "))
 		// The message of the error, not all its details.
@@ -444,6 +672,7 @@ struct ResponseCacheTests {
 			return
 		}
 		#expect(reason == "Missing required values.")
+		#expect((error.underlyingError as? ResponseCache.ReadError)?.description == reason)
 		#expect(error.description == "Could not get \(url), because the response could not be read: Missing required values.")
 		#expect(cache.warnings.isEmpty)
 	}
@@ -469,6 +698,7 @@ struct ResponseCacheTests {
 		}
 
 		#expect(error.statusCode == 403)
+		#expect(error.underlyingError == nil)
 		guard case .httpStatus(let status, _) = error.failure else {
 			Issue.record("Expected an HTTP-status cause, got \(error.failure).")
 			return
@@ -530,6 +760,7 @@ private final class ETagServer: Sendable {
 	}
 
 	private let mode: Mode
+	private let beforeSending: @Sendable (String) async -> Void
 	private let listener: NWListener
 	private let statuses = Mutex<[String]>([])
 
@@ -540,12 +771,13 @@ private final class ETagServer: Sendable {
 		statuses.withLock(\.self)
 	}
 
-	init(_ mode: Mode = .etag(bodies: [#"{"value": 1}"#])) throws {
+	init(_ mode: Mode = .etag(bodies: [#"{"value": 1}"#]), beforeSending: @escaping @Sendable (String) async -> Void = { _ in }) throws {
 		if case .etag(let bodies) = mode {
 			precondition(!bodies.isEmpty, "An ETag server needs at least one response body.")
 		}
 
 		self.mode = mode
+		self.beforeSending = beforeSending
 		let parameters = NWParameters.tcp
 		parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
 		self.listener = try NWListener(using: parameters)
@@ -581,9 +813,12 @@ private final class ETagServer: Sendable {
 					return response
 				}
 
-				connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in
-					connection.cancel()
-				})
+				Task {
+					await self.beforeSending(response)
+					connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in
+						connection.cancel()
+					})
+				}
 			}
 		}
 

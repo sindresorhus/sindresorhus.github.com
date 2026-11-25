@@ -980,7 +980,7 @@ extension DomainValueTests {
 		#expect(app.hasPlaceholderIcon)
 		#expect(app.iconPath == App.placeholderIconPath)
 		#expect(app.iconEnclosure == nil)
-		#expect(app.iconJPEGXL == nil)
+		#expect(app.iconImage.jpegXL == nil)
 		#expect(app.tint == nil)
 	}
 

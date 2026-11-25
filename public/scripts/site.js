@@ -15,12 +15,17 @@ console.log(`%c
   \\ r=._\\        \`.
 `, 'color: #ec4899; font-family: ui-monospace, monospace;');
 
+let pendingSectionScroll;
+
 // Opens the collapsible section that the URL fragment points to, and scrolls to it. Browsers open a section for find-in-page and for a fragment inside it, but not for a fragment that is the section itself. When the page loads again, like at a reload, or for a tab that the browser discarded in the background, it also opens the sections that were open, and scrolls back to where the visitor was, which the history entry has (below), not to the section of the fragment.
-async function openTargetedSection({openSections = [], scrollPosition} = {}) {
+async function openTargetedSection({openSections, scrollPosition} = {}) {
 	const {hash} = location;
-	const sections = [elementForFragment(hash), ...openSections.map(id => document.getElementById(id))].filter(section => section instanceof HTMLDetailsElement);
+	// An empty saved list means the visitor closed the sections, including the one in the fragment.
+	const targets = openSections?.map(id => document.getElementById(id)) ?? [elementForFragment(hash)];
+	const sections = targets.filter(section => section instanceof HTMLDetailsElement);
 
 	if (sections.length === 0) {
+		pendingSectionScroll = undefined;
 		return;
 	}
 
@@ -29,18 +34,21 @@ async function openTargetedSection({openSections = [], scrollPosition} = {}) {
 	}
 
 	// The section animates its height while it opens, and scroll anchoring moves the page while it grows, so the visitor would see the end of the section or the next one. So the section is scrolled to again after the animation. Chrome does not list the height transition of `::details-content`, so this waits for the rotation of the chevrons, which has the same duration (`.disclosure` in `ProseStyles+CollapsibleSections.swift`).
-	await Promise.allSettled(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished));
+	const request = Promise.allSettled(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished));
+	pendingSectionScroll = request;
+	await request;
 
-	// The visitor went somewhere else while it waited.
-	if (location.hash !== hash) {
+	// A later navigation owns the scroll, even when it returns to the same fragment.
+	if (pendingSectionScroll !== request || location.hash !== hash) {
 		return;
 	}
 
-	// A position from when no section was open is old, as only a scroll with an open section saves it.
-	if (openSections.length === 0 || scrollPosition === undefined) {
-		sections[0].scrollIntoView();
-	} else {
+	pendingSectionScroll = undefined;
+
+	if (scrollPosition !== undefined) {
 		scrollTo({top: scrollPosition, behavior: 'instant'});
+	} else if (sections[0].open) {
+		sections[0].scrollIntoView();
 	}
 }
 
@@ -81,6 +89,7 @@ const isPlainClick = event => event.button === 0 && !(event.metaKey || event.ctr
 
 // The pending timers that remove the copied state of section links, so a second click restarts the timer of its link.
 const copiedStateTimers = new WeakMap();
+let latestSectionCopy;
 
 // Copies the URL of a section when its link is clicked. The styles show a checkmark for the copied state, and hide the link until the pointer leaves the section.
 document.addEventListener('click', async event => {
@@ -94,15 +103,30 @@ document.addEventListener('click', async event => {
 	// The link does not navigate, so the page does not scroll, a closed section stays closed, and the checkmark stays where the visitor clicked. On touch screens, the link is at the end of the open section, and navigating would scroll back to the start of the section.
 	event.preventDefault();
 
-	// Without clipboard access, the link navigates, so the URL is in the address bar.
-	if (!await copy(link.href, link)) {
-		location.hash = link.hash;
+	const pendingCopy = copy(link.href);
+	latestSectionCopy = pendingCopy;
+	const didCopy = await pendingCopy;
+
+	// A later click owns the result, including where to navigate if the write fails.
+	if (latestSectionCopy !== pendingCopy) {
 		return;
 	}
 
+	latestSectionCopy = undefined;
+
+	// Without clipboard access, the link navigates, so the URL is in the address bar.
+	if (!didCopy) {
+		// Assigning the same hash would do nothing instead of scrolling to the link's destination.
+		location.href = link.href;
+		return;
+	}
+
+	link.ariaNotify?.('Copied');
 	link.dataset.state = 'copied';
 	clearTimeout(copiedStateTimers.get(link));
 	copiedStateTimers.set(link, setTimeout(() => {
+		copiedStateTimers.delete(link);
+
 		// Only a pointer leaving the section shows the link again, so a keyboard copy, without a pointer on the section, shows it right away.
 		if (!link.parentElement.matches(':hover')) {
 			delete link.dataset.state;
@@ -123,7 +147,7 @@ document.addEventListener('click', async event => {
 let audioPlayer;
 
 // A link to an audio clip, like how to say my name, plays it in place, instead of leaving the page for a bare player. Without the script, or with a modifier key, like to open it in a new tab, the link opens the file.
-document.addEventListener('click', event => {
+document.addEventListener('click', async event => {
 	const link = event.target.closest?.('a[href$=".m4a"]');
 
 	if (!link || !isPlainClick(event)) {
@@ -133,17 +157,24 @@ document.addEventListener('click', event => {
 	event.preventDefault();
 
 	// One player, so a second click starts the clip again instead of playing it twice at once.
-	audioPlayer ??= new Audio();
-	audioPlayer.src = link.href;
-	// A browser that does not let the script play the clip, like one with autoplay off for the site, opens it instead, as without the script.
-	audioPlayer.play().catch(error => {
-		// Restarting a clip aborts its pending playback, which is no failure.
-		if (error.name === 'AbortError') {
-			return;
-		}
+	const player = audioPlayer ??= {element: new Audio(), playback: undefined};
+	player.element.src = link.href;
+	const playback = player.element.play();
+	player.playback = playback;
+	const error = await playback.catch(error => error);
 
+	// Restarting a clip can report an older source's queued failure. Only the current attempt can open the link.
+	if (player.playback !== playback) {
+		return;
+	}
+
+	player.playback = undefined;
+
+	// A browser that does not let the script play the clip, like one with autoplay off for the site, opens it instead, as without the script.
+	// Aborting playback is no failure.
+	if (error && error.name !== 'AbortError') {
 		location.href = link.href;
-	});
+	}
 });
 
 // A footnote or an inline note closes when the keyboard moves the focus out of it, like with Tab, as it would stay open over the text otherwise. Only the keyboard, as a click on the button or the link that opens the note moves the focus there in some browsers before it closes the note, and a click outside closes the note anyway.
@@ -164,6 +195,12 @@ document.addEventListener('focusin', ({target}) => {
 
 // The open popovers close when the visitor leaves the page, like the menu on a phone after a tap on one of its links. Otherwise, the back/forward cache shows the page again with the popover still open over it. The page is not shown at this time, so nothing visibly closes.
 window.addEventListener('pagehide', () => {
+	pendingSectionScroll = undefined;
+	latestSectionCopy = undefined;
+	if (audioPlayer) {
+		audioPlayer.playback = undefined;
+	}
+
 	for (const popover of document.querySelectorAll(':popover-open')) {
 		popover.hidePopover();
 	}
@@ -228,12 +265,17 @@ if (finePointer.matches) {
 	// What the previews show, by their link, loaded at the first hover. Without them, links show no preview.
 	let contentsByLink;
 	let preview;
-	let showTimer;
 	let previewRequest;
 
 	const contentForLink = async link => {
 		contentsByLink ??= fetch(template.dataset.linkPreviewData)
-			.then(response => response.json())
+			.then(response => {
+				if (!response.ok) {
+					throw new Error(`The link preview data did not load: ${response.status}`);
+				}
+
+				return response.json();
+			})
 			.then(contents => new Map(Object.entries(contents)))
 			// A failed request is not kept, so the next hover tries again, like after a short loss of the network.
 			.catch(() => {
@@ -251,7 +293,8 @@ if (finePointer.matches) {
 		return contents?.get(link.pathname + link.hash) ?? (link.pathname === location.pathname ? undefined : contents?.get(link.pathname));
 	};
 
-	const show = async (link, request) => {
+	const show = async request => {
+		const {link} = request;
 		const content = await contentForLink(link);
 
 		// The pointer left the link, or Escape dismissed it, while the previews loaded.
@@ -300,16 +343,18 @@ if (finePointer.matches) {
 			return;
 		}
 
-		clearTimeout(showTimer);
-		const request = {};
+		clearTimeout(previewRequest?.timer);
+		const request = {
+			link,
+			timer: setTimeout(() => {
+				show(request);
+			}, 400),
+		};
 		previewRequest = request;
-		showTimer = setTimeout(() => {
-			show(link, request);
-		}, 400);
 	});
 
 	const hide = () => {
-		clearTimeout(showTimer);
+		clearTimeout(previewRequest?.timer);
 		previewRequest = undefined;
 
 		if (preview?.matches(':popover-open')) {
@@ -317,14 +362,15 @@ if (finePointer.matches) {
 		}
 	};
 
+	// The page can come back from the back/forward cache while a preview is still loading.
+	window.addEventListener('pagehide', hide);
+
 	document.addEventListener('pointerout', event => {
-		const link = event.target.closest?.('a[href]');
+		const link = previewRequest?.link;
 
-		if (!link || link.contains(event.relatedTarget)) {
-			return;
+		if (event.pointerType === 'mouse' && link?.contains(event.target) && !link.contains(event.relatedTarget)) {
+			hide();
 		}
-
-		hide();
 	});
 
 	// The preview covers the text below the link, and it is a manual popover, which the browser does not close with Escape, so the visitor can close it without moving the pointer. It shows again when the pointer enters the link again.
@@ -337,7 +383,10 @@ if (finePointer.matches) {
 
 // A link to a pane of System Settings, like “System Settings › Displays”, only opens the pane on a Mac, so on another device, like an iPhone or a PC, it is text, like a path without a pane (`LinkDestination.SystemSettingsPane`).
 if (!isMac) {
-	for (const link of document.querySelectorAll('a[href^="x-apple.systempreferences:"]')) {
-		link.replaceWith(...link.childNodes);
+	// Notes on the feedback page can be inserted from a template after this script runs.
+	for (const root of [document, ...Array.from(document.querySelectorAll('template'), template => template.content)]) {
+		for (const link of root.querySelectorAll('a[href^="x-apple.systempreferences:"]')) {
+			link.replaceWith(...link.childNodes);
+		}
 	}
 }

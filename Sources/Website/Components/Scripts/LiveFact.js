@@ -1,5 +1,5 @@
 // @ts-check
-import {clockTime, parts, untilNextMinute} from '/scripts/dom.js';
+import {clockTime, parts, updateEachMinute} from '/scripts/dom.js';
 
 /**
 @import {LiveFactKind, LiveFactParts, LiveFactState} from '/scripts/element-contracts.js'
@@ -55,20 +55,21 @@ const facts = {
 };
 
 class LiveFact extends HTMLElement {
-	/** @type {number | undefined} */
-	#timer;
+	/** @type {(() => void) | undefined} */
+	#stopUpdates;
 
 	connectedCallback() {
-		clearTimeout(this.#timer);
-		this.#update();
+		// At the start of the next minute, so the time is the same as on a clock, and the week changes at midnight.
+		this.#stopUpdates = updateEachMinute(this.#update);
 	}
 
 	disconnectedCallback() {
-		clearTimeout(this.#timer);
+		this.#stopUpdates?.();
+		this.#stopUpdates = undefined;
 	}
 
-	#update = () => {
-		const now = new Date();
+	/** @param {Date} now */
+	#update = now => {
 		// Swift renders the kind and the named parts; their types are generated from that markup.
 		const [value, detail] = facts[/** @type {LiveFactKind} */ (this.getAttribute('kind'))](now);
 
@@ -76,9 +77,6 @@ class LiveFact extends HTMLElement {
 		valuePart.textContent = value;
 		detailPart.textContent = detail;
 		this.dataset.state = /** @satisfies {LiveFactState} */ ('shown');
-
-		// At the start of the next minute, so the time is the same as on a clock, and the week changes at midnight.
-		this.#timer = setTimeout(this.#update, untilNextMinute(now));
 	};
 }
 

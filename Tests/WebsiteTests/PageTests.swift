@@ -2,8 +2,8 @@ import CoreGraphics
 import Elementary
 import Foundation
 import ImageIO
+import Markdown
 import RegexBuilder
-import RSS
 import SiteKit
 import SOML
 import TestSupport
@@ -15,6 +15,42 @@ import UniformTypeIdentifiers
 Renders every page of the site from the real content, without the network: there is no App Store or GitHub data.
 */
 struct PageTests {
+	@Test
+	func `the app download box adapts its trial action and requirements to the page`() async throws {
+		func listing(trialURL: String) async throws -> AppListing {
+			AppListing(
+				app: try await App(
+					platforms: [.macOS, .iOS],
+					frontmatter: "appStoreID: 123\nisPaid: true\nminimumOSVersion: '26'\ntrial: {url: '\(trialURL)'}"
+				)
+			)
+		}
+
+		let download = try await listing(trialURL: "https://example.com/App-trial.zip")
+		let testFlight = try await listing(trialURL: "https://testflight.apple.com/join/fJGUrsZx")
+		let guide = try await Guide(markdown: Guide.testMarkdown(), slug: "mac-guide")
+		let iPhoneGuide = try await Guide(
+			markdown: Guide.testMarkdown().replacing("How to Test", with: "How to Test on iPhone"),
+			slug: "iphone-guide"
+		)
+		let appHTML = AppCallToAction(listing: download, buildDate: .now, location: .appPage).render()
+		let guideHTML = AppCallToAction(listing: download, buildDate: .now, location: .guide(guide)).render()
+		let iPhoneHTML = AppCallToAction(listing: download, buildDate: .now, location: .guide(iPhoneGuide)).render()
+		let testFlightHTML = AppCallToAction(listing: testFlight, buildDate: .now, location: .guide(iPhoneGuide)).render()
+
+		#expect(appHTML.contains(#"popovertarget="trial-dialog""#))
+		#expect(appHTML.contains("macOS or iOS 26 or later"))
+		#expect(appHTML.contains(">Released</dt>"))
+		#expect(guideHTML.contains(#"href="/test#trial""#))
+		#expect(!guideHTML.contains("popovertarget"))
+		#expect(!guideHTML.contains(">Released</dt>"))
+		#expect(iPhoneHTML.contains("iOS 26 or later"))
+		#expect(!iPhoneHTML.contains("macOS or iOS"))
+		#expect(!iPhoneHTML.contains("Free Trial"))
+		#expect(iPhoneHTML.contains(#"href="https://apps.apple.com/app/id123"#))
+		#expect(testFlightHTML.contains(#"href="/test#trial""#))
+	}
+
 	@Test(arguments: [false, true])
 	func `screenshot rendering keeps dimensions alternatives and its loading policy`(loadsImmediately: Bool) throws {
 		let size = try #require(PixelSize(width: 640, height: 480))
@@ -642,9 +678,10 @@ struct PageTests {
 	@Test
 	func `the open source catalog excludes Plash and the cross platform wallpaper package`() async throws {
 		let catalog = try await SiteContent.website.openSourceProjects
-		#expect(!catalog.apps.contains { $0.name == "Plash" })
-		#expect(!catalog.mac.contains { $0.name == "wallpaper" })
-		#expect(catalog.mac.contains { $0.name == "macos-wallpaper" })
+		let macProjects = catalog.projects(of: .mac)
+		#expect(!catalog.projects(of: .apps).contains { $0.name == "Plash" })
+		#expect(!macProjects.contains { $0.name == "wallpaper" })
+		#expect(macProjects.contains { $0.name == "macos-wallpaper" })
 	}
 
 	/**
@@ -757,11 +794,41 @@ struct PageTests {
 		let content = try await SiteContent.website
 		let archivedApp = try #require(content.apps.first { $0.isArchived })
 		let app = try #require(content.apps.first { !$0.isArchived })
+		let menuBarGuides = try #require(content.guideTopicGroups.first { $0.topic == .menuBar })
 
 		#expect(AppPage(app: archivedApp, content: content).parents.map(\.title) == ["Apps", "Archived Apps"])
 		#expect(AppPage(app: app, content: content).parents.map(\.title) == ["Apps"])
 		#expect(AudienceGuidesPage(audience: .newMacOwners, content: content).parents.map(\.title) == ["Guides"])
-		#expect(GuideTopicPage(topic: .menuBar, content: content).parents.map(\.title) == ["Guides"])
+		#expect(GuideTopicPage(group: menuBarGuides, content: content).parents.map(\.title) == ["Guides"])
+	}
+
+	@Test
+	func `guide topics keep the same membership and order in pages and Markdown`() async throws {
+		let app = try await App(slug: "test")
+
+		func guide(_ slug: String, topic: Guide.Topic) async throws -> Guide.Resolved {
+			let markdown = Guide.testMarkdown().replacing("topic: 'mac'", with: "topic: '\(topic.rawValue)'")
+			let guide = try await Guide(markdown: markdown, slug: slug)
+			return try #require(Guide.Resolved(guide: guide, apps: [app]))
+		}
+
+		let guides = try await [guide("first", topic: .mac), guide("second", topic: .menuBar), guide("third", topic: .mac)]
+		let content = SiteContent.test(apps: [app], guides: guides)
+		let site = Site(content: content)
+		let topicPages = site.specialPages.compactMap { $0 as? GuideTopicPage }
+
+		#expect(topicPages.map(\.path) == [Guide.Topic.menuBar.path, Guide.Topic.mac.path])
+		#expect(topicPages.map { $0.group.guides.map(\.guide.slug) } == [["second"], ["first", "third"]])
+
+		let html = try GuidesPage(content: content).renderedHTML()
+		let menuBar = try #require(html.range(of: #"id="menu-bar""#))
+		let mac = try #require(html.range(of: #"id="mac""#))
+		#expect(menuBar.lowerBound < mac.lowerBound)
+		#expect(!html.contains(#"id="finder-and-desktop""#))
+
+		let index = try #require(site.textFileRoutes.first { $0.path == Site.llmsPath })
+		let markdown = String(decoding: try await index.renderedFile(), as: UTF8.self)
+		#expect(markdown.split(separator: "\n").filter { $0.hasPrefix("## Guides: ") } == ["## Guides: Menu Bar", "## Guides: More for the Mac"])
 	}
 
 	/**
@@ -772,20 +839,50 @@ struct PageTests {
 		let content = try await SiteContent.website
 
 		for audience in content.audiencesWithGuides {
-			let table = AudienceGuidesPage(audience: audience, content: content).introTable
+			let page = AudienceGuidesPage(audience: audience, content: content)
+			let table = page.presentation.tableMarkdown.map(page.renderedTable)
 			#expect(table?.problems.map(\.reason) ?? [] == [], "\(audience)")
 		}
 
-		let windowsTable = try #require(AudienceGuidesPage(audience: .windowsUsers, content: content).introTable)
+		let windowsPage = AudienceGuidesPage(audience: .windowsUsers, content: content)
+		let windowsTable = windowsPage.renderedTable(try #require(windowsPage.presentation.tableMarkdown))
 		#expect(windowsTable.links.map(\.destination).contains("/guides/cut-and-paste-files-mac"))
+
+		let wholeGuide = try windowsPage.publishedGuideReference(to: "guide:cut-and-paste-files-mac")
+		let section = try windowsPage.publishedGuideReference(to: "guide:cut-and-paste-files-mac#without-an-app")
+		let copiedPages = MarkdownCopy.Index([#path("/guides/cut-and-paste-files-mac")])
+		#expect(wholeGuide?.markdownHref(copiedPages: copiedPages) == "https://sindresorhus.com/guides/cut-and-paste-files-mac.md")
+		#expect(wholeGuide?.markdownHref(copiedPages: .init([])) == "https://sindresorhus.com/guides/cut-and-paste-files-mac")
+		#expect(section?.href == "/guides/cut-and-paste-files-mac#without-an-app")
+		#expect(section?.markdownHref(copiedPages: copiedPages) == "https://sindresorhus.com/guides/cut-and-paste-files-mac#without-an-app")
+		#expect(throws: ContentError.self) {
+			try windowsPage.publishedGuideReference(to: "guide:unpublished-guide")
+		}
 	}
 
 	@Test
 	func `the Windows table can render before optional guides are published`() throws {
-		let table = try #require(Guide.Audience.windowsUsers.introTable(guides: []))
+		let table = try #require(Guide.Audience.windowsUsers.presentation(guides: []).tableMarkdown)
 		#expect(table.contains("| File Explorer | Finder |"))
 		#expect(table.contains("| Ctrl+Alt+Delete to force quit | ++Option+Command+Esc++ |"))
 		#expect(table.contains("<guide:cut-and-paste-files-mac>"))
+	}
+
+	@Test(arguments: [
+		(audience: Guide.Audience.windowsUsers, showsTable: true, showsList: true),
+		(audience: Guide.Audience.newMacOwners, showsTable: false, showsList: true),
+		(audience: Guide.Audience.keyboardShortcuts, showsTable: true, showsList: false),
+	])
+	func `audience guide pages show the same sections in HTML and Markdown`(audience: Guide.Audience, showsTable: Bool, showsList: Bool) async throws {
+		let content = try await SiteContent.website
+		let page = AudienceGuidesPage(audience: audience, content: content)
+		let html = try page.renderedHTML()
+		let copy = try #require(page.markdownCopy).markdown(.init(content.guides.map(\.guide.path)))
+
+		#expect(html.contains("<table") == showsTable)
+		#expect(!Document(parsing: copy).descendants(of: Markdown.Table.self).isEmpty == showsTable)
+		#expect(html.contains("class=\"\(ArticleRow.Styles.iconRow.className)\"") == showsList)
+		#expect(copy.contains("\n## Guides\n") == showsList)
 	}
 
 	/**
@@ -1075,6 +1172,18 @@ struct PageTests {
 	}
 
 	@Test
+	func `guide search takes command names from the shell and not from strings, comments, or output`() {
+		let source = #"""
+		$ defaults write Dock '{a=b; c=d}' && killall Dock
+		this is output
+		$ sudo\#tprintf "%s|%s" a b | sort # ; ignored
+		$ printf %s \; escaped \| operator;# ; ignored
+		"""#
+
+		#expect(CodeBlock(source: source, language: .console).commandNames == ["defaults", "killall", "printf", "sort", "printf"])
+	}
+
+	@Test
 	func `llms-full.txt has the older versions, the shared questions, and the sponsors from the frontmatter`() async throws {
 		let route = try #require(try await Self.site().routes().first { $0.path == #path("/llms-full.txt") })
 		let text = String(decoding: try await route.renderedFile(), as: UTF8.self)
@@ -1182,9 +1291,83 @@ struct PageTests {
 		let entry = try #require(entries.first { $0.name == appBuddy.title })
 
 		#expect(entry.olderVersions?.map(\.macOS) == appBuddy.olderVersions.map(\.macOS.rawValue))
+		#expect(entry.olderVersions?.map(\.version) == appBuddy.olderVersions.map(\.version.value))
 		#expect(entry.olderVersions?.map(\.url) == appBuddy.olderVersions.map(\.url.value))
 		#expect(entry.releaseNotesURL == appBuddy.releaseNotes?.path.absoluteURL)
 		#expect(entries.contains { $0.olderVersions == nil && $0.releaseNotesURL == nil })
+	}
+
+	@Test
+	func `older downloads and search share the published macOS sections`() async throws {
+		let app = try await App(frontmatter: """
+		minimumOSVersion: '26'
+		olderVersions: [
+			{version: '2.0.0', macOS: '15', url: 'https://example.com/new.zip'},
+			{version: '1.0.0', macOS: '10.15', url: 'https://example.com/old.zip'},
+		]
+		""")
+		let unlisted = try await App(frontmatter: """
+		isUnlisted: true
+		olderVersions: [{version: '1.0.0', macOS: '13', url: 'https://example.com/unlisted.zip'}]
+		""", slug: "unlisted")
+		let content = SiteContent.test(apps: [app, unlisted])
+		let html = try OlderVersionsPage(content: content).renderedHTML()
+		let index = SiteSearch.Index(site: Site(content: content))
+		let sections = try #require(index.groups.first { $0.kind == .sections })
+		let searchLinks = sections.entries.filter { $0.title.hasPrefix("Older Versions for macOS ") }.map(\.url.description)
+
+		#expect(searchLinks == ["/apps/older-versions#macos-15", "/apps/older-versions#macos-10-15"])
+
+		for fragment in ["macos-15", "macos-10-15"] {
+			#expect(html.contains(#"id="\#(fragment)""#))
+			#expect(html.contains("href=\"#\(fragment)\""))
+		}
+
+		#expect(!html.contains(#"id="macos-13""#))
+
+		// The feedback lookup uses the visitor’s macOS version even when the download was authored for an older version.
+		let feedback = try JSONEncoder().encode(FeedbackData(listings: [content.listing(of: app)]))
+		let object = try #require(try JSONSerialization.jsonObject(with: feedback) as? [String: Any])
+		let apps = try #require(object["apps"] as? [[String: Any]])
+		let downloads = try #require(apps.first?["olderVersions"] as? [[String: String]])
+		#expect(downloads.contains(["macOS": "14", "version": "1.0.0", "url": "https://example.com/old.zip"]))
+	}
+
+	@Test
+	func `apps.json has the correct score field and count for each rating source`() async throws {
+		let appStoreApp = try await App(
+			title: "App Store App",
+			publicationDate: "2020-01-01",
+			frontmatter: "appStoreID: 123",
+			slug: "app-store-app"
+		)
+		let gumroadApp = try await App(
+			title: "Gumroad App",
+			publicationDate: "2020-01-01",
+			frontmatter: "gumroad: {id: 'gumroad-app', price: 10}",
+			slug: "gumroad-app"
+		)
+		let setappApp = try await App(title: "Setapp App", publicationDate: "2020-01-01", frontmatter: "setappID: 42", slug: "setapp-app")
+		let data = SiteContent.AppData(
+			appStoreInfo: [123: try AppStoreInfo(json: #"{"trackId":123,"averageUserRating":4.5623,"userRatingCount":1563}"#)],
+			gumroadProducts: [try GumroadProductID(validating: "gumroad-app"): try GumroadProduct(json: #"{"price_cents":1000,"ratings":{"count":26,"average":4.86}}"#)],
+			setappRatings: [try SetappID(validating: 42): try #require(SetappRating(ratingValue: 98.6, bestRating: 100, count: 877))]
+		)
+		let content = SiteContent.test(apps: [appStoreApp, gumroadApp, setappApp], appData: data)
+		let route = try #require(Site(content: content).textFileRoutes.first { $0.path == Site.appsJSONPath })
+		let encoded = try await route.renderedFile()
+		let entries = try #require(try JSONSerialization.jsonObject(with: encoded) as? [[String: Any]])
+		let expected: [(app: App, rating: [String: Any])] = [
+			(appStoreApp, ["store": "appStore", "average": 4.6, "count": 1563]),
+			(gumroadApp, ["store": "gumroad", "average": 4.9, "count": 26]),
+			(setappApp, ["store": "setapp", "percentPositive": 99, "count": 877]),
+		]
+
+		for (app, expectedRating) in expected {
+			let entry = try #require(entries.first { $0["name"] as? String == app.title })
+			let rating = try #require(entry["rating"] as? [String: Any])
+			#expect(NSDictionary(dictionary: rating).isEqual(to: expectedRating), "\(app.title)")
+		}
 	}
 
 	/**
@@ -1212,6 +1395,39 @@ struct PageTests {
 		for guide in content.guides.map(\.guide) {
 			#expect(lines.contains("- [\(guide.title)](\(guide.path.absoluteURL.absoluteString).md): \(guide.description)"))
 		}
+	}
+
+	@Test
+	func `export links use published copies and fall back to canonical redirect destinations`() async throws {
+		struct AppEntry: Decodable {
+			let name: String
+			let url: URL
+			let markdownURL: URL?
+		}
+
+		let app = try await App(title: "Native App", slug: "native")
+		let redirect = try await App(title: "External App", frontmatter: "redirectURL: 'https://example.com/app'", slug: "external")
+		let post = try await BlogPost(markdown: "---\ntitle: 'Elsewhere'\npublicationDate: 2026-01-01\nredirectURL: 'https://example.com/post'\n---\n", slug: "elsewhere")
+		let routes = Site(content: .test(apps: [app, redirect], posts: [post])).textFileRoutes
+		let json = try #require(routes.first { $0.path == Site.appsJSONPath })
+		let entries = try JSONDecoder().decode([AppEntry].self, from: try await json.renderedFile())
+		let nativeEntry = try #require(entries.first { $0.name == app.title })
+		let nativeCopy = try #require(routes.first { $0.path == app.path.markdownCopy })
+		let externalEntry = try #require(entries.first { $0.name == redirect.title })
+
+		#expect(nativeEntry.markdownURL == nativeCopy.path.absoluteURL)
+		#expect(externalEntry.url == #URL("https://example.com/app"))
+		#expect(externalEntry.markdownURL == nil)
+		#expect(!routes.contains { $0.path == redirect.path.markdownCopy || $0.path == post.path.markdownCopy })
+
+		let appsRoute = try #require(routes.first { $0.path == RoutePath.apps.markdownCopy })
+		let appList = String(decoding: try await appsRoute.renderedFile(), as: UTF8.self)
+		#expect(appList.contains("[Native App](https://sindresorhus.com/native.md)"))
+		#expect(appList.contains("[External App](https://example.com/app)"))
+
+		let index = try #require(routes.first { $0.path == Site.llmsPath })
+		let llms = String(decoding: try await index.renderedFile(), as: UTF8.self)
+		#expect(llms.contains("[Elsewhere](https://example.com/post)"))
 	}
 
 	/**
@@ -1375,7 +1591,7 @@ struct PageTests {
 		let post = try await BlogPost(markdown: "---\ntitle: 'Elsewhere'\npublicationDate: 2026-01-01\nredirectURL: 'https://example.com/post'\n---\n", slug: "elsewhere")
 		let app = try await App(title: "Super Menu", publicationDate: "2026-01-02", slug: "super-menu")
 		let content = SiteContent.test(apps: [app], posts: [post])
-		let xml = try SiteFeed.blog.feed(content: content).xmlString()
+		let xml = String(decoding: try await SiteFeed.blog.route(content: content).renderedFile(), as: UTF8.self)
 
 		#expect(xml.contains(#"<guid isPermaLink="false">https://sindresorhus.com/blog/elsewhere</guid>"#))
 		#expect(xml.contains(#"<guid isPermaLink="false">https://sindresorhus.com/super-menu#launch</guid>"#))
@@ -1386,6 +1602,29 @@ struct PageTests {
 Small layout components that can be rendered without loading every page.
 */
 struct PageComponentTests {
+	@Test
+	func `app chips show their app icon and omit placeholders`() async throws {
+		let content = try await SiteContent.website
+		let app = try #require(content.apps.first { $0.slug == "dato" })
+		let placeholder = try await App(title: "Placeholder App", slug: "placeholder-app")
+		let links = [app, placeholder].map { LabeledLink($0.title, destination: $0.url, iconOf: $0) }
+		let html = ChipNavigation(label: "Apps", links: links).render()
+
+		#expect(html.contains(#"src="/dato/icon.png""#))
+		#expect(html.contains(#"href="/placeholder-app""#))
+		#expect(!html.contains(App.placeholderIconPath.description))
+
+		if let copy = app.customIconImage?.jpegXL {
+			#expect(html.contains(#"srcset="\#(copy.path)""#))
+		}
+	}
+
+	@Test(arguments: SiteSearch.Index.Symbol.allCases)
+	func `search result symbols encode the name of their rendered part`(symbol: SiteSearch.Index.Symbol) throws {
+		let encoded = try JSONEncoder().encode(symbol)
+		#expect(try JSONDecoder().decode(String.self, from: encoded) == symbol.part.rawValue)
+	}
+
 	@Test
 	func `page slices retain their specialized social card route expansion`() {
 		struct CardPage: Page {
@@ -1543,7 +1782,7 @@ struct PageComponentTests {
 		let app = try await App(
 			frontmatter: "appStoreID: 1",
 			body: """
-			[First answer](#how-do-i-use-it) and [second answer](#how-do-i-use-it-1).
+			[First answer](#how-do-i-use-it) and [second answer](/test?source=faq#how-do-i-use-it-1).
 
 			[Free answer](#why-is-this-free-without-ads) and [localization answer](#can-you-localize-the-app-into-my-language).
 
@@ -1551,19 +1790,59 @@ struct PageComponentTests {
 
 			### How do I use it?
 
-			First answer.
+			**macOS**
+
+			- First answer
 
 			### How do I use it?
 
 			Second answer.
 			"""
 		)
-		let data = LinkPreview.data(for: SiteContent.test(apps: [app]))
+		let content = SiteContent.test(apps: [app])
+		let data = LinkPreview.data(for: content)
 		let previews = try JSONDecoder().decode([String: [String: String]].self, from: data)
 
 		#expect(previews["/test#how-do-i-use-it"]?["subtitle"] == "First answer.")
 		#expect(previews["/test#how-do-i-use-it-1"]?["subtitle"] == "Second answer.")
 		#expect(previews["/test#why-is-this-free-without-ads"]?["subtitle"] == "I just enjoy making apps. Consider leaving a nice review on the App Store.")
 		#expect(previews["/test#can-you-localize-the-app-into-my-language"]?["subtitle"] == "I don’t plan to localize the app.")
+
+		let index = SiteSearch.Index(site: Site(content: content))
+		let questions = try #require(index.groups.first { $0.kind == .questions })
+		let detail = questions.entries.first { $0.url.description == "/test#how-do-i-use-it" }?.detail
+		#expect(detail == "Test · First answer.")
+	}
+
+	@Test
+	func `general FAQ search includes questions even when no link preview is needed`() async throws {
+		let faq = try await MarkdownPage(
+			markdown: """
+			---
+			title: 'FAQ'
+			---
+
+			[Billing](#billing)
+
+			## Purchases
+
+			### How does billing work? {#billing}
+
+			The receipt has the purchase details.
+
+			### Can I pay in another currency? {#currency}
+
+			The store sets the currency.
+			""",
+			slug: "apps/faq"
+		)
+		let content = SiteContent.test(pages: [faq])
+		let previews = try JSONDecoder().decode([String: [String: String]].self, from: LinkPreview.data(for: content))
+		let index = SiteSearch.Index(site: Site(content: content))
+		let questions = try #require(index.groups.first { $0.kind == .questions })
+
+		#expect(previews["/apps/faq#billing"]?["subtitle"] == "The receipt has the purchase details.")
+		#expect(previews["/apps/faq#currency"] == nil)
+		#expect(questions.entries.first { $0.url.description == "/apps/faq#currency" }?.detail == "General FAQ · The store sets the currency.")
 	}
 }

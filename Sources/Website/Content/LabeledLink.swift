@@ -18,17 +18,18 @@ struct LabeledLink: Hashable {
 	/**
 	The icon of one of my apps that the link is about, like “Zone Bar” in the “Compared with” chips of an app page, so a visitor sees that the other app is mine. It shows only where the place of the link supports it (``ChipNavigation``).
 	*/
-	var iconPath: RoutePath?
+	let icon: App.IconImage?
 
-	/**
-	The JPEG XL copy of the icon (``iconPath``).
-	*/
-	var iconJPEGXL: JPEGXLCopy?
-
-	init(_ title: String, destination: LinkDestination, description: String? = nil) {
+	init(
+		_ title: String,
+		destination: LinkDestination,
+		description: String? = nil,
+		icon: App.IconImage? = nil
+	) {
 		self.title = title
 		self.destination = destination
 		self.description = description
+		self.icon = icon
 	}
 
 	init(_ title: String, url: URL) {
@@ -36,12 +37,10 @@ struct LabeledLink: Hashable {
 	}
 
 	/**
-	A link about one of my apps, with its icon (``iconPath``) and the JPEG XL copy of it, unless the app has only the placeholder icon. Without an app, the link has no icon.
+	A link about one of my apps, with its icon and its JPEG XL copy when available. Without an app or when it only has the placeholder, the link has no icon.
 	*/
 	init(_ title: String, destination: LinkDestination, iconOf app: App?) {
-		self.init(title, destination: destination)
-		self.iconPath = app.flatMap { $0.hasPlaceholderIcon ? nil : $0.iconPath }
-		self.iconJPEGXL = app?.iconJPEGXL
+		self.init(title, destination: destination, icon: app?.customIconImage)
 	}
 
 	/**

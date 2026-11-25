@@ -17,6 +17,7 @@ class GeoCitiesBestViewed extends GeoCitiesElement {
 		const panel = document.querySelector('#geocities-panel');
 		const viewButtons = [...this.querySelectorAll('[data-best-viewed]')];
 		let lynxLabels = [];
+		let pendingTurn;
 
 		const showLynxLabels = isShown => {
 			for (const label of lynxLabels) {
@@ -58,10 +59,18 @@ class GeoCitiesBestViewed extends GeoCitiesElement {
 			this.toast(viewMessages[view]);
 
 			// The page turns around its middle, so all of it stays where the page can scroll, and then the buttons come back into view, so the visitor can turn it back.
-			if (isTurning) {
+			if (isTurning || pendingTurn) {
 				// Reading the style starts the turn, so its transition is there to wait for.
 				getComputedStyle(panel).rotate;
-				await Promise.allSettled(panel.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished));
+				const turn = Promise.allSettled(panel.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished));
+				pendingTurn = turn;
+				await turn;
+
+				if (pendingTurn !== turn) {
+					return;
+				}
+
+				pendingTurn = undefined;
 				button.scrollIntoView({behavior: 'instant', block: 'center'});
 				button.focus({preventScroll: true});
 			}

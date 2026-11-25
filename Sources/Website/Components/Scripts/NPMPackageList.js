@@ -1,4 +1,4 @@
-import {partList, parts} from '/scripts/dom.js';
+import {isComposingKey, partList, parts} from '/scripts/dom.js';
 import {searchKey, filterByWords} from '/scripts/edit-distance.js';
 
 class NPMPackageList extends HTMLElement {
@@ -8,7 +8,6 @@ class NPMPackageList extends HTMLElement {
 	#npmSearchQuery;
 	#list;
 	#rows;
-	#shownRows;
 	#showMore;
 	#visibleCount;
 
@@ -19,17 +18,19 @@ class NPMPackageList extends HTMLElement {
 
 	connectedCallback() {
 		({filter: this.#filter, status: this.#status, npmSearch: this.#npmSearch, list: this.#list, showMore: this.#showMore} = parts(this));
+		// Keep the initial search and order when reconnecting, as filtering rewrites both in the DOM.
 		// The maintainer of the search on npm, which `#update` adds the words of the filter to.
-		this.#npmSearchQuery = new URL(this.#npmSearch.href).searchParams.get('q');
+		this.#npmSearchQuery ??= new URL(this.#npmSearch.href).searchParams.get('q');
 
 		// The text of a row is the name and the description of its package, not its downloads. The name key is the name without a scope, like “slugify” for `@sindresorhus/slugify`, as that is what a visitor types.
-		this.#rows = partList(this, 'row').map(row => {
+		this.#rows ??= partList(this, 'row').map(row => {
 			const {text, link} = parts(row);
-			return {row, textKey: searchKey(text.textContent), nameKey: searchKey(link.textContent.replace(/^@[^/]+\//, ''))};
+			const name = link.textContent;
+			return {row, name, textKey: searchKey(text.textContent), nameKey: searchKey(name.replace(/^@[^/]+\//, ''))};
 		});
 
 		// The history entry keeps the number of rows that “Show more” showed, so a reload shows them again, and the browser can scroll back to the package that the visitor read, like the order of the Wall of Love.
-		this.#visibleCount = history.state?.npmVisibleCount ?? this.#pageSize;
+		this.#visibleCount ??= history.state?.npmVisibleCount ?? this.#pageSize;
 
 		// The same function, so connecting the element again does not add a second listener.
 		this.#filter.addEventListener('input', this.#filterChanged);
@@ -47,12 +48,15 @@ class NPMPackageList extends HTMLElement {
 
 	// Enter opens the package whose name is the text of the filter, like ora, which many packages with more downloads also match, or else the first package that shows, like a search, and like the app picker of the feedback page. Not while an input method composes a word, or without a filter.
 	#openFirstPackage = event => {
-		if (event.key === 'Enter' && !event.isComposing && this.#filter.value.trim()) {
-			const query = searchKey(this.#filter.value);
-			const firstRow = this.#rows.find(({nameKey}) => nameKey === query) ?? this.#shownRows[0];
+		const name = this.#filter.value.trim().toLowerCase();
+		if (event.key === 'Enter' && !isComposingKey(event) && name) {
+			const query = searchKey(name);
+			const exact = this.#rows.find(entry => entry.name === name) ?? this.#rows.find(({nameKey}) => nameKey === query);
+			const firstRow = this.#list.firstElementChild;
+			const row = exact?.row ?? (firstRow?.hidden ? undefined : firstRow);
 
-			if (firstRow) {
-				parts(firstRow.row).link.click();
+			if (row) {
+				parts(row).link.click();
 			}
 		}
 	};
@@ -66,7 +70,7 @@ class NPMPackageList extends HTMLElement {
 		this.#update();
 
 		// Continue keyboard navigation at the first newly shown package.
-		parts(this.#shownRows[previousCount].row).link.focus();
+		parts(this.#list.children[previousCount]).link.focus();
 	};
 
 	/*
@@ -79,21 +83,24 @@ class NPMPackageList extends HTMLElement {
 	#update = () => {
 		// The matches in their order, or the closest row.
 		const {matches, isClosest} = filterByWords(this.#filter.value, this.#rows);
-		this.#shownRows = matches.slice(0, this.#visibleCount);
-		const shownRows = new Set(this.#shownRows);
+		const shownRows = new Set(matches.slice(0, this.#visibleCount));
 		const matchingRows = new Set(matches);
 
 		for (const entry of this.#rows) {
-			if (shownRows.has(entry)) {
-				entry.row.hidden = false;
-			} else {
-				entry.row.hidden = matchingRows.has(entry) ? 'until-found' : true;
+			const hidden = shownRows.has(entry) ? false : matchingRows.has(entry) ? 'until-found' : true;
+			if (entry.row.hidden !== hidden) {
+				entry.row.hidden = hidden;
 			}
 		}
 
 		// The rows in the order of the matches, and the other rows after them, so screen readers and the keyboard follow the order too, like the app picker of the feedback page. A set keeps the first place of each row.
 		const orderedRows = new Set([...matches, ...this.#rows]);
-		this.#list.append(...Array.from(orderedRows, ({row}) => row));
+		// Loading another batch changes visibility, but does not need to move the rows.
+		const rows = Array.from(orderedRows, ({row}) => row);
+		const {children} = this.#list;
+		if (rows.some((row, index) => row !== children[index])) {
+			this.#list.append(...rows);
+		}
 
 		this.#status.textContent = isClosest ? 'No package matches. This is the package with the closest name.' : this.#statusText(searchKey(this.#filter.value) !== '', matches.length);
 		this.#updateNPMSearch(isClosest || matches.length === 0);
@@ -101,7 +108,7 @@ class NPMPackageList extends HTMLElement {
 		// Each batch is as large as all the rows before it, so the next click shows as many rows as show now, or the rest.
 		this.#showMore.textContent = `Show ${Math.min(this.#visibleCount, matches.length - this.#visibleCount)} more`;
 
-		this.#markWords(isClosest);
+		this.#markWords(shownRows, isClosest);
 	};
 
 	/*
@@ -109,11 +116,11 @@ class NPMPackageList extends HTMLElement {
 
 	Limitation: a word that matches only without the spaces, the punctuation, or the accents of the text, like “promiselimit”, is not marked.
 	*/
-	#markWords(isClosest) {
+	#markWords(shownRows, isClosest) {
 		const patterns = isClosest ? [] : this.#filter.value.split(/\s+/).filter(Boolean).map(word => new RegExp(RegExp.escape(word), 'giu'));
 		const ranges = [];
 
-		for (const {row} of this.#shownRows) {
+		for (const {row} of shownRows) {
 			const walker = document.createTreeWalker(parts(row).text, NodeFilter.SHOW_TEXT);
 
 			while (walker.nextNode()) {

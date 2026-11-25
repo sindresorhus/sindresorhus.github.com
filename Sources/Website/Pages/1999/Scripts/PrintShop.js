@@ -1,5 +1,5 @@
 // The Print Shop on the 1999 page: the blocky menus of the program on the screen of the school computer, where the visitor makes a greeting card, a sign, letterhead, or a banner from a border, a graphic, a layout, a font, and the words, and the dot matrix printer next to it, which prints the design line by line, with a fading ribbon, a box of paper that runs out, paper jams, and the paper that the visitor tears off, peels the strips off, folds into a card, or hangs over the page. The printer is drawn on a canvas, which runs only while it is on the screen and the tab is visible. With reduced motion, the printout appears a page at a time, without the moving head. Nothing makes a sound until the visitor turns on the sound. The design, the ribbon, the paper, and the hanging banner are kept in the browser.
-import GeoCitiesElement, {randomItem, clamp, nextFrame, hash} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, clamp, hash} from '/scripts/geocities-element.js';
 import {canvasPoint} from '/scripts/geocities-canvas.js';
 
 // The fonts: one blocky font of 5 × 7, which the styles of The Print Shop draw in different ways. Each letter is seven rows of five bits.
@@ -736,7 +736,7 @@ class GeoCitiesPrintShop extends GeoCitiesElement {
 	#printout;
 	#tearPointer;
 	#peelPointer;
-	#cardTimer;
+	#cardStep;
 	#hung;
 	#resizeFrame;
 	#isSoundOn = false;
@@ -1151,6 +1151,7 @@ class GeoCitiesPrintShop extends GeoCitiesElement {
 
 		this.on(throwAway, 'click', () => {
 			const {printoutBox, card} = this.parts;
+			this.#stopCardTransition();
 			this.#printout = undefined;
 			printoutBox.hidden = true;
 			card.hidden = true;
@@ -1161,7 +1162,7 @@ class GeoCitiesPrintShop extends GeoCitiesElement {
 
 		// MARK: The card
 
-		this.on(fold, 'click', async () => {
+		this.on(fold, 'click', () => {
 			const printout = this.#printout;
 			if (!printout) {
 				return;
@@ -1185,31 +1186,33 @@ class GeoCitiesPrintShop extends GeoCitiesElement {
 			const ink = this.#averageInk();
 			drawCardHalf(cardFront, front, ink);
 			drawCardHalf(cardInside, inside, ink);
-			clearTimeout(this.#cardTimer);
+			this.#stopCardTransition();
 			card.hidden = false;
 			this.#sounds.rip(0.15, 0.03);
+			const announceFold = () => {
+				card.scrollIntoView({behavior: this.reducedMotion ? 'auto' : 'smooth', block: 'nearest'});
+				this.say('Fold, crease with your thumbnail, and it stands on the desk! The inside was upside down on the page, so it reads the right way on the back.');
+				this.celebrate();
+			};
+
 			if (this.reducedMotion) {
 				this.#setCardState('standing');
+				announceFold();
 			} else {
 				// The card starts flat, so the fold animates from there.
 				this.#setCardState('');
-				await nextFrame();
-				await nextFrame();
-				this.#setCardState('folding');
-				clearTimeout(this.#cardTimer);
-				this.#cardTimer = setTimeout(() => {
-					this.#setCardState('standing');
-				}, 750);
+				this.#nextCardFrame(() => {
+					this.#nextCardFrame(() => {
+						this.#animateCard('folding', 'standing', 750);
+						announceFold();
+					});
+				});
 			}
-
-			card.scrollIntoView({behavior: this.reducedMotion ? 'auto' : 'smooth', block: 'nearest'});
-			this.say('Fold, crease with your thumbnail, and it stands on the desk! The inside was upside down on the page, so it reads the right way on the back.');
-			this.celebrate();
 		});
 
 		this.on(turn, 'click', () => {
 			const {card} = this.parts;
-			clearTimeout(this.#cardTimer);
+			this.#stopCardTransition();
 			if (card.dataset.state === 'back') {
 				this.#setCardState('standing');
 				return;
@@ -1220,10 +1223,7 @@ class GeoCitiesPrintShop extends GeoCitiesElement {
 				return;
 			}
 
-			this.#setCardState('turning');
-			this.#cardTimer = setTimeout(() => {
-				this.#setCardState('back');
-			}, 450);
+			this.#animateCard('turning', 'back', 450);
 		});
 
 		// MARK: The banner over the page
@@ -1301,7 +1301,7 @@ class GeoCitiesPrintShop extends GeoCitiesElement {
 	}
 
 	disconnected() {
-		clearTimeout(this.#cardTimer);
+		this.#stopCardTransition();
 		cancelAnimationFrame(this.#resizeFrame);
 	}
 
@@ -2627,6 +2627,7 @@ class GeoCitiesPrintShop extends GeoCitiesElement {
 	#showPrintout() {
 		const {printoutBox, card, fold, hang, peel, printoutNote} = this.parts;
 		const printout = this.#printout;
+		this.#stopCardTransition();
 		printoutBox.hidden = false;
 		card.hidden = true;
 		fold.hidden = printout.spec?.mode !== 'card';
@@ -2699,6 +2700,24 @@ class GeoCitiesPrintShop extends GeoCitiesElement {
 	#setCardState(state) {
 		const {card} = this.parts;
 		card.dataset.state = state;
+	}
+
+	#stopCardTransition() {
+		this.#cardStep?.cancel();
+		this.#cardStep = undefined;
+	}
+
+	#nextCardFrame(callback) {
+		const frame = requestAnimationFrame(callback);
+		this.#cardStep = {cancel: () => cancelAnimationFrame(frame)};
+	}
+
+	#animateCard(state, finalState, milliseconds) {
+		this.#setCardState(state);
+		this.#cardStep = this.timeout(milliseconds, () => {
+			this.#cardStep = undefined;
+			this.#setCardState(finalState);
+		});
 	}
 
 	// MARK: The banner over the page

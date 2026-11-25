@@ -10,12 +10,10 @@ class Turntable extends GeoCitiesElement {
 		const secondsPerTurn = 1.8;
 		const tempo = 95;
 		const loopLength = (8 * 60) / tempo;
-		let buffer;
-		let reversedBuffer;
+		let renderedRecord;
 		let rendering;
 		let deckBus;
-		let beatSource;
-		let beatStart = 0;
+		let playingBeat;
 		let position = 0;
 		let angle = 0;
 		let drag;
@@ -53,9 +51,10 @@ class Turntable extends GeoCitiesElement {
 					voice({frequency: bar === 0 ? 220 : 196, slideTo: bar === 0 ? 180 : 160, time: bar * 16 * sixteenth, duration: 0.45, destination, from: 'a', to: 'uh', volume: 0.6});
 				}
 
-				buffer = await offline.startRendering();
-				reversedBuffer = new AudioBuffer({length: buffer.length, sampleRate: buffer.sampleRate});
-				reversedBuffer.getChannelData(0).set(Float32Array.from(buffer.getChannelData(0)).reverse());
+				const forward = await offline.startRendering();
+				const reverse = new AudioBuffer({length: forward.length, sampleRate: forward.sampleRate});
+				reverse.getChannelData(0).set(Float32Array.from(forward.getChannelData(0)).reverse());
+				renderedRecord = {forward, reverse};
 			})().catch(error => {
 				rendering = undefined;
 				throw error;
@@ -66,7 +65,7 @@ class Turntable extends GeoCitiesElement {
 
 		const wrap = seconds => ((seconds % loopLength) + loopLength) % loopLength;
 
-		const currentPosition = () => (beatSource ? wrap(position + (context.currentTime - beatStart)) : position);
+		const currentPosition = () => (playingBeat ? wrap(position + (context.currentTime - playingBeat.startTime)) : position);
 
 		const turnTo = degrees => {
 			angle = degrees;
@@ -75,30 +74,50 @@ class Turntable extends GeoCitiesElement {
 
 		// While the beat plays, the record turns with it, unless the visitor prefers reduced motion. It only turns while the record is on the screen and the tab is visible.
 		const spinning = this.loop(() => {
-			if (beatSource && !drag) {
+			if (playingBeat && !drag) {
 				turnTo((currentPosition() / secondsPerTurn) * 360);
 			}
 		}, {while: () => isBeatOn && !this.reducedMotion, target: record});
 
 		const startBeat = () => {
-			beatSource = new AudioBufferSourceNode(context, {buffer, loop: true});
-			beatSource.connect(deckBus);
-			beatStart = context.currentTime + 0.02;
-			beatSource.start(beatStart, position);
+			// A rewind can finish after Play has already started a beat. The deck owns only one loop.
+			playingBeat?.source.stop();
+			const source = new AudioBufferSourceNode(context, {buffer: renderedRecord.forward, loop: true});
+			const startTime = context.currentTime + 0.02;
+			source.connect(deckBus);
+			source.start(startTime, position);
+			playingBeat = {source, startTime};
 		};
 
 		const pauseBeat = () => {
 			position = currentPosition();
-			beatSource?.stop();
-			beatSource = undefined;
+			playingBeat?.source.stop();
+			playingBeat = undefined;
 		};
 
 		let isBeatOn = false;
-		let rewindTimer;
+		let audioSession = {};
+		let rewinding;
+
+		const cancelRewind = () => {
+			rewinding?.timer.cancel();
+			rewinding?.source.stop();
+			rewinding = undefined;
+		};
+
+		const cancelPendingAudio = () => {
+			audioSession = {};
+			cancelRewind();
+		};
 
 		const player = {
 			stop() {
-				rewindTimer?.cancel();
+				cancelPendingAudio();
+
+				if (!isBeatOn) {
+					return;
+				}
+
 				pauseBeat();
 				isBeatOn = false;
 				spinning.stop();
@@ -110,9 +129,10 @@ class Turntable extends GeoCitiesElement {
 
 		const prepare = async () => {
 			if (!startAudio()) {
-				return false;
+				return;
 			}
 
+			const session = audioSession;
 			// The record is quiet, as it was rendered without any limit, so the deck turns it up.
 			if (!deckBus) {
 				deckBus = makeBus();
@@ -120,8 +140,8 @@ class Turntable extends GeoCitiesElement {
 			}
 			await renderRecord();
 
-			// The turntable can be removed while the record renders, and that connection must not play, even if it comes back.
-			return !signal.aborted;
+			// A stop retires the commands waiting for the render, while a later command can use its result.
+			return session;
 		};
 
 		this.on(playButton, 'click', async () => {
@@ -132,7 +152,7 @@ class Turntable extends GeoCitiesElement {
 			}
 
 			// The record renders the first time, and a second press in the meantime must not start a second beat.
-			if (!await prepare() || isBeatOn) {
+			if (await prepare() !== audioSession || isBeatOn) {
 				return;
 			}
 
@@ -147,13 +167,13 @@ class Turntable extends GeoCitiesElement {
 
 		// A piece of the record, from a position, moved by a number of seconds in a time. Moving back plays the reversed copy.
 		const scratch = (start, change, duration) => {
-			if (!buffer || Math.abs(change) < 0.0005) {
+			if (!renderedRecord || Math.abs(change) < 0.0005) {
 				return;
 			}
 
 			const isForward = change > 0;
 			const length = Math.max(duration, 0.03);
-			const source = new AudioBufferSourceNode(context, {buffer: isForward ? buffer : reversedBuffer, loop: true, playbackRate: clamp(Math.abs(change) / length, 0.1, 6)});
+			const source = new AudioBufferSourceNode(context, {buffer: isForward ? renderedRecord.forward : renderedRecord.reverse, loop: true, playbackRate: clamp(Math.abs(change) / length, 0.1, 6)});
 			const envelope = new GainNode(context, {gain: 0});
 			const time = context.currentTime;
 			envelope.gain.setValueAtTime(0, time);
@@ -180,10 +200,10 @@ class Turntable extends GeoCitiesElement {
 			const currentDrag = {pointerId: event.pointerId, lastAngle: pointerAngle(event), lastTime: performance.now()};
 			drag = currentDrag;
 
-			if (!buffer) {
+			if (!renderedRecord) {
 				this.say('Putting the needle on the record…');
 
-				if (!await prepare() || drag !== currentDrag) {
+				if (await prepare() !== audioSession || drag !== currentDrag) {
 					return;
 				}
 
@@ -191,13 +211,13 @@ class Turntable extends GeoCitiesElement {
 			}
 
 			// The hand stops the record.
-			if (beatSource) {
+			if (playingBeat) {
 				pauseBeat();
 			}
 		});
 
 		this.on(record, 'pointermove', event => {
-			if (!drag || event.pointerId !== drag.pointerId || !buffer) {
+			if (!drag || event.pointerId !== drag.pointerId || !renderedRecord) {
 				return;
 			}
 
@@ -227,7 +247,7 @@ class Turntable extends GeoCitiesElement {
 
 			drag = undefined;
 
-			if (isBeatOn && buffer) {
+			if (isBeatOn && renderedRecord) {
 				startBeat();
 			}
 		};
@@ -243,11 +263,13 @@ class Turntable extends GeoCitiesElement {
 
 			event.preventDefault();
 
-			if (!await prepare()) {
+			const session = await prepare();
+
+			if (session !== audioSession) {
 				return;
 			}
 
-			const wasPlaying = Boolean(beatSource);
+			const wasPlaying = Boolean(playingBeat);
 			pauseBeat();
 			const change = event.key === 'ArrowRight' ? 0.18 : -0.18;
 			scratch(position, change, 0.09);
@@ -256,7 +278,7 @@ class Turntable extends GeoCitiesElement {
 
 			if (wasPlaying) {
 				this.timeout(100, () => {
-					if (isBeatOn && !beatSource) {
+					if (session === audioSession && isBeatOn && !playingBeat) {
 						startBeat();
 					}
 				});
@@ -282,13 +304,14 @@ class Turntable extends GeoCitiesElement {
 
 		// The rewind: the record spins back fast, and the tune starts again from the top.
 		this.on(rewind, 'click', async () => {
-			if (!await prepare()) {
+			if (await prepare() !== audioSession) {
 				return;
 			}
 
+			cancelRewind();
 			const start = currentPosition();
 			pauseBeat();
-			const source = new AudioBufferSourceNode(context, {buffer: reversedBuffer, loop: true, playbackRate: 4});
+			const source = new AudioBufferSourceNode(context, {buffer: renderedRecord.reverse, loop: true, playbackRate: 4});
 			const time = context.currentTime;
 			source.playbackRate.setValueAtTime(4, time);
 			source.playbackRate.linearRampToValueAtTime(0.3, time + 0.8);
@@ -304,8 +327,8 @@ class Turntable extends GeoCitiesElement {
 			}
 
 			this.say('Pull up! Wheel it up, selecta! From the top!');
-			rewindTimer?.cancel();
-			rewindTimer = this.timeout(850, () => {
+			const timer = this.timeout(850, () => {
+				rewinding = undefined;
 				position = 0;
 				turnTo(0);
 
@@ -321,12 +344,15 @@ class Turntable extends GeoCitiesElement {
 					startBeat();
 				}
 			});
+			rewinding = {source, timer};
 		});
 
 		// A rewind that started while the beat was off is not playing yet, so leaving the tab cancels it too.
-		addStopHandler(() => {
-			rewindTimer?.cancel();
-		}, signal);
+		addStopHandler(cancelPendingAudio, signal);
+		// A turntable can be removed while the record renders or plays. That connection must stop, even if it comes back.
+		signal.addEventListener('abort', () => {
+			player.stop();
+		}, {once: true});
 	}
 }
 

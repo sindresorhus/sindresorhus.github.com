@@ -37,8 +37,12 @@ struct App: ContentDocument {
 	/**
 	The `icon.png` of the app, or a placeholder when the app has no icon yet, so a new app can be previewed before its icon is done. `website check` warns about the placeholder.
 	*/
+	var iconImage: IconImage {
+		customIconImage ?? IconImage(path: Self.placeholderIconPath)
+	}
+
 	var iconPath: RoutePath {
-		icon?.path ?? Self.placeholderIconPath
+		iconImage.path
 	}
 
 	/**
@@ -49,10 +53,10 @@ struct App: ContentDocument {
 	}
 
 	/**
-	The JPEG XL copy of the icon, when the app has its own icon.
+	The app's own icon, for places such as a navigation chip that omit the placeholder.
 	*/
-	var iconJPEGXL: JPEGXLCopy? {
-		icon?.jpegXL
+	var customIconImage: IconImage? {
+		icon?.image
 	}
 
 	/**
@@ -387,7 +391,7 @@ extension App {
 	The JPEG XL copies of the icon and the screenshots, which the build publishes next to them.
 	*/
 	var jpegXLCopies: [JPEGXLCopy] {
-		[iconJPEGXL].compactMap(\.self) + media.compactMap(\.jpegXL)
+		[customIconImage?.jpegXL].compactMap(\.self) + media.compactMap(\.jpegXL)
 	}
 
 	/**
@@ -416,7 +420,7 @@ extension App {
 	}
 
 	/**
-	The JPEG XL copies of the icons of all the apps, by the path of the icon, like `/dato/icon.png`, for the icons before the links to the app pages (``MarkdownDocument/Options/addAppLinkIcons(project:iconCopies:excluding:)``), as the text of the pages renders while the apps load. An icon that cannot be read, or whose copy is not smaller, has none. Each app makes the copy of its icon again when it loads (``iconJPEGXL``), from the cache, and reports the mistakes of its icon.
+	The JPEG XL copies of the icons of all the apps, by the path of the icon, like `/dato/icon.png`, for the icons before the links to the app pages (``MarkdownDocument/Options/addAppLinkIcons(project:iconCopies:excluding:shortcuts:)``), as the text of the pages renders while the apps load. An icon that cannot be read, or whose copy is not smaller, has none. Each app makes the copy of its icon again when it loads (``iconImage``), from the cache, and reports the mistakes of its icon.
 	*/
 	static func iconJPEGXLCopies(project: Project) async -> [RoutePath: JPEGXLCopy] {
 		let iconPaths = directory.fileURL(in: project.root).directories.compactMap { try? iconPath(slug: ContentSlug(validating: $0.lastPathComponent)) }
@@ -1134,7 +1138,7 @@ extension App {
 		/**
 		The download, like a zip file, or the TestFlight link, like `https://testflight.apple.com/join/…`.
 		*/
-		var url: AbsoluteURL
+		@Key("url") var delivery: Delivery
 
 		/**
 		The oldest macOS version that the trial runs on, like `'26'` or `'26.4'`, which the trial shows next to its button. Only for a trial that needs a newer version than the app, like a trial of a version that is not on the App Store yet. Without it, the trial has the requirement of the app, which the hero shows, and the trial dialog, which covers the hero (``AppListing/trialCard``). `website check` warns when it is the version of the app.
@@ -1147,16 +1151,11 @@ extension App {
 		@PlainText var limitations: String?
 
 		func validate(into problems: inout FrontmatterProblems<Self>) {
-			switch kind {
-			case .testFlight:
-				if limitations != nil {
-					problems.add("`trial.limitations` is only for a trial that is not on TestFlight, as a TestFlight trial is the full app.", at: .limitations)
-				}
-			case .download:
-				// A TestFlight link that is not an invitation would silently be a download (``kind``), with the text and the button of a zip file.
-				if url.value.host() == "testflight.apple.com" {
-					problems.add("`trial.url` is on TestFlight, but it is not a link to join a beta, like `https://testflight.apple.com/join/fJGUrsZx`, so the trial would be a download.", at: .url)
-				}
+			if
+				case .testFlight = delivery,
+				limitations != nil
+			{
+				problems.add("`trial.limitations` is only for a trial that is not on TestFlight, as a TestFlight trial is the full app.", at: .limitations)
 			}
 
 			// The standard text of the trial goes on with the next sentence after it (``App/Frontmatter/trialText(of:)``).
@@ -1171,7 +1170,7 @@ extension App {
 		/**
 		What the trial is, like ``App/Purchase`` for the purchase.
 		*/
-		enum Kind {
+		enum Delivery: ValidatedValue, Sendable {
 			/**
 			The full app for a limited time, which has its own text and button title.
 			*/
@@ -1180,25 +1179,34 @@ extension App {
 			/**
 			A download, like a zip file, which can limit some features (``App/Trial/limitations``).
 			*/
-			case download(AbsoluteURL, limitations: String?)
-		}
+			case download(AbsoluteURL)
 
-		/**
-		What the trial is: on TestFlight when `url` is an invitation, else a download.
-		*/
-		var kind: Kind {
-			guard let invitation = try? TestFlightInvitation(validating: url.value) else {
-				return .download(url, limitations: limitations)
+			/**
+			Resolves a link on TestFlight to an invitation. Invalid invitations would otherwise get the text and the button of a zip file.
+			*/
+			init(validating url: AbsoluteURL) throws(ContentError) {
+				if let invitation = try TestFlightInvitation.matching(url) {
+					self = .testFlight(invitation)
+				} else {
+					self = .download(url)
+				}
 			}
 
-			return .testFlight(invitation)
+			var url: AbsoluteURL {
+				switch self {
+				case .testFlight(let invitation):
+					invitation.destination
+				case .download(let url):
+					url
+				}
+			}
 		}
 
 		/**
 		The text of the button of the trial.
 		*/
 		var buttonTitle: String {
-			switch kind {
+			switch delivery {
 			case .testFlight:
 				"Try on TestFlight"
 			case .download:
@@ -1209,15 +1217,15 @@ extension App {
 		/**
 		The requirement that the trial shows next to its button, like “Requires macOS 26 or later”, or `nil` without `macOS`, as the requirement of the app is in the hero.
 		*/
-		var requirementSentence: String? {
-			macOS.map { OSRequirement.macOS($0).sentence }
+		var requirement: OSRequirement? {
+			macOS.map(OSRequirement.macOS)
 		}
 
 		/**
 		Whether the trial is only for the Mac: a download, like a zip file. A trial on TestFlight is also for the other platforms of the app.
 		*/
 		var isMacOnly: Bool {
-			switch kind {
+			switch delivery {
 			case .testFlight:
 				false
 			case .download:
@@ -1246,14 +1254,14 @@ extension App {
 	A free older version of an app, for users of an older macOS version.
 	*/
 	@Frontmatter
-	struct OlderVersion {
+	struct OlderVersion: Encodable {
 		/**
 		The version of the app, like `1.2.0`.
 		*/
 		var version: NonEmptyString
 
 		/**
-		The oldest macOS version that the app version supports.
+		The oldest macOS version that the app version supports, like `15`.
 		*/
 		var macOS: MacOSVersion
 
@@ -1561,25 +1569,51 @@ struct GitHubReleaseAssetName: PlainValidatedValue, Hashable, Sendable {
 /**
 A public TestFlight invitation, validated before it becomes a link on an app page.
 */
-struct TestFlightInvitation: ValidatedValue, Hashable {
-	let url: URL
+struct TestFlightInvitation: ValidatedValue, Hashable, Sendable {
+	let destination: AbsoluteURL
+
+	var url: URL {
+		destination.value
+	}
+
+	private init(destination: AbsoluteURL) {
+		self.destination = destination
+	}
 
 	/**
 	Creates an invitation from an HTTPS join link on TestFlight.
 	*/
 	init(validating url: URL) throws(ContentError) {
-		_ = try AbsoluteURL(validating: url)
+		guard let invitation = try Self.matching(AbsoluteURL(validating: url)) else {
+			throw Self.invalidInvitation(url)
+		}
+
+		self = invitation
+	}
+
+	/**
+	Returns an invitation for a TestFlight link or `nil` for another host. A malformed invitation is a content error.
+	*/
+	fileprivate static func matching(_ destination: AbsoluteURL) throws(ContentError) -> Self? {
+		let url = destination.value
+
+		guard url.host()?.lowercased() == "testflight.apple.com" else {
+			return nil
+		}
 
 		guard
-			url.scheme == "https",
-			url.host() == "testflight.apple.com",
+			url.scheme?.lowercased() == "https",
 			url.pathComponents.count == 3,
 			url.pathComponents[1] == "join"
 		else {
-			throw ContentError(reason: "Must be a link to join a beta, like `https://testflight.apple.com/join/fJGUrsZx`, got \(url).")
+			throw Self.invalidInvitation(url)
 		}
 
-		self.url = url
+		return Self(destination: destination)
+	}
+
+	private static func invalidInvitation(_ url: URL) -> ContentError {
+		ContentError(reason: "Must be a link to join a beta, like `https://testflight.apple.com/join/fJGUrsZx`, got \(url).")
 	}
 }
 
@@ -1609,12 +1643,28 @@ struct AppStoreStory: ValidatedValue, Hashable {
 
 extension App {
 	/**
+	An app icon with its published image path and its optional smaller JPEG XL copy.
+	*/
+	struct IconImage: Hashable, Sendable {
+		let path: RoutePath
+
+		/**
+		The JPEG XL copy of the icon, when available.
+		*/
+		let jpegXL: JPEGXLCopy?
+
+		init(path: RoutePath, jpegXL: JPEGXLCopy? = nil) {
+			self.path = path
+			self.jpegXL = jpegXL
+		}
+	}
+
+	/**
 	The icon of the app and the assets derived from it. `nil` when the app has no icon yet, so its page shows the placeholder.
 	*/
 	private struct Icon: Sendable {
-		let path: RoutePath
+		let image: IconImage
 		let enclosure: Enclosure?
-		let jpegXL: JPEGXLCopy?
 		let tint: Color?
 		let glowColor: Color?
 
@@ -1627,9 +1677,8 @@ extension App {
 			}
 
 			let fileSize = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize
-			self.path = path
+			self.image = IconImage(path: path, jpegXL: try await JPEGXLCopy(ofFile: file, publishedAt: path, project: project))
 			self.enclosure = fileSize.flatMap { Enclosure(url: path.absoluteURL, length: $0, mimeType: "image/png") }
-			self.jpegXL = try await JPEGXLCopy(of: path, project: project)
 			self.tint = await file.cachedValue(using: .iconAccentColor)
 			self.glowColor = await file.cachedValue(using: .iconGlowColor)
 		}

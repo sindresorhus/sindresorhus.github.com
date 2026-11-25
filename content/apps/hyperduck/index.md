@@ -282,6 +282,14 @@ No. I would like to keep the app simple. However, you could [do it with Shortcut
 
 No. I’m not planning to support it. There is just not enough demand and it would make the app much more complicated. Also, it would not be possible to open the URL directly in the browser like it does on macOS, so the experience would not be great.
 
+### Can I send links from my Apple Watch? {#apple-watch}
+
+No. watchOS does not let apps add their own actions to the share sheet. The share sheet on Apple Watch only has built-in options like Messages and Mail, so there is no way for a “Send to Mac” button to show up there.
+
+### Can you support sending text, images, or files? {#text-files}
+
+No. This is out of scope. The app is for sending links to your Mac, and I would like to keep it focused on doing that well.
+
 ### Can you support sending from one Mac to another? {#can-you-support-sending-from-one-mac-to-another}
 
 No. I’m not planning to support it. It would add a lot of complexity for a very niche use case.

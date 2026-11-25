@@ -31,9 +31,10 @@ struct CareerQuiltPage: Page {
 	var body: some HTML {
 		// The scale of all the years, so a day has the same color in every year.
 		let scale = years.contributionScale
+		let contributions = years.map(\.plottedContributionCount).sum
 
 		return section {
-			PageHeader(title: "Career Quilt", intro: "\(years.totalCount.formatted(counting: "contribution")) on GitHub since \(ContributionYear.firstYear), one patch for each year.")
+			PageHeader(title: "Career Quilt", intro: "\(contributions.formatted(counting: "contribution")) on GitHub since \(ContributionYear.firstYear), one patch for each year.")
 
 			YearBars(years: years)
 
@@ -203,17 +204,18 @@ private struct YearBars: HTML {
 	private static let maximumBarHeight = 4.0
 
 	var body: some HTML {
-		let highest = max(years.map(\.calendar.totalCount).max() ?? 0, 1)
+		let highest = max(years.map(\.plottedContributionCount).max() ?? 0, 1)
 
 		return nav(.ariaLabel("Years")) {
 			ol {
 				for year in years {
+					let contributions = year.plottedContributionCount
 					li {
 						a(.href(.fragment(String(year.year)))) {
 							span {}
 								.style(CareerQuiltPage.Styles.yearBar, ContributionHeatmap.Styles.level(.fourth))
 								.style {
-									$0.frame(height: .rootEm(Self.maximumBarHeight * Double(year.calendar.totalCount) / Double(highest)))
+								$0.frame(height: .rootEm(Self.maximumBarHeight * Double(contributions) / Double(highest)))
 								}
 
 							span {
@@ -221,7 +223,7 @@ private struct YearBars: HTML {
 							}
 							.accessibilityHidden()
 
-							VisuallyHidden("\(year.year): \(year.calendar.totalCount.formatted(counting: "contribution"))")
+							VisuallyHidden("\(year.year): \(contributions.formatted(counting: "contribution"))")
 						}
 						.style(CareerQuiltPage.Styles.yearLink)
 					}

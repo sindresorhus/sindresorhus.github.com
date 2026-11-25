@@ -56,11 +56,10 @@ struct AppSecondaryNavigation: ScriptedElement {
 	}
 
 	/**
-	The data attributes that the script sets on the site header: one while the app header has scrolled away, so the navigation of the app replaces the site navigation, and the fragment of the section that the visitor is in, like `#faq`, so the menu of the site header marks it on phones.
+	The data attribute that the script sets on the site header while the app header has scrolled away, so the navigation of the app replaces the site navigation.
 	*/
 	enum Hooks: String, ScriptDataAttributeSet {
 		case appHeroScrolledAway = "app-hero-scrolled-away"
-		case currentSection = "current-section"
 	}
 
 	enum Parts: String, ElementPartSet {

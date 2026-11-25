@@ -46,6 +46,37 @@ public struct Route: Sendable {
 	public private(set) var source: Source?
 
 	/**
+	The page path and the identity of its bundle's index. Matching both keeps a different page or redirect at the same path from publishing the bundle.
+	*/
+	public struct BundleOwner: Hashable, Sendable {
+		private let page: RoutePath
+		private let indexPath: String
+
+		init(page: RoutePath, index: URL) {
+			self.page = page
+			self.indexPath = index.pathWithResolvedParent
+		}
+	}
+
+	/**
+	The owner of a page bundle: its page or canonical redirect. A redirect from an old path does not own its source's assets.
+	*/
+	public var bundleOwner: BundleOwner? {
+		guard
+			case .page(let file, _) = source,
+			file.isPageBundleIndex
+		else {
+			return nil
+		}
+
+		if case .file = output {
+			return nil
+		}
+
+		return BundleOwner(page: path, index: file)
+	}
+
+	/**
 	The name of a page in a link to it, like “Dato”, for a list of pages that is made from the routes, like the suggestion of the 404 page (``title(_:)``). `nil` for other routes.
 	*/
 	public private(set) var title: String?
@@ -343,7 +374,7 @@ public struct PublishedFilePath: Hashable, Sendable, CustomStringConvertible, Ex
 	Validates a nonempty relative file path without empty, `.` or `..` components.
 	*/
 	public init(validating path: String) throws(ContentError) {
-		let components = path.split(separator: "/", omittingEmptySubsequences: false)
+		let components = path.slashSeparatedComponents(omittingEmptySubsequences: false)
 
 		guard
 			!path.contains("\0"),

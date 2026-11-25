@@ -4,7 +4,7 @@ import Synchronization
 /**
 Finds problems with the internal links in the published HTML: links to missing files, links to the `.html` file of a page, like `/dato.html` for `/dato`, links to missing fragment IDs, IDs that are used twice on a page, which makes fragment links ambiguous, and references to IDs that are not on the page, like `aria-labelledby` of a dialog.
 
-It checks `href` and `src` attributes, the `og:image` and `og:url` meta tags, and the attributes that refer to elements by ID, like `aria-labelledby`, `for`, and `popovertarget`, in the published pages and redirects of the routes. The text of code blocks (`<pre>`) is not checked, as it is code, not markup. Public files are copied as they are, so their links are not checked.
+It checks `href` and `src` attributes, the `og:image` and `og:url` meta tags, and the attributes that refer to elements by ID, like `aria-labelledby`, `for`, and `popovertarget`, in the published pages and redirects of the routes. Fragment links target document IDs. Each template has its own IDs and ID references, checked before any script clones or rewrites it. The text of code blocks (`<pre>`) is not checked, as it is code, not markup. Public files are copied as they are, so their links are not checked.
 */
 public struct LinkValidator: Sendable {
 	public struct BrokenLink: Hashable, Sendable, CustomStringConvertible {
@@ -114,10 +114,10 @@ public struct LinkValidator: Sendable {
 		let pages = await linkedPages(in: routes, published: published)
 
 		Self.previousPages.withLock { previousPages in
-			previousPages = pages.keyed(by: \.html)
+			previousPages = Dictionary(pages.map { ($0.html, $0.markup) }, uniquingKeysWith: { first, _ in first })
 		}
 
-		let idsByFile = Dictionary(uniqueKeysWithValues: pages.map { ($0.route.outputFile, Set($0.ids)) })
+		let idsByFile = Dictionary(uniqueKeysWithValues: pages.map { ($0.outputFile, $0.markup.ids) })
 		let pagePathsByFile = Dictionary(uniqueKeysWithValues: routes.compactMap { route -> (PublishedFilePath, RoutePath)? in
 			switch route.output {
 			case .page, .redirect:
@@ -130,8 +130,9 @@ public struct LinkValidator: Sendable {
 		let sitePaths = files.map(\.sitePath).sorted()
 		let brokenLinks = await pages.concurrentMap { page in
 			brokenLinks(
-				on: page,
-				additionalLinks: additionalLinks[page.route.path] ?? [],
+				in: page.markup,
+				on: page.path,
+				additionalLinks: additionalLinks[page.path] ?? [],
 				idsByFile: idsByFile,
 				pagePathsByFile: pagePathsByFile,
 				files: files,
@@ -160,17 +161,17 @@ public struct LinkValidator: Sendable {
 		}, published: published)
 
 		let linkedPaths = await pages.concurrentMap { page -> Set<RoutePath> in
-			let route = page.route
-			let base = route.path.absoluteURL(site: site)
+			let base = page.path.absoluteURL(site: site)
 			var paths = Set<RoutePath>()
 
-			for (link, kind) in page.links {
+			for (link, kind) in page.markup.links {
 				guard
-					kind == .navigation,
+					kind == .hyperlink,
 					let resolved = internalURL(for: link, relativeTo: base),
 					let target = resolved.path(percentEncoded: true).servedFileCandidates.first(where: files.contains),
 					let path = pagePathsByFile[target],
-					path != route.path
+					resolved.path(percentEncoded: false) != "/\(target.description)",
+					path != page.path
 				else {
 					continue
 				}
@@ -189,21 +190,26 @@ public struct LinkValidator: Sendable {
 	}
 
 	/**
-	The pages of the previous check of the process, by their HTML, so a rebuild of `website serve` only reads the pages that changed. Only the pages of the previous check are kept, so the memory does not grow with each rebuild.
+	The parsed markup of the previous check of the process, by its HTML, so a rebuild of `website serve` only reads the pages that changed. Only the pages of the previous check are kept, so the memory does not grow with each rebuild.
 	*/
-	private static let previousPages = Mutex<[Data: LinkedPage]>([:])
+	private static let previousPages = Mutex<[Data: PageMarkup]>([:])
+
+	/**
+	The published file and its current route. Pages with the same HTML share parsed IDs and links.
+	*/
+	private typealias PublishedPage = (path: RoutePath, outputFile: PublishedFilePath, html: Data, markup: PageMarkup)
 
 	/**
 	Reads the published HTML routes, reusing parsed links and IDs from the previous check when the bytes match.
 	*/
-	private func linkedPages(in routes: [Route], published: PublishedSite) async -> [LinkedPage] {
+	private func linkedPages(in routes: [Route], published: PublishedSite) async -> [PublishedPage] {
 		let previousPages = Self.previousPages.withLock { $0 }
-		return await routes.filter { $0.outputFile.description.hasSuffix(".html") }.concurrentMap { route -> LinkedPage? in
+		return await routes.filter { $0.outputFile.description.hasSuffix(".html") }.concurrentMap { route -> PublishedPage? in
 			guard let html = published.routeFiles[route.outputFile] else {
 				return nil
 			}
 
-			return previousPages[html].map { LinkedPage(route: route, reading: $0) } ?? LinkedPage(route: route, html: html)
+			return (route.path, route.outputFile, html, previousPages[html] ?? PageMarkup(html: html))
 		}.compactMap { $0 }
 	}
 
@@ -214,9 +220,8 @@ public struct LinkValidator: Sendable {
 		guard
 			!link.hasPrefix("//"),
 			let url = URL(string: link, relativeTo: base)?.absoluteURL,
-			url.host == site.url.host,
-			let scheme = url.scheme?.lowercased(),
-			scheme == "http" || scheme == "https"
+			// The default HTTP and HTTPS ports serve the same site, including HTTP links that redirect to HTTPS.
+			site.matchesWebHostAndPort(of: url)
 		else {
 			return nil
 		}
@@ -225,30 +230,19 @@ public struct LinkValidator: Sendable {
 	}
 
 	private func brokenLinks(
-		on page: LinkedPage,
+		in markup: PageMarkup,
+		on path: RoutePath,
 		additionalLinks: [String],
-		idsByFile: [PublishedFilePath: Set<String>],
+		idsByFile: [PublishedFilePath: [Data: String]],
 		pagePathsByFile: [PublishedFilePath: RoutePath],
 		files: Set<PublishedFilePath>,
 		sitePaths: [String]
 	) -> [BrokenLink] {
-		let path = page.route.path
 		let base = path.absoluteURL(site: site)
-		var brokenLinks = [BrokenLink]()
-		var seenIDs = Set<String>()
-
-		for id in page.ids where !seenIDs.insert(id).inserted {
-			brokenLinks.append(BrokenLink(page: path, problem: .duplicateID(id)))
-		}
-
-		for reference in page.references {
-			for id in reference.attribute.ids(in: reference.ids) where !seenIDs.contains(id) {
-				brokenLinks.append(BrokenLink(page: path, problem: .missingReference(attribute: reference.attribute, id: id)))
-			}
-		}
+		var brokenLinks = markup.idProblems.map { BrokenLink(page: path, problem: $0) }
 
 		// Not part of the page that was read, as that is kept by its HTML for the next check.
-		let links = page.links + additionalLinks.map { (link: $0, kind: LinkedPage.LinkKind.navigation) }
+		let links = markup.links + additionalLinks.map { (link: $0, kind: PageMarkup.LinkKind.hyperlink) }
 
 		for (link, kind) in links {
 			guard let resolved = internalURL(for: link, relativeTo: base) else {
@@ -263,7 +257,7 @@ public struct LinkValidator: Sendable {
 
 			// A page is at its path without `.html`, like `/dato` for `dato.html`. The host also serves the name of the file, but that is a second URL of the page, which is not its canonical URL and has no link preview. An HTML file route or public HTML file is at the name of its file.
 			if
-				kind == .navigation,
+				kind != .resource,
 				let pagePath = pagePathsByFile[target],
 				resolved.path(percentEncoded: false) == "/\(target.description)"
 			{
@@ -272,7 +266,7 @@ public struct LinkValidator: Sendable {
 			}
 
 			guard
-				kind == .navigation,
+				kind != .resource,
 				// Only the ID, without the instructions for the browser after it, like a text fragment (`#:~:text=Velja`). Strip the raw directive before decoding, as a percent-encoded delimiter is part of the ID.
 				let fragment = resolved.fragment?.split(separator: LinkDestination.fragmentDirectiveDelimiter, maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init)?.removingPercentEncoding,
 				!fragment.isEmpty,
@@ -286,10 +280,10 @@ public struct LinkValidator: Sendable {
 			// Public HTML files are not checked, so their IDs are not known.
 			if
 				let targetIDs = idsByFile[target],
-				!targetIDs.contains(fragment)
+				targetIDs[Data(fragment.utf8)] == nil
 			{
-				// Sorted, so the suggestion is the same on each build, as the IDs are a set.
-				let suggestion = fragment.closest(in: targetIDs.sorted()).map { "#\($0)" }
+				// Sort the original spellings so a suggestion is the same on each build.
+				let suggestion = fragment.closest(in: targetIDs.values.sorted()).map { "#\($0)" }
 				brokenLinks.append(BrokenLink(page: path, problem: .missingFragment(link, suggestion: suggestion)))
 			}
 		}
@@ -301,107 +295,93 @@ public struct LinkValidator: Sendable {
 /**
 What the check reads from the HTML of a page, with the escapes of the values decoded.
 */
-private struct LinkedPage: Sendable {
-	let route: Route
-
+private struct PageMarkup: Sendable {
 	/**
-	The published file of the page.
+	The IDs of the document itself, by their original UTF-8 bytes. Browsers match literal IDs, while Swift strings equate canonically equivalent spellings.
 	*/
-	let html: Data
-
-	/**
-	The IDs, in the order of the page, as written, as an ID is literal text. Only the fragment of a link is percent-decoded.
-	*/
-	var ids = [String]()
+	let ids: [Data: String]
+	let idProblems: [LinkValidator.BrokenLink.Problem]
 
 	/**
 	The `href` and `src` attributes, and the `content` of the `og:image` and `og:url` meta tags. A source, like of an image, has no fragment to check.
 	*/
-	var links = [(link: String, kind: LinkKind)]()
+	let links: [(link: String, kind: LinkKind)]
 
 	/**
-	Whether a link navigates to a document or loads a resource whose fragment is not checked.
+	A link a visitor can follow, document metadata, or a resource whose fragment is not checked.
 	*/
 	enum LinkKind: Sendable {
-		case navigation
+		case hyperlink
+		case metadata
 		case resource
 	}
 
-	/**
-	The attributes that refer to other elements of the page by ID, like `aria-labelledby`, and their IDs. Some take a list of IDs, separated by spaces.
-	*/
-	var references = [(attribute: IDReferenceAttribute, ids: String)]()
+	private struct IDScope {
+		var ids = [Data: String]()
+		var duplicateIDs = [String]()
 
-	/**
-	Any attribute, like `href="/apps"`. One search for every attribute is faster than a search for each kind. The whitespace is outside the name, so the regex engine checks it once at each position.
+		/**
+		The attributes that refer to elements in this scope by ID, like `aria-labelledby`, and their IDs. Some take a list of IDs, separated by spaces.
+		*/
+		var references = [(attribute: IDReferenceAttribute, id: String)]()
 
-	Limitation: Text in HTML has its quotes unescaped, so a `="` in text without a closing quote, like inline code of `x="`, hides the attributes up to the next quote from the check.
-	*/
-	nonisolated(unsafe) private static let attribute = /\s([a-z-]+)="([^"]*)"/
-
-	/**
-	A meta start tag, keeping a `>` inside a quoted attribute value within the tag.
-	*/
-	nonisolated(unsafe) private static let metaTag = /<(?i:meta)(?=[\s\/>])(?:[^>"']|"[^"]*"|'[^']*')*>/
-
-	/**
-	The start tag of a `<pre>` and its text. Text in HTML has its `<` escaped, but not its quotes, so the text of an HTML code sample, like `&lt;a href="/x"&gt;`, would look like an attribute.
-	*/
-	nonisolated(unsafe) private static let preformattedText = /(?s)(<pre(?:\s[^>]*)?>).*?<\/pre>/
-
-	/**
-	A page with the same HTML as another page, which has the same IDs and links, like the same page in the previous build.
-	*/
-	init(route: Route, reading page: Self) {
-		self.route = route
-		self.html = page.html
-		self.ids = page.ids
-		self.links = page.links
-		self.references = page.references
-	}
-
-	init(route: Route, html: Data) {
-		self.route = route
-		self.html = html
-
-		// Without the text of the code blocks, which can look like HTML. The start tag stays, as it can have an ID.
-		let html = String(decoding: html, as: UTF8.self).replacing(Self.preformattedText) { $0.1 + "</pre>" }
-
-		for match in html.matches(of: Self.attribute) {
-			let name = match.1
-			let value = match.2
-
-			guard !value.isEmpty else {
-				continue
-			}
-
-			switch name {
-			case "id":
-				ids.append(String(value).decodingHTMLEscapes)
-			case "href", "src":
-				links.append((String(value).decodingHTMLEscapes, kind: name == "src" ? .resource : .navigation))
-			default:
-				if let attribute = IDReferenceAttribute(rawValue: String(name)) {
-					references.append((attribute, String(value).decodingHTMLEscapes))
-				}
+		mutating func insert(_ id: String) {
+			if ids.updateValue(id, forKey: Data(id.utf8)) != nil {
+				duplicateIDs.append(id)
 			}
 		}
 
-		// Like `<meta property="og:image" content="…">`, with the attributes in either order.
-		for tag in html.matches(of: Self.metaTag) {
-			let attributes = tag.0.matches(of: Self.attribute)
+		var problems: [LinkValidator.BrokenLink.Problem] {
+			duplicateIDs.map { .duplicateID($0) } + references.compactMap { reference in
+				ids[Data(reference.id.utf8)] == nil ? .missingReference(attribute: reference.attribute, id: reference.id) : nil
+			}
+		}
+	}
 
+	init(html: Data) {
+		let fragment = HTMLFragment(rawValue: String(decoding: html, as: UTF8.self))
+		var scopes = [String.Index?: IDScope]()
+		var links = [(link: String, kind: LinkKind)]()
+
+		for tag in fragment.startTags {
+			let attributes = tag.attributes
+
+			for attribute in attributes where !attribute.rawValue.isEmpty {
+				switch attribute.name {
+				case "id":
+					scopes[tag.enclosingTemplate, default: IDScope()].insert(attribute.value)
+				case "href":
+					links.append((attribute.value, kind: tag.name == "a" || tag.name == "area" ? .hyperlink : .metadata))
+				case "src":
+					links.append((attribute.value, kind: .resource))
+				case "poster" where tag.name == "video":
+					links.append((attribute.value, kind: .resource))
+				case "srcset" where tag.name == "img" || tag.name == "source":
+					links.append(contentsOf: attribute.value.imageSourceSetURLs.map { ($0, kind: .resource) })
+				default:
+					if let reference = IDReferenceAttribute(rawValue: attribute.name) {
+						scopes[tag.enclosingTemplate, default: IDScope()].references.append(contentsOf: reference.ids(in: attribute.value, on: tag.name).map { (reference, $0) })
+					}
+				}
+			}
+
+			// Like `<meta property="og:image" content="…">`, with the attributes in either order.
 			guard
-				let property = attributes.first(where: { $0.1 == "property" })?.2,
+				tag.name == "meta",
+				let property = attributes.first(where: { $0.name == "property" })?.value,
 				property == "og:image" || property == "og:url",
-				let content = attributes.first(where: { $0.1 == "content" })?.2,
+				let content = attributes.first(where: { $0.name == "content" })?.value,
 				!content.isEmpty
 			else {
 				continue
 			}
 
-			links.append((String(content).decodingHTMLEscapes, kind: .navigation))
+			links.append((content, kind: .metadata))
 		}
+
+		self.ids = scopes[nil]?.ids ?? [:]
+		self.idProblems = scopes.values.flatMap(\.problems)
+		self.links = links
 	}
 }
 
@@ -429,6 +409,30 @@ extension PublishedFilePath {
 }
 
 extension String {
+	/**
+	The URLs of a responsive image list. HTML reads a URL up to ASCII whitespace, so a comma inside the token is part of the URL. A trailing comma ends a candidate without a descriptor. The descriptor forms the site emits have no internal commas.
+	*/
+	fileprivate var imageSourceSetURLs: [String] {
+		var remaining = unicodeScalars[...]
+		var urls = [String]()
+
+		while true {
+			remaining = remaining.drop { $0.isHTMLWhitespace || $0 == "," }
+			guard !remaining.isEmpty else {
+				return urls
+			}
+
+			let token = remaining.prefix { !$0.isHTMLWhitespace }
+			remaining = remaining[token.endIndex...]
+			let trailingCommas = token.reversed().prefix { $0 == "," }.count
+			urls.append(String(String.UnicodeScalarView(token.dropLast(trailingCommas))))
+
+			if trailingCommas == 0 {
+				remaining = remaining.drop { $0 != "," }
+			}
+		}
+	}
+
 	/**
 	The site path that the path most likely meant, like `/gifski` for `/apps/gifski`, `/dato` for `/dato/`, or `/apps/faq` for `/apps/FAQ`: the one path with the same last component, like the page of an app, which is not at `/apps/<slug>`, or else the closest path (``closest(in:)``), like for a file name that many directories have (`icon.png`), or else the first path with the same last component.
 	*/

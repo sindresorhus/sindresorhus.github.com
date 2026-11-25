@@ -661,7 +661,7 @@ tuneSelect.addEventListener('change', () => {
 });
 
 document.addEventListener('visibilitychange', () => {
-	if (document.hidden && music?.output) {
+	if (document.hidden && music) {
 		stopMusic();
 		midiStatus.textContent = 'Stopped, as you left the page.';
 	}
@@ -793,11 +793,10 @@ const isNight = () => {
 	return hour >= 23 || hour < 6;
 };
 
-// On the first visit, she is awake, so a visitor at night meets her, and not only a sleeping unicorn.
-let isAsleep = isNight() && Object.keys(stored).length > 0;
-
 // Whether it was night at the last check, so she falls asleep at 11 PM and wakes up at 6 AM also while the page stays open, but the light that the visitor turned on or off stays until then.
-let wasNight = isAsleep;
+let wasNight = isNight();
+// On the first visit, she is awake, so a visitor at night meets her, and not only a sleeping unicorn.
+let isAsleep = wasNight && Object.keys(stored).length > 0;
 // Whether the visitor plays the left or right game with her, and whether the jukebox plays.
 let isPlaying = false;
 let isDancing = false;
@@ -810,6 +809,13 @@ let lastPetted = 0;
 
 // The timer that ends what she does now, like a trick.
 let stateTimer;
+
+const setPetSleep = asleep => {
+	isAsleep = asleep;
+	clearTimeout(stateTimer);
+	delete petSprite.dataset.state;
+	petBubble.dataset.state = 'hidden';
+};
 
 // The highest stage that her care has reached.
 const stage = () => stages.findLast(item => pet.care >= item.care);
@@ -990,12 +996,9 @@ const petMessages = {
 		return pet.hat === 0 ? 'Glitter took off her hat.' : `Glitter is wearing a new hat: ${hats[pet.hat]}`;
 	},
 	light() {
-		isAsleep = !isAsleep;
+		setPetSleep(!isAsleep);
 
 		if (isAsleep) {
-			clearTimeout(stateTimer);
-			delete petSprite.dataset.state;
-			petBubble.dataset.state = 'hidden';
 			return 'You turned off the light. Good night, Glitter!';
 		}
 
@@ -1170,12 +1173,10 @@ const updatePet = () => {
 
 	passTime();
 
-	if (isNight() !== wasNight) {
-		wasNight = isNight();
-		isAsleep = wasNight;
-		clearTimeout(stateTimer);
-		delete petSprite.dataset.state;
-		petBubble.dataset.state = 'hidden';
+	const night = isNight();
+	if (night !== wasNight) {
+		wasNight = night;
+		setPetSleep(night);
 		say('Good morning!');
 		petStatus.textContent = isAsleep ? 'It is 11 PM. Glitter fell asleep. Good night!' : 'It is 6 AM. Glitter woke up. Good morning!';
 	}
@@ -1825,14 +1826,16 @@ for (const button of document.querySelectorAll('[data-download]')) {
 		const {bytes, failsAt, message} = downloads[file];
 		let percent = 0;
 		downloadTitle.textContent = `Downloading ${file}`;
-		downloadText.textContent = '';
 		downloadTime.textContent = '';
 		downloadCancel.textContent = 'Cancel';
 		downloadBar.style.width = '0%';
 		downloadWindow.hidden = false;
 		// A frame later, so screen readers announce it, like the toast.
+		// Finishing or replacing the download removes this text node.
+		const saving = document.createTextNode('');
+		downloadText.replaceChildren(saving);
 		requestAnimationFrame(() => {
-			downloadText.textContent = `Saving ${file} from sindresorhus.com…`;
+			saving.data = `Saving ${file} from sindresorhus.com…`;
 		});
 
 		downloadTimer = setInterval(() => {

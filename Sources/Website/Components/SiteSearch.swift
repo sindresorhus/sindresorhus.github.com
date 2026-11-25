@@ -267,7 +267,7 @@ struct SiteSearch: ScriptedElement {
 	}
 
 	struct Config: Encodable {
-		let indexPath = SiteSearch.indexPath.description
+		let indexPath = LinkDestination.path(SiteSearch.indexPath)
 	}
 
 	/**
@@ -533,12 +533,12 @@ extension SiteSearch {
 	*/
 	struct Index: Encodable {
 		/**
-		What a result without an icon shows in its place, so the kinds of results are clear, and the titles line up. The raw value is the name of its part in the template of a result.
+		What a result without an icon shows in its place, so the kinds of results are clear, and the titles line up. The encoded value is the name of its part in the template of a result.
 		*/
-		enum Symbol: String, CaseIterable, Encodable {
-			case question = "questionSymbol"
-			case page = "pageSymbol"
-			case github = "githubSymbol"
+		enum Symbol: CaseIterable, Encodable {
+			case question
+			case page
+			case github
 
 			var icon: Icon {
 				switch self {
@@ -561,17 +561,86 @@ extension SiteSearch {
 					.githubSymbol
 				}
 			}
+
+			func encode(to encoder: any Encoder) throws {
+				try part.rawValue.encode(to: encoder)
+			}
 		}
 
 		struct Group: Encodable {
-			let title: String
-
 			/**
-			The symbol of the entries of the group that have no icon.
+			The group’s identity in the index, independent of its position and its displayed title.
 			*/
-			let symbol: Symbol
+			enum Kind: String, Encodable {
+				case apps
+				case pages
+				case guides
+				case sections
+				case questions
+				case tips
+				case posts
+				case openSource
+				case featuredApps
+				case browse
+
+				var title: String {
+					switch self {
+					case .apps:
+						"Apps"
+					case .pages:
+						"Pages"
+					case .guides:
+						"Guides"
+					case .sections:
+						"Sections"
+					case .questions:
+						"Questions"
+					case .tips:
+						"Tips"
+					case .posts:
+						"Posts"
+					case .openSource:
+						"Open Source"
+					case .featuredApps:
+						"Featured Apps"
+					case .browse:
+						"Browse"
+					}
+				}
+
+				/**
+				The symbol of the entries of the group that have no icon.
+				*/
+				var symbol: Symbol {
+					switch self {
+					case .questions:
+						.question
+					case .openSource:
+						.github
+					default:
+						.page
+					}
+				}
+			}
+
+			let kind: Kind
 
 			let entries: [Entry]
+
+			private enum CodingKeys: String, CodingKey {
+				case kind
+				case title
+				case symbol
+				case entries
+			}
+
+			func encode(to encoder: any Encoder) throws {
+				var container = encoder.container(keyedBy: CodingKeys.self)
+				try container.encode(kind, forKey: .kind)
+				try container.encode(kind.title, forKey: .title)
+				try container.encode(kind.symbol, forKey: .symbol)
+				try container.encode(entries, forKey: .entries)
+			}
 		}
 
 		struct Entry: Encodable {
@@ -691,8 +760,8 @@ extension SiteSearch {
 				let commandNames = Document(parsing: resolved.guide.file.body, options: .parseBlockDirectives)
 					.descendants(of: Markdown.CodeBlock.self)
 					.flatMap { codeBlock in
-						// The language is the first word of the fence, like `console`, before the name of a file.
-						let language = codeBlock.language?.split(separator: " ").first.flatMap { CodeBlock.Language(rawValue: String($0)) }
+						// The fence uses the same language and file name syntax as the rendered block.
+						let language = codeBlock.fenceInfo.language.flatMap(CodeBlock.Language.init(rawValue:))
 						return CodeBlock(source: codeBlock.code, language: language).commandNames
 					}
 
@@ -706,11 +775,11 @@ extension SiteSearch {
 			}
 
 			// The sections of the older versions, one for each macOS version, like “Older Versions for macOS 15”, as the error of the App Store names the version, like “requires macOS 26”, and a visitor searches for it. Only the numbers, not the names of the versions, like “Sequoia”.
-			let olderVersionEntries = OlderVersionsPage(content: content).versions.map { version in
+			let olderVersionEntries = content.macOSVersionsWithOlderDownloads.map { version in
 				Entry(
 					title: "Older Versions for \(version.title)",
 					detail: "The older versions of my apps for this macOS version",
-					url: .path(.olderVersions, fragment: version.id)
+					url: .path(.olderVersions, fragment: version.olderDownloadsSectionID)
 				)
 			}
 
@@ -761,36 +830,29 @@ extension SiteSearch {
 				.uniqued { $0.id }
 				.map(\.entry)
 
+			func questionEntry(_ question: FAQQuestionPreview, sourceTitle: String, keywords: [String] = []) -> Entry {
+				Entry(
+					title: question.heading.text,
+					detail: [sourceTitle, question.answerSnippet].compactMap(\.self).joined(separator: " · "),
+					url: question.destination,
+					keywords: keywords + (question.heading[FAQDirectives.Keywords.self] ?? [])
+				)
+			}
+
 			// A question that many apps have with the same answer, like the ones that the build adds and the shared questions, is there once, with the first app that has it, so it does not fill the results. A question with the own answer of an app, like “Can you localize the app?”, is there for each app. The detail has the start of the answer (the text of a link preview), so the visitor sees if it is the right question. Its words are not words of the entry, so the matches stay the same.
 			let appQuestionEntries = apps.flatMap { app in
-				let blocks = Array(app.documentWithGeneratedSections.blockChildren)
-
-				return app.faqHeadings.map { heading in
+				app.faqQuestionPreviews().map { question in
 					(
-						answer: app.faqAnswerMarkdown(of: heading),
-						entry: Entry(
-							title: heading.text,
-							detail: [app.title, blocks.previewText(ofSection: heading, in: app.file)].compactMap(\.self).joined(separator: " · "),
-							url: .path(app.path, fragment: heading.id),
-							keywords: [app.title] + (heading[FAQDirectives.Keywords.self] ?? [])
-						)
+						answer: app.faqAnswerMarkdown(of: question.heading),
+						entry: questionEntry(question, sourceTitle: app.title, keywords: [app.title])
 					)
 				}
 			}
 			.uniqued { [$0.entry.title, $0.answer ?? ""] }
 			.map(\.entry)
 
-			let generalQuestionEntries: [Entry] = content.page(.faq).map { faq in
-				let blocks = Array(faq.file.parsedBody.blockChildren)
-
-				return faq.markdown.headings.filter { $0.level == .h3 }.map { heading in
-					Entry(
-						title: heading.text,
-						detail: ["General FAQ", blocks.previewText(ofSection: heading, in: faq.file)].compactMap(\.self).joined(separator: " · "),
-						url: .path(.faq, fragment: heading.id),
-						keywords: heading[FAQDirectives.Keywords.self] ?? []
-					)
-				}
+			let generalQuestionEntries = content.page(.faq)?.faqQuestionPreviews().map { question in
+				questionEntry(question, sourceTitle: "General FAQ")
 			} ?? []
 
 			// The tips with a custom ID, which the feedback form also suggests (``App/tipHeadings``), like “Batch transcribe” of Aiko.
@@ -829,21 +891,20 @@ extension SiteSearch {
 				}
 
 			self.groups = [
-				Group(title: "Apps", symbol: .page, entries: appEntries),
-				Group(title: "Pages", symbol: .page, entries: pageEntries + releaseNotesEntries),
-				Group(title: "Guides", symbol: .page, entries: guideEntries),
-				Group(title: "Sections", symbol: .page, entries: sectionEntries + faqEntries + shortcutEntries + olderVersionEntries),
-				Group(title: "Questions", symbol: .question, entries: appQuestionEntries + generalQuestionEntries),
-				Group(title: "Tips", symbol: .page, entries: tipEntries),
-				Group(title: "Posts", symbol: .page, entries: postEntries),
-				Group(title: "Open Source", symbol: .github, entries: openSourceEntries),
+				Group(kind: .apps, entries: appEntries),
+				Group(kind: .pages, entries: pageEntries + releaseNotesEntries),
+				Group(kind: .guides, entries: guideEntries),
+				Group(kind: .sections, entries: sectionEntries + faqEntries + shortcutEntries + olderVersionEntries),
+				Group(kind: .questions, entries: appQuestionEntries + generalQuestionEntries),
+				Group(kind: .tips, entries: tipEntries),
+				Group(kind: .posts, entries: postEntries),
+				Group(kind: .openSource, entries: openSourceEntries),
 			]
 
 			self.start = [
-				Group(title: "Featured Apps", symbol: .page, entries: content.featuredApps.map(appEntry)),
+				Group(kind: .featuredApps, entries: content.featuredApps.map(appEntry)),
 				Group(
-					title: "Browse",
-					symbol: .page,
+					kind: .browse,
 					entries: [
 						Entry(title: "All Apps", detail: apps.count.formatted(counting: "app"), url: .path(.apps)),
 						Entry(title: LabeledLink.guides.title, detail: LabeledLink.guides.description, url: LabeledLink.guides.destination),

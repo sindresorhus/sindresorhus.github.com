@@ -52,7 +52,7 @@ struct GitHub {
 	}
 
 	/**
-	The published releases of a repo, newest publication date first, from all the pages (``allPages(_:query:expectedCount:)``).
+	The published versions of a repo, newest publication date first, from all the pages (``allPages(_:query:expectedCount:)``). A version published under both forms of its tag keeps the newest release, as the page and feed use the version as its identity.
 	*/
 	func releases(repository: GitHubRepositoryName) async throws -> [GitHubRelease] {
 		let entries: [GitHubRelease.Response] = try await allPages("repos/\(repository)/releases")
@@ -66,22 +66,16 @@ struct GitHub {
 			var options = MarkdownDocument.ReleaseNotesOptions(theme: .site)
 			let page = release.url
 
-			// A relative link is resolved against the page of the release on GitHub, like a browser there would, so a link that is written for GitHub, like `../../issues/12`, is not a broken link of the site, which would fail a scheduled build. A link to a section, like `#usage`, stays.
+			// Relative links go to the original release. Its section IDs are not on the site or in the feed, so this also applies to links like `#usage`.
 			options.resolveLink = { destination in
-				guard
-					!destination.hasPrefix("#"),
-					let url = URL(string: destination, relativeTo: page)
-				else {
-					return destination
-				}
-
-				return url.absoluteString
+				URL(string: destination, relativeTo: page)?.absoluteString ?? destination
 			}
 
 			let notes = release.body.map { MarkdownDocument(releaseNotes: $0, options: options).html } ?? .empty
-			return GitHubRelease(tagName: release.tagName, publishedAt: publishedAt, notes: notes)
+			return GitHubRelease(tag: release.tag, publishedAt: publishedAt, notes: notes)
 		}
 		.sorted(using: KeyPathComparator(\.publishedAt, order: .reverse))
+		.uniqued(by: \.version)
 	}
 
 	/**
@@ -168,9 +162,9 @@ struct GitHub {
 		let maintenance: Maintenance
 
 		/**
-		The reports to Apple in public, like 324 (``appleReportsURL``).
+		The reports to Apple in public, like 324 (``appleReportsURL``). `nil` when the search failed.
 		*/
-		let appleReportCount: Int
+		let appleReportCount: Int?
 
 		/**
 		All the public repos of the ``owners``, also the forks and the archived ones, in the order of the owners, so the now page can find the repos that were made this year.
@@ -212,7 +206,7 @@ struct GitHub {
 
 	That is about 23 requests, and three searches. Without a token, GitHub allows 60 requests an hour and 10 searches a minute.
 	*/
-	func account() async throws -> Account {
+	func account(warnings: WarningCollector) async throws -> Account {
 		struct User: Decodable {
 			let publicRepositoryCount: Int
 			let followerCount: Int
@@ -225,7 +219,9 @@ struct GitHub {
 
 		// All at the same time, and the pages of repos of each owner once its user gives their number.
 		async let allTimeMaintenance = maintenance()
-		async let appleReportCount = issueCount(matching: Self.appleReportsQuery)
+		async let appleReportCount = warnings.value(warning: "Could not get the count of public reports to Apple, so the about page leaves it out") {
+			try await issueCount(matching: Self.appleReportsQuery)
+		}
 
 		let owners = try await Self.owners.concurrentMap { owner in
 			let user: User = try await get("users/\(owner)")
@@ -233,7 +229,8 @@ struct GitHub {
 			return (owner: owner, user: user, repositories: repositories)
 		}
 
-		let repositories = owners.flatMap(\.repositories)
+		// Inserting or removing a repo can shift the boundary between two independently cached pages.
+		let repositories = owners.flatMap(\.repositories).uniqued(by: \.nameWithOwner)
 
 		return Account(
 			repositoryCount: owners.map(\.user.publicRepositoryCount).sum,
@@ -241,7 +238,7 @@ struct GitHub {
 			followerCount: owners.first { $0.owner == Self.account }?.user.followerCount ?? 0,
 			starCount: repositories.filter { !$0.isFork }.map(\.stars).sum,
 			maintenance: try await allTimeMaintenance,
-			appleReportCount: try await appleReportCount,
+			appleReportCount: await appleReportCount,
 			repositories: repositories
 		)
 	}
@@ -327,7 +324,7 @@ struct GitHub {
 				self = .publishedRelease(
 					OpenSourceRelease(
 						repository: repository.name,
-						tagName: release.tagName,
+						tag: release.tag,
 						url: release.url,
 						date: date
 					)
@@ -401,7 +398,7 @@ struct GitHub {
 	/**
 	The activity since the date, from the GraphQL API, which needs a token. `nil` without a token.
 
-	The comments are newest updated first, 100 at a time, so it asks for pages until a page has a comment that was last updated before the date, as the comments on the next pages were last updated even earlier, so they were also made before the date. Usually one page has a week of comments.
+	The first page supplies the contribution and commit totals. The comments are newest updated first, 100 at a time, so it asks for pages until a page has a comment that was last updated before the date, as the comments on the next pages were last updated even earlier, so they were also made before the date. Usually one page has a week of comments.
 
 	Limitation: It reads at most 5 pages (500 comments), as each page takes about 3 seconds, so a build of a day in the past, like with `--date`, does not wait minutes for all the comments since that day. For a week with more comments, the count is too low.
 	*/
@@ -432,7 +429,7 @@ struct GitHub {
 
 		struct Variables: Encodable, Sendable {
 			let from: Date
-			var after: String?
+			let after: String?
 		}
 
 		guard let graphQL else {
@@ -440,28 +437,29 @@ struct GitHub {
 		}
 
 		let query = "query($from: DateTime!, $after: String) { user(login: \"\(Self.account)\") { contributionsCollection(from: $from) { totalCommitContributions contributionCalendar { totalContributions } } issueComments(first: 100, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { createdAt updatedAt } pageInfo { hasNextPage endCursor } } } }"
-		var variables = Variables(from: start)
-		var commentCount = 0
-		var pageCount = 0
+		func page(after cursor: String?) async throws -> User {
+			let response = try await graphQL.data(GraphQL.UserResponse<User>.self, query: query, variables: Variables(from: start, after: cursor))
+			return response.user
+		}
 
-		while true {
-			let user = try await graphQL.data(GraphQL.UserResponse<User>.self, query: query, variables: variables).user
-			let comments = user.issueComments
-			commentCount += comments.nodes.count { $0.createdAt >= start }
-			pageCount += 1
+		let firstPage = try await page(after: nil)
+		let contributions = firstPage.contributionsCollection
+		var comments = firstPage.issueComments
+		var commentCount = comments.nodes.count { $0.createdAt >= start }
 
+		for _ in 2...5 {
 			guard
-				pageCount < 5,
 				case .after(let cursor) = comments.pageInfo,
 				comments.nodes.allSatisfy({ $0.updatedAt >= start })
 			else {
-				// Each page has the same contributions.
-				let contributions = user.contributionsCollection
-				return Activity(contributionCount: contributions.contributionCalendar.totalContributions, commitCount: contributions.totalCommitContributions, commentCount: commentCount)
+				break
 			}
 
-			variables.after = cursor
+			comments = try await page(after: cursor).issueComments
+			commentCount += comments.nodes.count { $0.createdAt >= start }
 		}
+
+		return Activity(contributionCount: contributions.contributionCalendar.totalContributions, commitCount: contributions.totalCommitContributions, commentCount: commentCount)
 	}
 
 	/**
@@ -652,6 +650,14 @@ struct GitHub {
 	}
 
 	/**
+	A prefetched page can fail without ending pagination. Its error matters only when pagination reaches it.
+	*/
+	private enum PrefetchedPage<Element: Sendable>: Sendable {
+		case loaded([Element])
+		case failed(any Error)
+	}
+
+	/**
 	All the items of a list that the API returns in pages, like the releases of a repo. The API returns at most 100 items per request, so it asks for pages until one is not full.
 
 	The pages of the expected items are asked for at the same time, as a request can take a second, like each of the 12 pages of repos of the account. The later pages are asked for one at a time.
@@ -668,14 +674,31 @@ struct GitHub {
 			try await get(path, query: query + [URLQueryItem(name: "per_page", value: String(pageSize)), URLQueryItem(name: "page", value: String(page))])
 		}
 
-		let expectedPages = try await (1...expectedPageCount).concurrentMap { page in
-			try await entries(page: page)
+		let expectedPages: [PrefetchedPage<Element>] = await (1...expectedPageCount).concurrentMap { page in
+			do {
+				return .loaded(try await entries(page: page))
+			} catch {
+				return .failed(error)
+			}
 		}
+		try Task.checkCancellation()
 
 		var elements = [Element]()
 
 		for page in 1... {
-			let pageEntries = try await (page <= expectedPageCount ? expectedPages[page - 1] : entries(page: page))
+			let pageEntries: [Element]
+
+			if page <= expectedPageCount {
+				switch expectedPages[page - 1] {
+				case .loaded(let loaded):
+					pageEntries = loaded
+				case .failed(let error):
+					throw error
+				}
+			} else {
+				pageEntries = try await entries(page: page)
+			}
+
 			elements += pageEntries
 
 			guard pageEntries.count == pageSize else {
@@ -693,6 +716,23 @@ struct GitHub {
 	}
 }
 
+extension GitHub {
+	/**
+	A web URL decoded from a GitHub response for use in a page link or as a base for release notes.
+	*/
+	struct PageURL: PlainValidatedValue, Sendable {
+		let value: URL
+
+		init(validating url: URL) throws(ContentError) {
+			guard ["http", "https"].contains(url.scheme?.lowercased()) else {
+				throw ContentError(reason: "A GitHub page URL must use HTTP or HTTPS, got “\(url)”.")
+			}
+
+			self.value = try AbsoluteURL(validating: url).value
+		}
+	}
+}
+
 /**
 A release of an open-source project, from the public events of the account.
 */
@@ -702,7 +742,7 @@ struct OpenSourceRelease {
 	*/
 	let repository: GitHubRepositoryName
 
-	let tagName: String
+	let tag: GitHubRelease.Tag
 	let url: URL
 	let date: Date
 
@@ -710,7 +750,7 @@ struct OpenSourceRelease {
 	The version, without the `v` of the tag, like `10.1.0`.
 	*/
 	var version: String {
-		String(tagName.trimmingPrefix("v"))
+		tag.version
 	}
 }
 

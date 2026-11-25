@@ -1,5 +1,4 @@
 import Foundation
-import RSS
 @testable import SiteKit
 import SOML
 import Subprocess
@@ -8,6 +7,16 @@ import Testing
 @testable import Website
 
 struct GitHubTests {
+	@Test(arguments: [
+		"https://notgithub.com/chalk/chalk",
+		"https://example.com/github.com/chalk/chalk",
+		"https://example.com?next=@github.com/chalk/chalk",
+		"https://example.com#@github.com/chalk/chalk",
+	])
+	func `an npm repository URL must have GitHub as its host`(link: String) {
+		#expect(GitHubRepositoryName(npmRepositoryLink: link) == nil)
+	}
+
 	@Test(arguments: ["owner/.git", "github:owner/.git", "https://github.com/owner/.git", "git+ssh://git@github.com:owner/.git#main"])
 	func `npm repository names cannot become empty after removing the git suffix`(link: String) {
 		#expect(GitHubRepositoryName(npmRepositoryLink: link) == nil)
@@ -162,7 +171,7 @@ struct GitHubTests {
 		let content = SiteContent.test()
 
 		for source in SiteFeed.allCases {
-			let route = Route.feed(source.link, source.feed(content: content))
+			let route = source.route(content: content)
 			let xml = String(decoding: try await route.renderedFile(), as: UTF8.self)
 			#expect(route.path == source.link.path)
 			#expect(xml.contains("<title>\(source.link.title)</title>"))
@@ -170,6 +179,29 @@ struct GitHubTests {
 			#expect(xml.contains("href=\"\(source.link.path.absoluteURL.absoluteString)\""))
 			#expect(xml.contains("<language>en</language>"))
 		}
+	}
+
+	@Test(.temporaryDirectory)
+	func `overlapping repository pages do not count a repository and its stars twice`() async throws {
+		let repositories = (0..<99).map { Self.repositoryJSON("sindresorhus/project-\($0)") }
+		let shared = Self.repositoryJSON("sindresorhus/example", stars: 500)
+		let next = Self.repositoryJSON("sindresorhus/another", stars: 100)
+		let cache = try ResponseCache(
+			responses: Self.ownerResponses(["sindresorhus": repositories + [shared]]).merging(
+				[
+					"https://api.github.com/users/sindresorhus": #"{"public_repos": 101, "followers": 1}"#,
+					"https://api.github.com/users/sindresorhus/repos?type=owner&per_page=100&page=2": "[\(shared), \(next)]",
+					Self.closedIssuesURL: #"{"total_count": 1, "incomplete_results": false, "items": []}"#,
+					Self.mergedPullRequestsURL: #"{"total_count": 1, "incomplete_results": false, "items": []}"#,
+					Self.appleReportsURL: #"{"total_count": 1, "incomplete_results": false, "items": []}"#,
+				]
+			) { $1 }
+		)
+		let account = try await GitHub(token: nil, cache: cache).account(warnings: WarningCollector())
+
+		#expect(account.repositories.count == 101)
+		#expect(account.repositories.last?.name == "another")
+		#expect(account.starCount == 699)
 	}
 
 	/**
@@ -240,8 +272,8 @@ struct GitHubTests {
 
 		// A comment created before the interval but updated in it does not stop pagination.
 		let first = #"{"data":{"user":{"contributionsCollection":{"totalCommitContributions":7,"contributionCalendar":{"totalContributions":11}},"issueComments":{"nodes":[{"createdAt":"2026-10-02T00:00:00Z","updatedAt":"2026-10-03T00:00:00Z"},{"createdAt":"2026-09-01T00:00:00Z","updatedAt":"2026-10-02T00:00:00Z"}],"pageInfo":{"hasNextPage":true,"endCursor":"second"}}}}}"#
-		// A genuinely old update stops pagination even though the server has another cursor.
-		let second = #"{"data":{"user":{"contributionsCollection":{"totalCommitContributions":7,"contributionCalendar":{"totalContributions":11}},"issueComments":{"nodes":[{"createdAt":"2026-10-01T00:00:00Z","updatedAt":"2026-10-01T00:00:00Z"},{"createdAt":"2026-09-01T00:00:00Z","updatedAt":"2026-09-30T00:00:00Z"}],"pageInfo":{"hasNextPage":true,"endCursor":"unused"}}}}}"#
+		// A genuinely old update stops pagination even though the server has another cursor. The later page can have older contribution totals.
+		let second = #"{"data":{"user":{"contributionsCollection":{"totalCommitContributions":5,"contributionCalendar":{"totalContributions":9}},"issueComments":{"nodes":[{"createdAt":"2026-10-01T00:00:00Z","updatedAt":"2026-10-01T00:00:00Z"},{"createdAt":"2026-09-01T00:00:00Z","updatedAt":"2026-09-30T00:00:00Z"}],"pageInfo":{"hasNextPage":true,"endCursor":"unused"}}}}}"#
 		let cache = try Self.graphQLCache([
 			(body: body(after: nil), response: first),
 			(body: body(after: "second"), response: second),
@@ -297,6 +329,23 @@ struct GitHubTests {
 		#expect(try GitHubRepositoryName(validating: "Chalk/Canonical").description == "Chalk/Canonical")
 	}
 
+	@Test(arguments: ["https:/missing-host", "https://", "mailto:hello@example.com"])
+	func `remote GitHub page URLs must be web links before rendering`(url: String) throws {
+		let repository = #"{"name":"example","full_name":"owner/example","html_url":"\#(url)","created_at":"2026-01-01T00:00:00Z","archived":false,"fork":false,"stargazers_count":1}"#
+		let release = #"{"tag_name":"v1.0.0","html_url":"\#(url)","draft":false,"prerelease":false}"#
+		let commits = #"{"repository":{"nameWithOwner":"owner/example","url":"\#(url)","isPrivate":false},"contributions":{"totalCount":1}}"#
+
+		#expect(throws: DecodingError.self) {
+			try GitHubRepository(json: repository)
+		}
+		#expect(throws: DecodingError.self) {
+			try JSONDecoder().decode(GitHubRelease.Response.self, from: Data(release.utf8))
+		}
+		#expect(throws: DecodingError.self) {
+			try JSONDecoder().decode(ContributionYear.RepositoryCommits.self, from: Data(commits.utf8))
+		}
+	}
+
 	@Test(.temporaryDirectory)
 	func `the GitHub release event variants retain published payloads and ignore incomplete alternatives`() async throws {
 		let release = #"{"tag_name":"v1.2.3","html_url":"https://github.com/chalk/chalk/releases/v1.2.3","published_at":"2026-01-02T00:00:00Z","draft":false,"prerelease":false}"#
@@ -306,6 +355,7 @@ struct GitHubTests {
 
 		#expect(releases.count == 1)
 		#expect(releases.first?.repository == #repository("chalk/chalk"))
+		#expect(releases.first?.tag == "v1.2.3")
 		#expect(releases.first?.version == "1.2.3")
 		#expect(releases.first?.date.isoDay == "2026-01-02")
 	}
@@ -433,7 +483,7 @@ struct GitHubTests {
 
 		#expect(notesHTML.contains(#"href="https://github.com/sindresorhus/example/releases/tag/docs/usage.md""#))
 		#expect(notesHTML.contains(#"href="https://github.com/sindresorhus/example/releases/issues/12""#))
-		#expect(notesHTML.contains(##"href="#usage""##))
+		#expect(notesHTML.contains(#"href="https://github.com/sindresorhus/example/releases/tag/v1.0.0#usage""#))
 		#expect(notesHTML.contains(#"href="https://sindresorhus.com/dato""#))
 	}
 
@@ -528,8 +578,8 @@ struct GitHubTests {
 	/**
 	The repos and the stars are of the account and the organizations of the projects, in the order of the owners, and the stars are of the repos that are not forks. The followers are of the account.
 	*/
-	@Test(.temporaryDirectory)
-	func `the account has the repos, the followers, the stars of its repos, the closed issues and merged pull requests, and the reports to Apple`() async throws {
+	@Test(.temporaryDirectory, arguments: [false, true])
+	func `the account keeps its numbers when the independent Apple reports search fails`(isAppleSearchIncomplete: Bool) async throws {
 		let repositories = [
 			"sindresorhus": [Self.repositoryJSON("sindresorhus/awesome", stars: 500_000), Self.repositoryJSON("sindresorhus/ky", stars: 17_000, isArchived: true), Self.repositoryJSON("sindresorhus/node", stars: 2, isFork: true)],
 			"chalk": [Self.repositoryJSON("chalk/chalk", stars: 23_000)],
@@ -542,12 +592,13 @@ struct GitHubTests {
 					[
 						Self.closedIssuesURL: #"{"total_count": 26249, "incomplete_results": false, "items": []}"#,
 						Self.mergedPullRequestsURL: #"{"total_count": 15974, "incomplete_results": false, "items": []}"#,
-						Self.appleReportsURL: #"{"total_count": 324, "incomplete_results": false, "items": []}"#,
+						Self.appleReportsURL: #"{"total_count": 324, "incomplete_results": \#(isAppleSearchIncomplete), "items": []}"#,
 					]
 				) { $1 }
 			)
 		)
-		let account = try await github.account()
+		let warnings = WarningCollector()
+		let account = try await github.account(warnings: warnings)
 
 		#expect(account.repositoryCount == 5)
 		#expect(account.followerCount == 84_740)
@@ -555,7 +606,11 @@ struct GitHubTests {
 		#expect(account.repositories.map(\.nameWithOwner) == [#repository("sindresorhus/awesome"), #repository("sindresorhus/ky"), #repository("sindresorhus/node"), #repository("chalk/chalk"), #repository("xojs/xo")])
 		#expect(account.maintenance.closedIssueCount == 26_249)
 		#expect(account.maintenance.mergedPullRequestCount == 15_974)
-		#expect(account.appleReportCount == 324)
+		#expect(account.appleReportCount == (isAppleSearchIncomplete ? nil : 324))
+		#expect(warnings.all.count == (isAppleSearchIncomplete ? 1 : 0))
+		if isAppleSearchIncomplete {
+			#expect(warnings.all.first?.description.contains("public reports to Apple") == true)
+		}
 	}
 
 	/**
@@ -584,12 +639,40 @@ struct GitHubTests {
 				) { $1 }
 			)
 		)
-		let names = try await github.account().repositories.map(\.name)
+		let names = try await github.account(warnings: WarningCollector()).repositories.map(\.name)
 
 		#expect(names.count == 201)
 		#expect(names.prefix(2) == ["1-0", "1-1"])
 		#expect(names[100] == "2-0")
 		#expect(names.last == "3-0")
+	}
+
+	@Test(.temporaryDirectory, arguments: [1, 100])
+	func `a failed prefetched repository page matters only if pagination reaches it`(firstPageCount: Int) async throws {
+		let repositories = (0..<firstPageCount).map { Self.repositoryJSON("sindresorhus/repo-\($0)") }
+		let cache = try ResponseCache(
+			responses: Self.ownerResponses(["sindresorhus": repositories]).merging(
+				[
+					"https://api.github.com/users/sindresorhus": #"{"public_repos": 101, "followers": 1}"#,
+					"https://api.github.com/users/sindresorhus/repos?type=owner&per_page=100&page=2": "{}",
+					Self.closedIssuesURL: #"{"total_count": 1, "incomplete_results": false, "items": []}"#,
+					Self.mergedPullRequestsURL: #"{"total_count": 1, "incomplete_results": false, "items": []}"#,
+					Self.appleReportsURL: #"{"total_count": 1, "incomplete_results": false, "items": []}"#,
+				]
+			) { $1 }
+		)
+		let github = GitHub(token: nil, cache: cache)
+		let warnings = WarningCollector()
+
+		if firstPageCount == 100 {
+			await #expect(throws: DecodingError.self) {
+				try await github.account(warnings: warnings)
+			}
+		} else {
+			let account = try await github.account(warnings: warnings)
+			#expect(account.repositories.map(\.name) == ["repo-0"])
+			#expect(warnings.all.isEmpty)
+		}
 	}
 
 	/**
@@ -632,11 +715,11 @@ struct GitHubTests {
 	A repo of an organization has the owner in its title, so it does not look like a repo of the account.
 	*/
 	@Test
-	func `the new repositories feed describes a repository with its summary, like the now page`() throws {
+	func `the new repositories feed describes a repository with its summary, like the now page`() async throws {
 		let repository = try GitHubRepository(json: #"{"name": "which-path", "description": ":zap: Find the path of a command, like the Unix `which` command", "full_name": "sindresorhus/which-path", "html_url": "https://github.com/sindresorhus/which-path", "created_at": "2026-01-01T00:00:00Z", "archived": false, "fork": false, "stargazers_count": 1}"#)
 		let organizationRepository = try GitHubRepository(json: #"{"name": "soml", "description": "A config language", "full_name": "soml-lang/soml", "html_url": "https://github.com/soml-lang/soml", "created_at": "2026-01-01T00:00:00Z", "archived": false, "fork": false, "stargazers_count": 1}"#)
 		let content = SiteContent.test(recentRepositories: [repository, organizationRepository])
-		let xml = try SiteFeed.newRepositories.feed(content: content).xmlString()
+		let xml = String(decoding: try await SiteFeed.newRepositories.route(content: content).renderedFile(), as: UTF8.self)
 
 		#expect(xml.contains("<description>Find the path of a command, like the Unix which command</description>"))
 		#expect(xml.contains("<title>which-path</title>"))
@@ -649,19 +732,23 @@ struct GitHubTests {
 		let releaseNotes = try #require(app.releaseNotes)
 		let releases = [
 			GitHubRelease(
-				tagName: "v1.1.0",
+				tag: "v1.1.0",
 				publishedAt: Date(timeIntervalSince1970: 1_780_000_000),
 				notes: HTMLFragment(rawValue: "<p>Fixed a bug.</p>")
 			),
 			GitHubRelease(
-				tagName: "v1.0.0",
+				tag: "v1.0.0",
 				publishedAt: Date(timeIntervalSince1970: 1_770_000_000),
 				notes: .empty
 			),
 		]
 
-		let xml = try Feed.releaseNotes(of: app, at: releaseNotes, releases: releases).xmlString()
+		let route = releaseNotes.feedRoute(for: app, releases: releases)
+		let xml = String(decoding: try await route.renderedFile(), as: UTF8.self)
 
+		#expect(route.path == releaseNotes.feed.path)
+		#expect(xml.contains("href=\"https://sindresorhus.com/test/rss.xml\""))
+		#expect(xml.contains("<title>\(releaseNotes.feed.title)</title>"))
 		#expect(xml.contains("<link>https://sindresorhus.com/test/release-notes</link>"))
 		#expect(xml.contains("<title>\(app.title) 1.1.0</title>"))
 		#expect(xml.contains("<link>https://sindresorhus.com/test/release-notes#1.1.0</link>"))

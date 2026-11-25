@@ -1,11 +1,11 @@
 // The galaxy on the home page, drawn with WebGL. `home.js` loads it in dark mode, for visitors who allow motion.
-import {shaderLoop, startShader} from '/scripts/webgl.js';
+import {createShaderProgram, shaderLoop} from '/scripts/webgl.js';
 
 const canvas = document.querySelector('#nebula');
 // Only with a hardware renderer, as a software renderer blocks the page for hundreds of milliseconds. Without WebGL, the page keeps its still background.
 const gl = canvas.getContext('webgl', {alpha: true, premultipliedAlpha: false, failIfMajorPerformanceCaveat: true});
 
-if (gl) {
+function startGalaxy() {
 	const fragmentShaderSource = `
 		precision highp float;
 		uniform float u_time;
@@ -278,12 +278,14 @@ if (gl) {
 		}
 	`;
 
-	// The uniform locations belong to one program. A lost canvas has none until the shaders compile and link again (`startShader`).
-	let uniforms;
+	// Again after the GPU gives back a lost canvas, as the canvas loses all of it.
+	const setUp = () => {
+		const program = createShaderProgram(gl, fragmentShaderSource);
+		if (!program) {
+			return;
+		}
 
-	// Again after the GPU gives back a lost canvas, as the canvas loses all of it (`startShader`).
-	const setUp = program => {
-		uniforms = {
+		const locations = {
 			time: gl.getUniformLocation(program, 'u_time'),
 			resolution: gl.getUniformLocation(program, 'u_res'),
 			pointer: gl.getUniformLocation(program, 'u_mouse'),
@@ -295,10 +297,16 @@ if (gl) {
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 		gl.clearColor(0, 0, 0, 0);
+		return locations;
 	};
 
+	// The uniform locations belong to one program. A lost canvas has none until the shaders compile and link again.
+	let uniforms = setUp();
+
 	// The shaders do not compile on some devices, like one without high precision. Then nothing is drawn, so the animation never starts.
-	startShader(gl, {fragment: fragmentShaderSource, setUp});
+	if (!uniforms) {
+		return;
+	}
 
 	// Scale render resolution by DPR (capped) for sharper arms on retina screens
 	const scale = Math.min(window.devicePixelRatio, 2) * 0.45;
@@ -371,13 +379,16 @@ if (gl) {
 		},
 	});
 
-	// The GPU can lose the canvas, like after the device sleeps. The galaxy stops until the browser gives the canvas back (`startShader`).
-	canvas.addEventListener('webglcontextlost', () => {
+	// The GPU can lose the canvas, like after the device sleeps. The galaxy stops until the browser gives the canvas back.
+	canvas.addEventListener('webglcontextlost', event => {
+		event.preventDefault();
 		uniforms = undefined;
 		loop.update();
 	});
 
 	canvas.addEventListener('webglcontextrestored', () => {
+		uniforms = setUp();
+
 		// The shaders did not compile again, so the galaxy stays stopped.
 		if (!uniforms) {
 			return;
@@ -392,4 +403,8 @@ if (gl) {
 		resize();
 		loop.update();
 	}).observe(canvas);
+}
+
+if (gl) {
+	startGalaxy();
 }

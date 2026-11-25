@@ -125,15 +125,7 @@ struct GuidePage: Page {
 					}
 				}
 
-				// A trial that is a download is the Mac app, so a guide about the app on the iPhone only leaves it out, and its requirement names only the platforms of the iPhone and the Apple Watch, like “iOS 26 or later” (``Guide/isAboutIPhoneOnly``).
-				AppCallToAction(
-					listing: content.listing(of: app),
-					buildDate: content.buildDate,
-					appStorePlacement: .guide(guide.slug),
-					hasCompactFacts: true,
-					showsTrial: !guide.isAboutIPhoneOnly || app.frontmatter.trial?.isMacOnly != true,
-					platforms: guide.isAboutIPhoneOnly ? app.platforms.filter { [Platform.iOS, .watchOS].contains($0) }.nilIfEmpty : nil
-				)
+				AppCallToAction(listing: content.listing(of: app), buildDate: content.buildDate, location: .guide(guide))
 					.style {
 						// Where there is space at the sides of the text (``Breakpoint/proseWithGutters``), the box hangs into it, like the other boxes of prose, like the code. Until then, from tablets, it is as wide as the text, like the other boxes. Below tablets, it is as wide as the screen, like at the end of the app page, so it goes into the space at the sides of the page. Between tablets and that width, the page has its largest width, so the space at its sides is not only the gutter.
 						$0

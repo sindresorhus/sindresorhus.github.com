@@ -68,7 +68,7 @@ struct ContributionYear {
 
 		private struct Repository: Decodable {
 			let nameWithOwner: GitHubRepositoryName
-			let url: URL
+			@Validated<GitHub.PageURL, URL> private(set) var url: URL
 			let isPrivate: Bool
 		}
 
@@ -115,10 +115,17 @@ struct ContributionYear {
 	}
 
 	/**
+	The contributions in the cells that the career quilt draws through the build date.
+	*/
+	var plottedContributionCount: Int {
+		days.map(\.count).sum
+	}
+
+	/**
 	The total of the year and its busiest day, like “4078 contributions. The busiest day was March 3, with 92.”
 	*/
 	var summary: String {
-		let total = "\(calendar.totalCount.formatted(counting: "contribution"))."
+		let total = "\(plottedContributionCount.formatted(counting: "contribution"))."
 
 		guard let busiestDay else {
 			return total
@@ -128,16 +135,19 @@ struct ContributionYear {
 	}
 
 	/**
-	The contributions of every year since ``firstYear``, oldest first, with one request for each year at the same time. The GraphQL API needs a token, so it is empty without one.
+	The contributions of every year since ``firstYear``, oldest first, with one request for each year at the same time. The result is empty before the first year or without a token for the GraphQL API.
 
 	A past year does not change once its last contributions show, which takes GitHub up to a day, so a response fetched more than a week after the year ended is used for good: its maximum age is the time since then, so only a response fetched earlier is asked for again. The current year asks with only a start date, so its response has another cache key, and a past year that was cached as the current year is asked for again.
 	*/
 	static func load(github: GitHub, until date: Date) async throws -> [Self] {
-		guard let graphQL = github.graphQL else {
+		let currentYear = date.siteYear
+
+		guard
+			currentYear >= firstYear,
+			let graphQL = github.graphQL
+		else {
 			return []
 		}
-
-		let currentYear = date.siteYear
 
 		return try await (firstYear...currentYear).concurrentMap { year in
 			let timeSinceSettled = date.duration(since: Date(year: year + 1, month: 1, day: 8))

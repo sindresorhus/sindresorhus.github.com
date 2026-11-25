@@ -2183,31 +2183,36 @@ class GeoCitiesAdventure extends GeoCitiesElement {
 
 		// The panels on top of the scene: the copy protection, a death, the saved games, and the hint line. One is open at a time, and Escape closes it.
 		let openPanel;
+		let pendingStart;
 		const panels = [copyForm, deathPanel, savesPanel, hintPanel];
 
 		let focusBeforePanel;
 
-		const showPanel = async panel => {
-			if (!panels.some(other => other.contains(document.activeElement))) {
-				focusBeforePanel = document.activeElement;
-			}
+		const setPanel = panel => {
+			pendingStart?.cancel();
+			pendingStart = undefined;
 
 			for (const other of panels) {
 				other.hidden = other !== panel;
 			}
 
 			openPanel = panel;
+		};
+
+		const showPanel = async panel => {
+			if (!panels.some(other => other.contains(document.activeElement))) {
+				focusBeforePanel = document.activeElement;
+			}
+
+			setPanel(panel);
 			updateSentence();
 			await nextFrame();
 		};
 
 		const closePanel = () => {
 			const hadFocus = openPanel?.contains(document.activeElement);
-			for (const panel of panels) {
-				panel.hidden = true;
-			}
+			setPanel(undefined);
 
-			openPanel = undefined;
 			if (hadFocus) {
 				// The focus goes back to where it was, like a line to say in a conversation, if that is still there.
 				const isBackVisible = focusBeforePanel?.isConnected && focusBeforePanel.checkVisibility() && gameWindow.contains(focusBeforePanel) && !titleScreen.contains(focusBeforePanel);
@@ -2284,31 +2289,23 @@ class GeoCitiesAdventure extends GeoCitiesElement {
 			copyAnswer.focus({preventScroll: true});
 		};
 
-		let isStarting = false;
-
-		this.on(copyForm, 'submit', async event => {
+		this.on(copyForm, 'submit', event => {
 			event.preventDefault();
-			if (isStarting) {
+			if (pendingStart) {
 				return;
 			}
 
-			if (normalize(copyAnswer.value) === copyWord) {
+			const isCorrect = normalize(copyAnswer.value) === copyWord;
+
+			if (isCorrect) {
 				this.store('copy', true);
-				isStarting = true;
-				this.say('Thank you for buying Sindre’s Quest!', copyStatus);
-				await this.wait(900);
-				isStarting = false;
-				startGame();
-				return;
+			} else {
+				copyTries++;
 			}
 
-			copyTries++;
-			if (copyTries >= 3) {
-				isStarting = true;
-				this.say('Fine. Mamma says sharing is caring. Starting anyway…', copyStatus);
-				await this.wait(1500);
-				isStarting = false;
-				startGame();
+			if (isCorrect || copyTries >= 3) {
+				this.say(isCorrect ? 'Thank you for buying Sindre’s Quest!' : 'Fine. Mamma says sharing is caring. Starting anyway…', copyStatus);
+				pendingStart = this.timeout(isCorrect ? 900 : 1500, startGame);
 				return;
 			}
 

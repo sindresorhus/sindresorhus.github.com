@@ -399,13 +399,21 @@ struct ContentLoadingTests {
 			]
 		)
 
-		let error = try await #require(throws: ContentErrors.self) {
-			try await Note.load(from: Project(root: root))
+		let project = Project(root: root)
+		let loaded = await Note.load(from: project) { file in
+			Note(file: file, project: project)
 		}
 
-		#expect(error.errors.map { $0.file?.lastPathComponent } == ["Keep-Mac-Awake.md", "index.md"])
-		#expect(error.errors.allSatisfy { $0.reason.hasPrefix("The path of the file is the URL of its page") })
-		let renameMessages: [Substring?] = error.errors.map { $0.reason.split(separator: ". ").last }
+		guard case .loaded(let result) = loaded else {
+			Issue.record("The existing directory must load.")
+			return
+		}
+
+		#expect(result.failedSlugs.isEmpty)
+		#expect(result.entries.map(\.slug) == ["keep-mac-awake-2"])
+		#expect(result.errors.map { $0.file?.lastPathComponent } == ["Keep-Mac-Awake.md", "index.md"])
+		#expect(result.errors.allSatisfy { $0.reason.hasPrefix("The path of the file is the URL of its page") })
+		let renameMessages: [Substring?] = result.errors.map { $0.reason.split(separator: ". ").last }
 		#expect(renameMessages == ["Rename the file `Keep-Mac-Awake.md` to `keep-mac-awake.md`.", "Rename the folder `My_Bundle` to `my-bundle`."])
 	}
 
@@ -417,12 +425,27 @@ struct ContentLoadingTests {
 		let root = try URL.temporaryDirectory(
 			files: [
 				"\(Note.directory)/a.md": "---\ntitle: 'A'\n---\nBody",
-				"\(Note.directory)/a/index.md": "---\ntitle: 'A'\n---\nBody",
+				"\(Note.directory)/a/index.md": "---\ntitle: 'A'\nisDraft: true\n---\nBody",
+				"\(Note.directory)/b.md": "---\ntitle: 'B'\n---\nBody",
 			]
 		)
+		let project = Project(root: root)
+		let loaded = await Note.load(from: project) { file in
+			Note(file: file, project: project)
+		}
+
+		guard case .loaded(let result) = loaded else {
+			Issue.record("The existing directory must load.")
+			return
+		}
+
+		#expect(result.entries.map(\.slug) == ["b"])
+		#expect(result.drafts.isEmpty)
+		#expect(result.failedSlugs == ["a"])
+		#expect(result.errors.map(\.reason) == ["It is the same page as `content/notes/a.md`. Rename or remove one of them."])
 
 		let error = try await #require(throws: ContentErrors.self) {
-			try await Note.load(from: Project(root: root))
+			try await Note.load(from: project)
 		}
 
 		try #require(error.errors.count == 1)
@@ -906,6 +929,29 @@ struct ContentLoadingTests {
 		let dates = await Project(root: root).firstCommitDates(matching: [":(icase)*.mp4"])
 		let expected = try Date(date, strategy: .iso8601)
 		#expect(dates == [file: expected])
+	}
+
+	@Test(.temporaryDirectory)
+	func `git dates follow a renamed file rather than an older file with its new name`() async throws {
+		let root = try URL.temporaryDirectory(files: ["replacement.md": "Replacement"])
+		let originalDate = "2026-01-01T00:00:00Z"
+		let file = root.appending(path: "page.md").standardizedFileURL
+
+		try await git(in: root, "init", "--quiet")
+		try await git(in: root, "add", ".")
+		try await git(in: root, "commit", "--quiet", "-m", "Add replacement", date: originalDate)
+		try Data("Previous page".utf8).write(to: file)
+		try await git(in: root, "add", ".")
+		try await git(in: root, "commit", "--quiet", "-m", "Add old page", date: "2026-02-01T00:00:00Z")
+		try file.removeIfExists()
+		try await git(in: root, "commit", "--quiet", "-am", "Remove old page", date: "2026-03-01T00:00:00Z")
+		try await git(in: root, "mv", "replacement.md", "page.md")
+		try await git(in: root, "commit", "--quiet", "-m", "Move replacement", date: "2026-04-01T00:00:00Z")
+
+		let project = Project(root: root)
+		let expected = try Date(originalDate, strategy: .iso8601)
+		#expect(await project.lastCommitDates()[file] == expected)
+		#expect(await project.firstCommitDates(matching: ["*.md"])[file] == expected)
 	}
 
 	@Test(.temporaryDirectory)

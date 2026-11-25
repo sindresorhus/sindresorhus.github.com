@@ -171,7 +171,7 @@ extension LinkPreview {
 				app.hasTrial ? "Free Trial" : nil,
 			]
 
-			previews[app.path.description] = Content(
+			previews[LinkDestination.path(app.path).description] = Content(
 				icon: app.iconPath,
 				name: app.title,
 				subtitle: app.subtitle,
@@ -183,27 +183,45 @@ extension LinkPreview {
 			previews[shortcut.id.url.absoluteString] = Content(icon: shortcut.iconPath, name: shortcut.name, facts: "Shortcut")
 		}
 
-		// The links in the content to other pages, already resolved, like `/guides/flush-dns-cache-mac`. The feedback page shows the notes of the apps.
-		let documentLinks: [String] = content.documents.flatMap { $0.markdown.links.map(\.destination) }
-		let feedbackNoteLinks: [String] = content.apps.flatMap { $0.feedbackNote?.links.map(\.destination) ?? [] }
-		let pageLinks = documentLinks.filter { !$0.hasPrefix("#") } + feedbackNoteLinks
+		var linkedPages = Set<RoutePath>()
+		var linkedSections = Set<LinkDestination>()
 
-		// And a link to a section as the path and the fragment, like `/dato#refresh-interval` for `#refresh-interval` on the page of Dato.
-		let contentLinks = Set(
-			pageLinks
-				+ content.documents.flatMap { document in
-					document.markdown.links.map(\.destination).filter { $0.hasPrefix("#") }.map { "\(document.path)\($0)" }
+		func collectReferences(in markdown: MarkdownDocument, on page: RoutePath) {
+			for link in markdown.links {
+				guard let destination = try? LinkDestination(validating: link.destination) else {
+					continue
 				}
-		)
 
-		// A guide preview is for its page, also when the link has a query or a fragment, but not for a link of the guide to its own section, like “Without an app” in its short answer, which shows no preview. The FAQ previews below still need the whole links to find their questions.
-		let contentPagePaths = Set(pageLinks.compactMap { (try? LinkDestination(validating: $0))?.sitePath })
+				switch destination {
+				case .path(let path, _, let fragment):
+					// A guide preview uses its page path. A question preview also needs the fragment. The browser ignores the query for both.
+					linkedPages.insert(path)
+					if let fragment {
+						linkedSections.insert(.path(path, fragment: fragment))
+					}
+				case .fragment(let fragment):
+					// A same-page link, like `#refresh-interval` on the page of Dato, can show a question without requesting a page preview.
+					linkedSections.insert(.path(page, fragment: fragment))
+				case .url:
+					break
+				}
+			}
+		}
+
+		for document in content.documents {
+			collectReferences(in: document.markdown, on: document.path)
+		}
+
+		// The feedback page shows the notes of the apps.
+		for note in content.apps.compactMap(\.feedbackNote) {
+			collectReferences(in: note, on: .feedback)
+		}
 
 		// The short answer of a guide (`description`), which the list of guides also shows, and the icon of the app that it is about. The lists of guides show no preview, so only the guides that a link in the content goes to are needed.
-		for resolved in content.guides where contentPagePaths.contains(resolved.guide.path) {
+		for resolved in content.guides where linkedPages.contains(resolved.guide.path) {
 			let guide = resolved.guide
 
-			previews[guide.path.description] = Content(
+			previews[LinkDestination.path(guide.path).description] = Content(
 				icon: resolved.app.iconPath,
 				name: guide.title,
 				subtitle: guide.description,
@@ -211,47 +229,88 @@ extension LinkPreview {
 			)
 		}
 
-		func addQuestions(
-			_ questions: [SiteKit.Heading],
-			of page: RoutePath,
-			in document: @autoclosure () -> Document,
-			file: MarkdownFile,
-			facts: String
-		) {
-			let questions = questions.filter { contentLinks.contains("\(page)#\($0.id)") }
-
-			guard !questions.isEmpty else {
-				return
-			}
-
-			let blocks = Array(document().blockChildren)
-
+		func addQuestions(_ questions: [FAQQuestionPreview], facts: String) {
 			for question in questions {
-				previews["\(page)#\(question.id)"] = Content(name: question.text, subtitle: blocks.previewText(ofSection: question, in: file), facts: facts)
+				previews[question.destination.description] = Content(name: question.heading.text, subtitle: question.answerSnippet, facts: facts)
 			}
 		}
 
 		for app in content.activeAppsWithPages {
-			addQuestions(
-				app.faqHeadings,
-				of: app.path,
-				in: app.documentWithGeneratedSections,
-				file: app.file,
-				facts: "\(app.title) FAQ"
-			)
+			addQuestions(app.faqQuestionPreviews(matching: linkedSections.contains), facts: "\(app.title) FAQ")
 		}
 
 		if let faq = content.page(.faq) {
-			addQuestions(
-				faq.markdown.headings.filter { $0.level == .h3 },
-				of: faq.path,
-				in: faq.file.parsedBody,
-				file: faq.file,
-				facts: "General FAQ"
-			)
+			addQuestions(faq.faqQuestionPreviews(matching: linkedSections.contains), facts: "General FAQ")
 		}
 
 		return Data(JSONEncoder.pageJSON(previews).utf8)
+	}
+}
+
+/**
+A question, its link on the page, and the answer text shared by search and link previews.
+*/
+struct FAQQuestionPreview {
+	let heading: SiteKit.Heading
+	let destination: LinkDestination
+	let answerSnippet: String?
+}
+
+extension App {
+	/**
+	Previews of the questions of the app, including the questions the build adds.
+	*/
+	func faqQuestionPreviews(matching includes: (LinkDestination) -> Bool = { _ in true }) -> [FAQQuestionPreview] {
+		file.questionPreviews(
+			faqHeadings,
+			on: path,
+			in: documentWithGeneratedSections,
+			matching: includes
+		)
+	}
+}
+
+extension MarkdownPage {
+	/**
+	Previews of the level 3 questions of the general FAQ page.
+	*/
+	func faqQuestionPreviews(matching includes: (LinkDestination) -> Bool = { _ in true }) -> [FAQQuestionPreview] {
+		file.questionPreviews(
+			markdown.headings.filter { $0.level == .h3 },
+			on: path,
+			in: file.parsedBody,
+			matching: includes
+		)
+	}
+}
+
+extension MarkdownFile {
+	/**
+	Extracts previews only for the selected links, so pages without a match do not need to parse their answers.
+	*/
+	fileprivate func questionPreviews(
+		_ headings: [SiteKit.Heading],
+		on page: RoutePath,
+		in document: @autoclosure () -> Document,
+		matching includes: (LinkDestination) -> Bool
+	) -> [FAQQuestionPreview] {
+		let questions = headings.compactMap { heading -> (heading: SiteKit.Heading, destination: LinkDestination)? in
+			let destination = LinkDestination.path(page, fragment: heading.id)
+			return includes(destination) ? (heading, destination) : nil
+		}
+
+		guard !questions.isEmpty else {
+			return []
+		}
+
+		let blocks = Array(document().blockChildren)
+		return questions.map { heading, destination in
+			FAQQuestionPreview(
+				heading: heading,
+				destination: destination,
+				answerSnippet: blocks.previewText(ofSection: heading, in: self)
+			)
+		}
 	}
 }
 
@@ -259,7 +318,7 @@ extension [any BlockMarkup] {
 	/**
 	The start of the section of the heading as text for a preview, like the start of the answer of a question: the paragraphs and the list items before its next heading, shortened to a few lines. An authored heading without a custom ID is found by its source line, so questions with the same title keep their own answers. A list item is its first paragraph, and it gets a period when it has no punctuation mark at its end, so the items read as sentences. `nil` when the section has no such text, like an answer that is only an image. The site search shows it below a question too (``SiteSearch/Index``).
 	*/
-	func previewText(ofSection question: SiteKit.Heading, in file: MarkdownFile) -> String? {
+	fileprivate func previewText(ofSection question: SiteKit.Heading, in file: MarkdownFile) -> String? {
 		guard let heading = firstIndex(where: { block in
 			guard let heading = block as? Markdown.Heading else {
 				return false

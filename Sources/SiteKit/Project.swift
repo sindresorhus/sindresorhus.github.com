@@ -89,12 +89,23 @@ public struct Project: Sendable {
 	}
 
 	/**
-	The files that are published unchanged, as their path in the site and their source: the files in the public directory, and the files of the page bundles in the content directory. `.DS_Store` files are left out.
+	The files that are published unchanged, as their path in the site and their source: the files in the public directory, and the files of the page bundles in the content directory. `.DS_Store` files are left out. A broken symbolic link is included so the publisher can report an error before writing the site.
 	*/
 	public func publicFiles() throws -> [PublishedAsset] {
-		let bundleFiles = contentDirectory.isDirectory ? try contentDirectory.filesRecursively().compactMap { file in publicPath(ofContentFile: file).map { PublishedAsset(path: $0, source: file) } } : []
+		let bundleFiles: [PublishedAsset] = if contentDirectory.isDirectory {
+			try contentDirectory.assetFilesRecursively().compactMap { file in
+				guard let path = publicPath(ofContentFile: file) else {
+					return nil
+				}
 
-		return (try publicDirectory.filesRecursively().map { PublishedAsset(path: RoutePath("/" + $0.path(relativeTo: publicDirectory)), source: $0) } + bundleFiles)
+				let owner = Route.BundleOwner(page: path.parent, index: file.deletingLastPathComponent().pageBundleIndex)
+				return PublishedAsset(path: path, source: file, bundleOwner: owner)
+			}
+		} else {
+			[]
+		}
+
+		return (try publicDirectory.assetFilesRecursively().map { PublishedAsset(path: RoutePath("/" + $0.path(relativeTo: publicDirectory)), source: $0) } + bundleFiles)
 			.filter { $0.source.lastPathComponent != ".DS_Store" }
 	}
 
@@ -140,13 +151,18 @@ public struct Project: Sendable {
 	Reads the dates of matching files in one log, keeping their paths up to date across renames.
 	*/
 	private func commitDates(matching pathspecs: [String], selecting selection: CommitDateSelection) async -> [URL: Date] {
+		enum EarlierPath {
+			case current(String)
+			case retired
+		}
+
 		let ignoredCommits = selection == .lastChange ? self.ignoredCommits : []
 
 		var dates = [String: Date]()
 		var date: Date?
 
-		// The name that an older path has today, after the renames seen so far.
-		var currentNames = [String: String]()
+		// A path at this point in history either leads to a current file or belongs to an older, unrelated file.
+		var earlierPaths = [String: EarlierPath]()
 
 		// Without `core.quotePath=false`, git quotes paths with non-ASCII characters, so they would not match the files.
 		guard let output = try? await runGit(["-c", "core.quotePath=false", "log", "--find-renames", "--name-status", "--format=%x00%H %cI", "--relative", "--"] + pathspecs) else {
@@ -172,12 +188,22 @@ public struct Project: Sendable {
 				continue
 			}
 
-			let currentName = currentNames[path] ?? path
+			let lineage = earlierPaths[path] ?? .current(path)
+
+			if
+				status.hasPrefix("R"),
+				fields.count == 3
+			{
+				earlierPaths[String(fields[1])] = lineage
+				earlierPaths[path] = .retired
+			} else if status == "A" || status == "D" {
+				earlierPaths[path] = .retired
+			}
 
 			let matchesSelection = switch selection {
 			case .lastChange:
 				// `R100` is a rename without changes.
-				status != "R100"
+				status != "R100" && status != "D"
 			case .addition:
 				status == "A"
 			}
@@ -185,16 +211,10 @@ public struct Project: Sendable {
 			if
 				let date,
 				matchesSelection,
+				case .current(let currentName) = lineage,
 				dates[currentName] == nil
 			{
 				dates[currentName] = date
-			}
-
-			if
-				status.hasPrefix("R"),
-				fields.count == 3
-			{
-				currentNames[String(fields[1])] = currentName
 			}
 		}
 
@@ -253,11 +273,26 @@ public struct PublishedAsset: Sendable {
 	public let source: URL
 
 	/**
+	The page bundle that owns this file, like `content/apps/dato/index.md` for `/dato/icon.png`. A bundle file is published only with its page.
+	*/
+	public let bundleOwner: Route.BundleOwner?
+
+	/**
+	The bytes already read for this build, for an asset whose metadata comes from that same read.
+	*/
+	public private(set) var snapshot: Data?
+
+	/**
 	A source file and the site path at which it is published.
 	*/
-	public init(path: RoutePath, source: URL) {
+	init(path: RoutePath, source: URL) {
+		self.init(path: path, source: source, bundleOwner: nil)
+	}
+
+	fileprivate init(path: RoutePath, source: URL, bundleOwner: Route.BundleOwner?) {
 		self.path = path
 		self.source = source
+		self.bundleOwner = bundleOwner
 	}
 
 	/**
@@ -268,10 +303,12 @@ public struct PublishedAsset: Sendable {
 	}
 
 	/**
-	The page whose page bundle has the file, like `/dato` for `/dato/icon.png` from `content/apps/dato/icon.png`, or `nil` for a file of the public directory. A file of a page bundle is only published with its page.
+	Retains the asset's destination and owner with the bytes read from it.
 	*/
-	public func page(in project: Project) -> RoutePath? {
-		source.isInside(project.contentDirectory) ? path.parent : nil
+	public func capturing(_ bytes: Data) -> Self {
+		var asset = self
+		asset.snapshot = bytes
+		return asset
 	}
 }
 
@@ -322,8 +359,24 @@ extension URL {
 	*/
 	fileprivate var isPageBundleFile: Bool {
 		!isMarkdownFile
-			&& isFile
+			&& isAssetFile
 			&& deletingLastPathComponent().pageBundleIndex.isFile
+	}
+
+	/**
+	Files and broken symbolic links below this directory, in lexical path order.
+	*/
+	fileprivate func assetFilesRecursively() throws -> [URL] {
+		try checkedContentsRecursively()
+			.filter(\.isAssetFile)
+			.sorted(using: KeyPathComparator(\.path, comparator: String.StandardComparator.lexical))
+	}
+
+	/**
+	A file or a broken symbolic link that the publisher will diagnose if its page is published.
+	*/
+	fileprivate var isAssetFile: Bool {
+		isFile || (isSymbolicLink && !exists)
 	}
 }
 

@@ -6,9 +6,11 @@ import Testing
 @testable import Website
 
 struct QRCodeTests {
-	@Test
-	func `the modules read back as the URL`() throws {
-		let url = #URL("https://apps.apple.com/app/id1234567890")
+	@Test(arguments: [
+		AppStoreID(1586435171).url(placement: .qrCode),
+		App.path(slug: "gifski").absoluteURL,
+	], [false, true])
+	func `the modules read back as the URL even with the icon area obscured`(url: URL, obscuresCenter: Bool) throws {
 		let code = QRCode(url: url, label: "QR code")
 		let size = code.modules.count
 		#expect(size > 20)
@@ -24,6 +26,19 @@ struct QRCodeTests {
 					for pixelX in (x * scale)..<((x + 1) * scale) {
 						pixels[(pixelY * size * scale) + pixelX] = 0
 					}
+				}
+			}
+		}
+
+		if obscuresCenter {
+			// Mask the full square from the SVG overlay, including the icon and its padding.
+			let width = size * scale
+			let inset = Int((Double(width) * (1 - QRCode.centerOverlayWidth / 100) / 2).rounded(.down))
+			let center = inset..<(width - inset)
+
+			for y in center {
+				for x in center {
+					pixels[y * width + x] = 255
 				}
 			}
 		}

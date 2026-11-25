@@ -63,7 +63,7 @@ export const wordStarts = text => {
 	const starts = [];
 	let length = 0;
 
-	for (const word of text.split(/\s+/)) {
+	for (const word of text.split(/[\s_-]+/)) {
 		const key = searchKey(word);
 
 		if (key) {

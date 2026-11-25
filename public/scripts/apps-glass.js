@@ -1,6 +1,6 @@
 // The liquid glass behind the title of the apps page, drawn with WebGL: soft fields in the colors of the featured apps, seen through slowly moving frosted glass. It pauses while it is off screen or the tab is hidden. Without WebGL, and for visitors who prefer reduced motion, the canvas keeps its still gradient (`AppsPage`), which looks almost like a still frame of the glass, so the page does not start WebGL for nothing.
 import {finePointer, prefersReducedMotion} from '/scripts/dom.js';
-import {shaderLoop, startShader} from '/scripts/webgl.js';
+import {createShaderProgram, shaderLoop} from '/scripts/webgl.js';
 
 const canvas = document.querySelector('#apps-glass');
 // Only with a hardware renderer, as a software renderer blocks the page for hundreds of milliseconds.
@@ -100,12 +100,14 @@ const fragmentShader = `
 	}
 `;
 
-// The locations of the uniforms while the program is ready to draw. A lost canvas has none until the shaders compile and link again (`startShader`).
-let uniforms;
+// Gets the locations of the uniforms, and sets the colors. Again after the GPU gives back a lost canvas, as the canvas loses all of them.
+const setUp = () => {
+	const program = createShaderProgram(gl, fragmentShader);
+	if (!program) {
+		return;
+	}
 
-// Gets the locations of the uniforms, and sets the colors. Again after the GPU gives back a lost canvas, as the canvas loses all of them (`startShader`).
-const setUp = program => {
-	uniforms = Object.fromEntries(['resolution', 'time', 'pointer', 'pointerStrength', 'isDark', 'colors'].map(name => [name, gl.getUniformLocation(program, name)]));
+	const locations = Object.fromEntries(['resolution', 'time', 'pointer', 'pointerStrength', 'isDark', 'colors'].map(name => [name, gl.getUniformLocation(program, name)]));
 
 	// The colors are custom properties of the canvas, like `--glass-color-1: #527cea`. A 2D canvas turns each into red, green, and blue, whatever the CSS color is.
 	const style = getComputedStyle(canvas);
@@ -116,11 +118,15 @@ const setUp = program => {
 		colorContext.fillRect(0, 0, 1, 1);
 		return [...colorContext.getImageData(0, 0, 1, 1).data.slice(0, 3)].map(value => value / 255);
 	});
-	gl.uniform3fv(uniforms.colors, colors);
+	gl.uniform3fv(locations.colors, colors);
+	return locations;
 };
 
+// The locations of the uniforms while the program is ready to draw. A lost canvas has none until the shaders compile and link again.
+let uniforms = gl ? setUp() : undefined;
+
 // When the shaders do not compile on the device, like one without high precision, the canvas keeps its still gradient.
-if (gl && startShader(gl, {fragment: fragmentShader, setUp})) {
+if (uniforms) {
 	// The glass replaces the still gradient. The first frame is drawn when the size of the canvas is known, before the page shows.
 	canvas.dataset.state = 'drawing';
 
@@ -190,14 +196,17 @@ if (gl && startShader(gl, {fragment: fragmentShader, setUp})) {
 		draw(loop.time);
 	}).observe(canvas);
 
-	// The GPU can lose the canvas, like after the device sleeps. The glass stops, and the still gradient comes back, as the canvas is empty, until the browser gives the canvas back (`startShader`).
-	canvas.addEventListener('webglcontextlost', () => {
+	// The GPU can lose the canvas, like after the device sleeps. The glass stops, and the still gradient comes back, as the canvas is empty, until the browser gives the canvas back.
+	canvas.addEventListener('webglcontextlost', event => {
+		event.preventDefault();
 		uniforms = undefined;
 		loop.update();
 		delete canvas.dataset.state;
 	});
 
 	canvas.addEventListener('webglcontextrestored', () => {
+		uniforms = setUp();
+
 		// The shaders did not compile again, so the glass stays stopped, with the still gradient.
 		if (!uniforms) {
 			return;

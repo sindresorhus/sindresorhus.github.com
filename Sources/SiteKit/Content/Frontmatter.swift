@@ -515,7 +515,7 @@ extension Validated: Decodable where Value == Validation.RawValue {
 /**
 An absolute URL in frontmatter, like `https://github.com/sindresorhus/dato`.
 
-Decoding throws for a relative URL, which is a common mistake in links.
+Decoding throws for a relative URL or an HTTP or HTTPS URL without a host, which are common mistakes in links.
 */
 public struct AbsoluteURL: PlainValidatedValue, Hashable, Sendable, CustomStringConvertible, Encodable {
 	public let value: URL
@@ -537,6 +537,13 @@ public struct AbsoluteURL: PlainValidatedValue, Hashable, Sendable, CustomString
 			!scheme.isEmpty
 		else {
 			throw ContentError(reason: "Must be an absolute URL, got “\(url)”.")
+		}
+
+		if
+			["http", "https"].contains(scheme.lowercased()),
+			url.host()?.isEmpty != false
+		{
+			throw ContentError(reason: "An HTTP or HTTPS URL must have a host, got “\(url)”.")
 		}
 
 		self.value = url

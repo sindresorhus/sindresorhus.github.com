@@ -108,17 +108,18 @@ extension DirectoryWatcher {
 				let changed = zip(paths, UnsafeBufferPointer(start: flags, count: count)).compactMap { path, flags -> URL? in
 					let url = URL(filePath: path)
 					let flags = Flags(rawValue: flags)
+					let filename = url.lastPathComponent
 
-					// A new directory is no change, as its files are reported when they are written. The temporary file of an atomic save is gone after the save, and it is named after the file, like `dato.md.sb-1a2b3c4d-X7yZ` for `dato.md`, so a file that is gone and starts with the name of a file next to it did not change anything either. Another file that is gone was removed, also when the system says that it was made, as the system keeps that flag of a new file for its later events, like when it is moved to the trash.
+					// A new directory is no change, as its files are reported when they are written. A temporary file of an atomic save, like `dato.md.sb-1a2b3c4d-X7yZ` for `dato.md`, is gone after the save. Only ignore that suffix, as another name can be a real file next to one of its prefixes. The system can keep the creation flag when a new file is moved to the trash, so the flags alone cannot identify temporary files.
 					let isChange = if flags.contains(.isDirectory) {
 						!flags.isDisjoint(with: [.renamed, .removed])
 					} else {
-						url.exists || !url.deletingLastPathComponent().files.contains { url.lastPathComponent.hasPrefix($0.lastPathComponent + ".") }
+						url.exists || !filename.contains(".sb-") || !url.deletingLastPathComponent().files.contains { filename.hasPrefix($0.lastPathComponent + ".sb-") }
 					}
 
 					guard
 						isChange,
-						!url.lastPathComponent.hasPrefix(".")
+						!filename.hasPrefix(".")
 					else {
 						return nil
 					}
@@ -181,74 +182,40 @@ extension DirectoryWatcher {
 	The changed files that the stream collects until the watcher asks for them.
 	*/
 	private final class Changes: Sendable {
-		private struct State {
-			var changed = Set<URL>()
-
-			/**
-			The `next()` call that waits for a change.
-			*/
-			var waiter: CheckedContinuation<Set<URL>?, Never>?
-		}
-
-		// The cancellation handler takes this lock, so continuations are resumed only after it is released.
-		private let state = Mutex(State())
+		private let changed = Mutex(Set<URL>())
+		private let wakeups = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
 
 		func add(_ files: [URL]) {
 			guard !files.isEmpty else {
 				return
 			}
 
-			let delivery = state.withLock { state -> (waiter: CheckedContinuation<Set<URL>?, Never>, changed: Set<URL>)? in
-				state.changed.formUnion(files)
-
-				guard let waiter = state.waiter else {
-					return nil
-				}
-
-				let changed = state.changed
-				state.waiter = nil
-				state.changed = []
-				return (waiter, changed)
+			changed.withLock {
+				$0.formUnion(files)
 			}
-
-			if let delivery {
-				delivery.waiter.resume(returning: delivery.changed)
-			}
+			// Only the wakeup can be replaced. The set keeps every path until the reader takes it.
+			wakeups.continuation.yield()
 		}
 
 		func removeAll() {
-			state.withLock { $0.changed = [] }
+			changed.withLock { $0 = [] }
 		}
 
 		func next() async -> Set<URL>? {
-			await withTaskCancellationHandler {
-				await withCheckedContinuation { continuation in
-					let delivery = state.withLock { state -> (waiter: CheckedContinuation<Set<URL>?, Never>, changed: Set<URL>?)? in
-						if !state.changed.isEmpty {
-							let changed = state.changed
-							state.changed = []
-							return (continuation, changed)
-						} else if Task.isCancelled {
-							return (continuation, nil)
-						} else {
-							state.waiter = continuation
-							return nil
-						}
-					}
-
-					if let delivery {
-						delivery.waiter.resume(returning: delivery.changed)
-					}
-				}
-			} onCancel: {
-				let waiter = state.withLock { state in
-					let waiter = state.waiter
-					state.waiter = nil
-					return waiter
+			for await _ in wakeups.stream {
+				let batch = changed.withLock { changed in
+					let batch = changed
+					changed = []
+					return batch
 				}
 
-				waiter?.resume(returning: nil)
+				// A wakeup can outlive a batch that was already taken or cleared during start-up.
+				if !batch.isEmpty {
+					return batch
+				}
 			}
+
+			return nil
 		}
 	}
 }

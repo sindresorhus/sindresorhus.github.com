@@ -1,4 +1,4 @@
-import {cloneTemplate, partList, parts} from '/scripts/dom.js';
+import {cloneTemplate, parts} from '/scripts/dom.js';
 
 // Like “217 kB” or “1.5 MB”, in the language of the visitor. In decimal units, like Finder, so a file has the size that Finder shows, and the size limit means what the visitor expects. Files under 1 kB show as 1 kB, not 0 kB, but an empty file shows as “Empty”, like a log that failed to save, so the visitor does not think it has content.
 const kilobytes = new Intl.NumberFormat(undefined, {style: 'unit', unit: 'kilobyte', maximumFractionDigits: 0});
@@ -39,8 +39,8 @@ async function readCrashReport(file) {
 }
 
 class AttachmentPicker extends HTMLElement {
-	// The files of the input are rebuilt from this list, so files can be added in several picks and removed one by one.
-	#files = [];
+	// Each attachment owns its file, chip, and pending preview. The input is rebuilt from this list, so files can be added in several picks and removed one by one.
+	#attachments = [];
 
 	// The file input, which the label of the picker opens.
 	get #input() {
@@ -56,7 +56,11 @@ class AttachmentPicker extends HTMLElement {
 
 	// A reset of the form empties the input, so the chips and the list go too.
 	#clear = () => {
-		this.#files = [];
+		for (const attachment of this.#attachments) {
+			attachment.releasePreview?.();
+		}
+
+		this.#attachments = [];
 		parts(this).fileList.replaceChildren();
 		this.#updateInput();
 	};
@@ -77,9 +81,10 @@ class AttachmentPicker extends HTMLElement {
 
 		// Files that are already attached, by name, size, and date, are skipped, so two different screenshots with the same name and size are both kept. Only the new files get a chip, so the thumbnails of the others are not loaded again.
 		for (const file of files) {
-			if (!this.#files.some(existingFile => existingFile.name === file.name && existingFile.size === file.size && existingFile.lastModified === file.lastModified)) {
-				this.#files.push(file);
-				fileList.append(this.#chip(file));
+			if (!this.#attachments.some(({file: existingFile}) => existingFile.name === file.name && existingFile.size === file.size && existingFile.lastModified === file.lastModified)) {
+				const attachment = this.#attachment(file);
+				this.#attachments.push(attachment);
+				fileList.append(attachment.chip);
 			}
 		}
 
@@ -100,7 +105,7 @@ class AttachmentPicker extends HTMLElement {
 	#updateInput() {
 		const dataTransfer = new DataTransfer();
 		let totalSize = 0;
-		for (const file of this.#files) {
+		for (const {file} of this.#attachments) {
 			dataTransfer.items.add(file);
 			totalSize += file.size;
 		}
@@ -108,11 +113,12 @@ class AttachmentPicker extends HTMLElement {
 		this.#input.files = dataTransfer.files;
 
 		// The invalid state stops the send. The chip shows the notice, and the feedback page hides the bubble of the browser (`feedback.js`), so the text of the message is only a fallback.
-		const tooLargeFile = this.#files.find(file => file.size > this.#maximumFileSize);
+		const tooLargeFile = this.#attachments.find(({file}) => file.size > this.#maximumFileSize)?.file;
 		this.#input.setCustomValidity(tooLargeFile ? `“${tooLargeFile.name}”: ${this.#tooLargeNotice}` : '');
 
 		// Like “33 files, 15.1 MB”. One file shows its size in its chip.
-		parts(this).summary.textContent = this.#files.length > 1 ? `${this.#files.length} files, ${formatSize(totalSize)}` : '';
+		const count = this.#attachments.length;
+		parts(this).summary.textContent = count > 1 ? `${count} files, ${formatSize(totalSize)}` : '';
 	}
 
 	// The text of the notice for a file that is too large, which Swift writes with the size limit of the build.
@@ -120,7 +126,7 @@ class AttachmentPicker extends HTMLElement {
 		return parts(cloneTemplate(parts(this).template)).tooLargeNotice.textContent;
 	}
 
-	#chip(file) {
+	#attachment(file) {
 		const chip = cloneTemplate(parts(this).template);
 		const {
 			thumbnail,
@@ -133,19 +139,28 @@ class AttachmentPicker extends HTMLElement {
 			otherAppNotice,
 		} = parts(chip);
 
-		// The type that the browser gives the file from its extension, like `image/png`.
-		if (file.type.startsWith('image/')) {
-			thumbnail.src = URL.createObjectURL(file);
-			thumbnail.addEventListener('load', () => {
-				URL.revokeObjectURL(thumbnail.src);
-			}, {once: true});
+		const attachment = {file, chip, removeButton, releasePreview: undefined};
+		const isTooLarge = file.size > this.#maximumFileSize;
+		// The type that the browser gives the file from its extension, like `image/png`. Do not decode a file that cannot be sent.
+		if (!isTooLarge && file.type.startsWith('image/')) {
+			const previewURL = URL.createObjectURL(file);
+			const releasePreview = () => {
+				URL.revokeObjectURL(previewURL);
+				thumbnail.removeEventListener('load', releasePreview);
+				thumbnail.removeEventListener('error', showFileIcon);
+				attachment.releasePreview = undefined;
+			};
 
 			// Some browsers cannot show some image formats, like HEIC in Chrome, so these get the file icon.
-			thumbnail.addEventListener('error', () => {
-				URL.revokeObjectURL(thumbnail.src);
+			const showFileIcon = () => {
+				releasePreview();
 				thumbnail.replaceWith(icon);
-			}, {once: true});
+			};
 
+			attachment.releasePreview = releasePreview;
+			thumbnail.addEventListener('load', releasePreview);
+			thumbnail.addEventListener('error', showFileIcon);
+			thumbnail.src = previewURL;
 			icon.remove();
 		} else {
 			thumbnail.remove();
@@ -165,7 +180,7 @@ class AttachmentPicker extends HTMLElement {
 		nameEnd.textContent = characters.slice(endIndex).join('');
 		size.textContent = formatSize(file.size);
 
-		if (file.size > this.#maximumFileSize) {
+		if (isTooLarge) {
 			chip.dataset.state = 'too-large';
 		} else {
 			// The file is read after the chip shows, so the chip does not wait for it.
@@ -188,9 +203,13 @@ class AttachmentPicker extends HTMLElement {
 
 		removeButton.ariaLabel = `Remove ${file.name}`;
 		removeButton.addEventListener('click', () => {
-			const fileList = chip.parentElement;
-			const index = [...fileList.children].indexOf(chip);
-			this.#files.splice(this.#files.indexOf(file), 1);
+			const index = this.#attachments.indexOf(attachment);
+			if (index === -1) {
+				return;
+			}
+
+			this.#attachments.splice(index, 1);
+			attachment.releasePreview?.();
 			chip.remove();
 			this.#updateInput();
 
@@ -198,11 +217,11 @@ class AttachmentPicker extends HTMLElement {
 			this.dispatchEvent(new Event('change', {bubbles: true}));
 
 			// The removed chip had the focus, so it moves to the next remove button, the previous one for the last chip, or the file input.
-			const removeButtons = partList(fileList, 'removeButton');
-			(removeButtons[Math.min(index, removeButtons.length - 1)] ?? this.#input).focus();
+			const nextAttachment = this.#attachments[index] ?? this.#attachments.at(-1);
+			(nextAttachment?.removeButton ?? this.#input).focus();
 		});
 
-		return chip;
+		return attachment;
 	}
 }
 

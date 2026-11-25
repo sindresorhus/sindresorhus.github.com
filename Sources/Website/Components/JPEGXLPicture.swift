@@ -5,7 +5,7 @@ import SiteKit
 An image with its smaller JPEG XL copy (``JPEGXLCopy``), which browsers that show JPEG XL load instead. Without a copy, it is the image alone.
 
 ```swift
-JPEGXLPicture(copy: app.iconJPEGXL) {
+JPEGXLPicture(copy: app.iconImage.jpegXL) {
 	img(.src(app.iconPath))
 }
 ```

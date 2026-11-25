@@ -83,7 +83,7 @@ struct GeoCitiesWaffleClues: ScriptedElement {
 				div {
 					for question in questions {
 						div {
-							h4 {
+							h3 {
 								question.question
 							}
 							.style(Styles.bookQuestion)

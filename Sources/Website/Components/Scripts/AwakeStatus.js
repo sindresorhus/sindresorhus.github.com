@@ -1,5 +1,5 @@
 // @ts-check
-import {clockTime, parts, untilNextMinute} from '/scripts/dom.js';
+import {clockTime, parts, updateEachMinute} from '/scripts/dom.js';
 
 /**
 @import {AwakeStatusState, AwakeStatusParts, SiteIcon} from '/scripts/element-contracts.js'
@@ -16,22 +16,23 @@ The configuration encoded by AwakeStatus.Config in Swift. ScriptTypeTests checks
 */
 
 class AwakeStatus extends HTMLElement {
-	/** @type {number | undefined} */
-	#timer;
+	/** @type {(() => void) | undefined} */
+	#stopUpdates;
 
 	connectedCallback() {
-		clearTimeout(this.#timer);
-		this.#update();
+		// At the start of the next minute, so the time is the same as on a clock.
+		this.#stopUpdates = updateEachMinute(this.#update);
 	}
 
 	disconnectedCallback() {
-		clearTimeout(this.#timer);
+		this.#stopUpdates?.();
+		this.#stopUpdates = undefined;
 	}
 
-	#update = () => {
+	/** @param {Date} now */
+	#update = now => {
 		// Swift supplies the required configuration attribute.
 		const {statuses, utcOffsetMinutes} = /** @type {AwakeStatusConfig} */ (JSON.parse(/** @type {string} */ (this.dataset.config)));
-		const now = new Date();
 		// The time where I am is the time in UTC with my offset added, in the 24-hour format, like “04:12”.
 		const time = clockTime(new Date(now.getTime() + (utcOffsetMinutes * 60_000)), 'UTC');
 		const hour = Number.parseInt(time, 10);
@@ -47,9 +48,6 @@ class AwakeStatus extends HTMLElement {
 		const {text: textPart, time: timePart} = /** @type {AwakeStatusParts} */ (parts(this));
 		textPart.textContent = text;
 		timePart.textContent = `${time} my time`;
-
-		// At the start of the next minute, so the time is the same as on a clock.
-		this.#timer = setTimeout(this.#update, untilNextMinute(now));
 	};
 }
 

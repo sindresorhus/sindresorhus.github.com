@@ -997,8 +997,10 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 		};
 
 		const state = {
-			isOn: false,
 			mode: 'off',
+			get isOn() {
+				return this.mode !== 'off';
+			},
 			modeTime: 0,
 			time: 0,
 			menuIndex: 0,
@@ -1022,9 +1024,11 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 		};
 
 		const webcam = {
-			stream: undefined,
+			session: undefined,
 			video: undefined,
-			isAsking: false,
+			get stream() {
+				return this.session?.stream;
+			},
 		};
 
 		const storedAlbum = this.stored('album', []);
@@ -1086,7 +1090,7 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 			},
 		};
 
-		const tone = (frequency, start, duration, {type = 'square', volume = 0.06, slide, isPulse = false} = {}) => {
+		const tone = (frequency, start, duration, {type = 'square', volume = 0.06, slide, isPulse = false, output = audio.output} = {}) => {
 			if (!audio.isRunning) {
 				return;
 			}
@@ -1106,12 +1110,12 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 			gain.gain.setValueAtTime(0.0001, time);
 			gain.gain.exponentialRampToValueAtTime(volume, time + 0.004);
 			gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
-			oscillator.connect(gain).connect(audio.output);
+			oscillator.connect(gain).connect(output);
 			oscillator.start(time);
 			oscillator.stop(time + duration + 0.05);
 		};
 
-		const noise = (start, duration, {volume = 0.2, frequency = 2000, type = 'bandpass', slide} = {}) => {
+		const noise = (start, duration, {volume = 0.2, frequency = 2000, type = 'bandpass', slide, output = audio.output} = {}) => {
 			if (!audio.isRunning) {
 				return;
 			}
@@ -1127,7 +1131,7 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 			const gain = new GainNode(audio.context, {gain: 0});
 			gain.gain.setValueAtTime(volume, time);
 			gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
-			source.connect(filter).connect(gain).connect(audio.output);
+			source.connect(filter).connect(gain).connect(output);
 			source.start(time, Math.random() * 0.5);
 			source.stop(time + duration + 0.05);
 		};
@@ -1229,50 +1233,49 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 		};
 
 		const music = {
-			isPlaying: false,
-			step: 0,
-			nextTime: 0,
-			interval: undefined,
-			queue: [],
+			playback: undefined,
+			get isPlaying() {
+				return this.playback !== undefined;
+			},
 			cursor: {row: 3, column: 0},
 		};
 
 		const stepLength = () => 60 / song.tempo / 4;
 
-		const playStep = (step, time) => {
+		const playStep = (step, time, output) => {
 			const offset = time - audio.context.currentTime;
 			const length = stepLength();
 			const note = song.melody[step];
 			if (note >= 0) {
-				tone(melodyNotes[note], offset, length * 0.9, {isPulse: true, volume: 0.06});
+				tone(melodyNotes[note], offset, length * 0.9, {isPulse: true, volume: 0.06, output});
 			}
 
 			if (song.bass[step]) {
-				tone(bassNotes[Math.floor(step / 4)], offset, length * 0.95, {type: 'triangle', volume: 0.18});
+				tone(bassNotes[Math.floor(step / 4)], offset, length * 0.95, {type: 'triangle', volume: 0.18, output});
 			}
 
 			if (song.kick[step]) {
-				tone(150, offset, 0.14, {type: 'sine', volume: 0.35, slide: 42});
+				tone(150, offset, 0.14, {type: 'sine', volume: 0.35, slide: 42, output});
 			}
 
 			if (song.snare[step]) {
-				noise(offset, 0.11, {volume: 0.22, frequency: 1800, type: 'highpass'});
+				noise(offset, 0.11, {volume: 0.22, frequency: 1800, type: 'highpass', output});
 			}
 
 			if (song.hat[step]) {
-				noise(offset, 0.03, {volume: 0.12, frequency: 7500, type: 'highpass'});
+				noise(offset, 0.03, {volume: 0.12, frequency: 7500, type: 'highpass', output});
 			}
 		};
 
 		const stopMusic = () => {
-			if (!music.isPlaying) {
+			const {playback} = music;
+			if (!playback) {
 				return;
 			}
 
-			music.isPlaying = false;
-			clearInterval(music.interval);
-			music.interval = undefined;
-			music.queue = [];
+			music.playback = undefined;
+			playback.timer.cancel();
+			playback.output.disconnect();
 			musicPlayButton.setAttribute('aria-pressed', 'false');
 			musicPlayButton.textContent = '▶ Play (Sound!)';
 			this.music(false);
@@ -1285,22 +1288,23 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 			}
 
 			setSound(true);
-			music.isPlaying = true;
-			music.step = 0;
-			music.nextTime = audio.context.currentTime + 0.06;
-			music.queue = [];
-			music.interval = setInterval(() => {
+			// Notes are scheduled ahead. A separate output lets Stop silence them too.
+			const output = new GainNode(audio.context);
+			output.connect(audio.output);
+			const playback = {output, step: 0, nextTime: audio.context.currentTime + 0.06, queue: []};
+			playback.timer = this.interval(25, () => {
 				// A late timer skips the missed steps instead of playing them all at once.
-				music.nextTime = Math.max(music.nextTime, audio.context.currentTime + 0.02);
-				while (music.nextTime < audio.context.currentTime + 0.12) {
-					playStep(music.step, music.nextTime);
-					music.queue.push({step: music.step, time: music.nextTime});
-					music.nextTime += stepLength();
-					music.step = (music.step + 1) % 16;
+				playback.nextTime = Math.max(playback.nextTime, audio.context.currentTime + 0.02);
+				while (playback.nextTime < audio.context.currentTime + 0.12) {
+					playStep(playback.step, playback.nextTime, playback.output);
+					playback.queue.push({step: playback.step, time: playback.nextTime});
+					playback.nextTime += stepLength();
+					playback.step = (playback.step + 1) % 16;
 				}
 
-				music.queue = music.queue.filter(item => item.time > audio.context.currentTime - 1);
-			}, 25);
+				playback.queue = playback.queue.filter(item => item.time > audio.context.currentTime - 1);
+			});
+			music.playback = playback;
 			musicPlayButton.setAttribute('aria-pressed', 'true');
 			musicPlayButton.textContent = '⏹ Stop';
 			this.music(true);
@@ -1309,13 +1313,14 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 
 		// The step that is heard now, for the line that moves over the grid.
 		const currentStep = () => {
-			if (!music.isPlaying || !audio.context) {
+			const {playback} = music;
+			if (!playback || !audio.context) {
 				return -1;
 			}
 
 			const now = audio.context.currentTime;
 			let step = -1;
-			for (const item of music.queue) {
+			for (const item of playback.queue) {
 				if (item.time <= now) {
 					step = item.step;
 				}
@@ -2052,15 +2057,17 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 
 		// The webcam, only after the visitor clicks for it, and off again when the game console leaves the screen or the page closes.
 		const stopWebcam = message => {
-			if (!webcam.stream) {
+			const stream = webcam.stream;
+			webcam.session = undefined;
+
+			if (!stream) {
 				return;
 			}
 
-			for (const track of webcam.stream.getTracks()) {
+			for (const track of stream.getTracks()) {
 				track.stop();
 			}
 
-			webcam.stream = undefined;
 			if (webcam.video) {
 				webcam.video.srcObject = undefined;
 			}
@@ -2087,7 +2094,7 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 				return;
 			}
 
-			if (webcam.isAsking) {
+			if (webcam.session) {
 				return;
 			}
 
@@ -2096,13 +2103,18 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 				return;
 			}
 
-			webcam.isAsking = true;
+			const session = {stream: undefined};
+			webcam.session = session;
 			this.say('The browser asks if the page may use your camera. The picture stays on your computer.');
 			let stream;
 			try {
 				stream = await navigator.mediaDevices.getUserMedia({video: {width: {ideal: 320}, height: {ideal: 240}, facingMode: 'user'}, audio: false});
 			} catch (error) {
-				webcam.isAsking = false;
+				if (webcam.session !== session) {
+					return;
+				}
+
+				stopWebcam();
 				const messages = {
 					NotAllowedError: 'You said no, and that is OK! Mamma does not like cameras either. Point the camera at my drawings instead.',
 					SecurityError: 'The browser does not let the page use a webcam. Point the camera at my drawings instead.',
@@ -2114,10 +2126,12 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 				return;
 			}
 
-			webcam.isAsking = false;
-
 			// The visitor can scroll away while the browser asks, and then the camera is not needed.
-			if (!this.isVisible) {
+			if (webcam.session === session && !this.isVisible) {
+				stopWebcam();
+			}
+
+			if (webcam.session !== session) {
 				for (const track of stream.getTracks()) {
 					track.stop();
 				}
@@ -2125,7 +2139,7 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 				return;
 			}
 
-			webcam.stream = stream;
+			session.stream = stream;
 			webcam.video ??= Object.assign(document.createElement('video'), {muted: true, playsInline: true});
 			webcam.video.srcObject = stream;
 			webcam.video.play().catch(() => {});
@@ -2182,10 +2196,10 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 				stopMusic();
 			}
 
-			if (state.mode === 'shoot' && mode !== 'shoot') {
+			const isLeavingShoot = state.mode === 'shoot' && mode !== 'shoot';
+			if (isLeavingShoot) {
 				state.timer = undefined;
 				state.panorama.count = 0;
-				stopWebcam();
 			}
 
 			if (mode === 'run' && state.mode !== 'run') {
@@ -2209,6 +2223,10 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 				panel.hidden = panel.dataset.gbCameraPanel !== mode;
 			}
 
+			if (isLeavingShoot || mode === 'off') {
+				stopWebcam();
+			}
+
 			if (isStampsWithoutPhotos) {
 				this.say('There are no photos to put stamps on. Shoot one first!');
 			} else if (modeMessages[mode]) {
@@ -2219,7 +2237,6 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 		};
 
 		const turnOn = mode => {
-			state.isOn = true;
 			powerButton.setAttribute('aria-pressed', 'true');
 			led.dataset.state = 'on';
 			if (!printJob) {
@@ -2239,19 +2256,12 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 		};
 
 		const turnOff = () => {
-			stopMusic();
-			stopWebcam();
-			state.isOn = false;
 			state.timer = undefined;
 			setMode('off');
 			powerButton.setAttribute('aria-pressed', 'false');
 			delete led.dataset.state;
 			if (!printJob) {
 				delete printerLight.dataset.state;
-			}
-
-			for (const button of modeButtons) {
-				button.setAttribute('aria-pressed', 'false');
 			}
 
 			this.say('It is off. The photos are still in the album, as the cartridge has a battery.');
@@ -2451,7 +2461,8 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 		}));
 
 		this.on(pngButton, 'click', () => {
-			const photo = album[state.selected];
+			const index = state.selected;
+			const photo = album[index];
 			if (!photo) {
 				sounds.error();
 				this.say('There is no photo to save. Shoot one first!');
@@ -2461,7 +2472,7 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 			const small = document.createElement('canvas');
 			small.width = width;
 			small.height = height;
-			paintShades(small.getContext('2d'), compose(photo, state.selected + 1).pixels, width, height);
+			paintShades(small.getContext('2d'), compose(photo, index + 1).pixels, width, height);
 			const big = document.createElement('canvas');
 			big.width = width * 4;
 			big.height = height * 4;
@@ -2477,7 +2488,7 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 				const url = URL.createObjectURL(blob);
 				const link = document.createElement('a');
 				link.href = url;
-				link.download = `camera-photo-${String(state.selected + 1).padStart(2, '0')}.png`;
+				link.download = `camera-photo-${String(index + 1).padStart(2, '0')}.png`;
 				link.click();
 				setTimeout(() => {
 					URL.revokeObjectURL(url);
