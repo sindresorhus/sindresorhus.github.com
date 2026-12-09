@@ -4,6 +4,7 @@ description: 'Coming from Windows? In Finder, Command+Delete moves a file to the
 publicationDate: 2026-11-09
 topic: 'finder-and-desktop'
 isForWindowsUsers: true
+shortcut: 'Command+⌫'
 apps: [
 	'supercharge'
 ]
@@ -26,6 +27,6 @@ It also works with the Backspace key of external keyboards. It cannot be on toge
 ## Without an app
 
 - **Move to the Trash:** Select the files, and press ++Command+⌫++, or choose “File › Move to Trash”. You can also drag them to the Trash in the Dock.
-- **Delete at once:** Press ++Option+Command+⌫++. The files do not go to the Trash, so you cannot get them back. [More ways to delete without the Trash.](guide:delete-files-without-trash-mac)
+- **Delete at once:** Press ++Option+Command+⌫++. The files do not go to the Trash, so you cannot get them back. <guide:delete-files-without-trash-mac>
 
 [Apple’s keyboard shortcuts.](https://support.apple.com/102650) ++Command+⌫++ is easy to learn, and it protects you from deleting a file by accident. Supercharge is for when your fingers expect ++⌫++, like when you also use Windows.

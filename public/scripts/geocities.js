@@ -1506,6 +1506,9 @@ const focusFirstAnswer = () => {
 	answerButtons.find(button => !button.disabled)?.focus();
 };
 
+// A click can leave focus on the body in Safari. Keep keyboard focus in the game unless it moved to another control.
+const answersHaveFocus = () => quizAnswers.contains(document.activeElement) || document.activeElement === document.body;
+
 const enableLifelines = () => {
 	for (const button of lifelineButtons) {
 		button.disabled = usedLifelines.has(button.dataset.quizLifeline);
@@ -1529,7 +1532,10 @@ const endQuiz = message => {
 	quizStatus.textContent = message;
 	quizStart.textContent = 'Play Again';
 	quizStart.hidden = false;
-	quizStart.focus();
+
+	if (answersHaveFocus()) {
+		quizStart.focus();
+	}
 
 	for (const button of [...answerButtons, ...lifelineButtons]) {
 		button.disabled = true;
@@ -1588,7 +1594,7 @@ for (const [index, button] of answerButtons.entries()) {
 		// The answers wait for the next question, so a fast click is not counted for a question that the visitor has not seen.
 		quizStatus.textContent = `Right! You have ${currentQuestion().prize}!`;
 		await wait(1200);
-		const hadFocus = quizAnswers.contains(document.activeElement) || document.activeElement === document.body;
+		const hadFocus = answersHaveFocus();
 		questionIndex++;
 		showQuestion();
 		enableLifelines();
@@ -3049,8 +3055,8 @@ onWindowOpen.paint = () => {
 	}
 };
 
-const saveUndoStep = () => {
-	undoSteps.push(paintContext.getImageData(0, 0, paintCanvas.width, paintCanvas.height));
+const saveUndoStep = (image = paintContext.getImageData(0, 0, paintCanvas.width, paintCanvas.height)) => {
+	undoSteps.push(image);
 
 	if (undoSteps.length > 20) {
 		undoSteps.shift();
@@ -3102,53 +3108,62 @@ const drawLine = (from, to) => {
 // Fills the area of the color at the point with the picked color, like the paint bucket. Colors that are almost the same count as the same, so the soft edges of the lines are filled too.
 const fill = ({x, y}) => {
 	const {width, height} = paintCanvas;
-	const image = paintContext.getImageData(0, 0, width, height);
-	const pixels = image.data;
+	const original = paintContext.getImageData(0, 0, width, height);
 	const start = ((Math.floor(y) * width) + Math.floor(x)) * 4;
-	const target = pixels.slice(start, start + 4);
+	const target = original.data.slice(start, start + 4);
 	const red = Number.parseInt(paintColor.slice(1, 3), 16);
 	const green = Number.parseInt(paintColor.slice(3, 5), 16);
 	const blue = Number.parseInt(paintColor.slice(5, 7), 16);
-
-	const matches = offset => Math.abs(pixels[offset] - target[0]) + Math.abs(pixels[offset + 1] - target[1]) + Math.abs(pixels[offset + 2] - target[2]) < 120;
 
 	if (Math.abs(target[0] - red) + Math.abs(target[1] - green) + Math.abs(target[2] - blue) === 0) {
 		return;
 	}
 
-	saveUndoStep();
+	// The first canvas read is already the Undo snapshot. Edit a copy of its pixels.
+	saveUndoStep(original);
+	const image = new ImageData(original.data.slice(), width, height);
+	const pixels = image.data;
+	const matches = offset => Math.abs(pixels[offset] - target[0]) + Math.abs(pixels[offset + 1] - target[1]) + Math.abs(pixels[offset + 2] - target[2]) < 120;
 
 	const visited = new Uint8Array(width * height);
-	const stack = [(Math.floor(y) * width) + Math.floor(x)];
+	const stack = [];
 
-	while (stack.length > 0) {
-		const index = stack.pop();
-
-		if (visited[index] || !matches(index * 4)) {
-			continue;
+	// Neighboring pixels share neighbors. Mark them before pushing them so each pixel is tested once.
+	const visit = index => {
+		if (visited[index]) {
+			return;
 		}
 
 		visited[index] = 1;
-		pixels[index * 4] = red;
-		pixels[(index * 4) + 1] = green;
-		pixels[(index * 4) + 2] = blue;
-		pixels[(index * 4) + 3] = 255;
+		if (matches(index * 4)) {
+			stack.push(index);
+		}
+	};
+
+	visit(start / 4);
+	while (stack.length > 0) {
+		const index = stack.pop();
+		const offset = index * 4;
+		pixels[offset] = red;
+		pixels[offset + 1] = green;
+		pixels[offset + 2] = blue;
+		pixels[offset + 3] = 255;
 		const column = index % width;
 
 		if (column > 0) {
-			stack.push(index - 1);
+			visit(index - 1);
 		}
 
 		if (column < width - 1) {
-			stack.push(index + 1);
+			visit(index + 1);
 		}
 
 		if (index >= width) {
-			stack.push(index - width);
+			visit(index - width);
 		}
 
 		if (index < width * (height - 1)) {
-			stack.push(index + width);
+			visit(index + width);
 		}
 	}
 
@@ -3215,13 +3230,17 @@ const stopStroke = () => {
 	lastPoint = undefined;
 };
 
+// Only the captured pointer can continue or finish its stroke.
+let strokePointer;
+
 paintCanvas.addEventListener('pointerdown', event => {
-	if (event.button !== 0) {
+	if (event.button !== 0 || strokePointer !== undefined) {
 		return;
 	}
 
 	paintCursor.hidden = true;
 	paintCanvas.setPointerCapture(event.pointerId);
+	strokePointer = event.pointerId;
 	paintAt(picturePoint(event));
 
 	if (paintTool === 'spray') {
@@ -3230,7 +3249,7 @@ paintCanvas.addEventListener('pointerdown', event => {
 });
 
 paintCanvas.addEventListener('pointermove', event => {
-	if (!lastPoint) {
+	if (!lastPoint || strokePointer !== event.pointerId) {
 		return;
 	}
 
@@ -3240,7 +3259,12 @@ paintCanvas.addEventListener('pointermove', event => {
 });
 
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-	paintCanvas.addEventListener(type, stopStroke);
+	paintCanvas.addEventListener(type, event => {
+		if (strokePointer === event.pointerId) {
+			strokePointer = undefined;
+			stopStroke();
+		}
+	});
 }
 
 // The keyboard draws too: the arrow keys move the brush, and Space paints while it is held down, or fills or stamps.

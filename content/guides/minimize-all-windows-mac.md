@@ -4,6 +4,7 @@ description: 'macOS minimizes all windows of one app with Option+Command+M. Supe
 publicationDate: 2026-11-07
 topic: 'windows-apps-and-dock'
 isForWindowsUsers: true
+shortcut: 'Option+Command+M'
 apps: [
 	'supercharge'
 ]
@@ -16,12 +17,12 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Click its icon in the menu bar, and choose “Minimize All Windows”. All windows go to the Dock.
 1. For a keyboard shortcut, open the Supercharge settings, click “Shortcuts”, and set a shortcut for “Minimize all windows”.
 }
 
-“Minimize all windows except frontmost” keeps the window that you use now. “Unminimize all windows” brings the windows back from the Dock. Supercharge only minimizes the windows in the current space.
+“Minimize all windows except frontmost” keeps the window that you use now. <guide:hide-all-windows-except-current-mac> “Unminimize all windows” brings the windows back from the Dock. Supercharge only minimizes the windows in the current space.
 
 To hide the windows instead, choose “Hide All Windows”, or set a shortcut for “Hide all windows” in “Shortcuts”. It hides all apps, also Finder, so Supercharge shows in the Dock as the active app until you switch to another app. Then Finder shows again. Another hidden app comes back when you click it in the Dock or switch to it.
 

@@ -120,7 +120,7 @@ struct DiscordEmbed: Encodable {
 		case text(String, thumbnail: URL)
 
 		/**
-		Images in a grid, like screenshots.
+		Images and MP4 videos in a grid, like screenshots. A video shows a frame with a play button, and does not play by itself.
 		*/
 		case gallery([URL])
 
@@ -133,6 +133,29 @@ struct DiscordEmbed: Encodable {
 	}
 
 	let components: [Component]
+
+	/**
+	The preview of an app or a guide, like a small store page: the title with a link to the page, the text and the icon of the app, the media, and the places to get the app as buttons.
+
+	- Parameter text: Discord Markdown. A line that starts with `-# ` is small and gray.
+	*/
+	init(
+		title: String,
+		url: URL,
+		text: String,
+		icon: URL,
+		media: [URL],
+		buttons: [(title: String, url: URL)]
+	) {
+		let components: [Component?] = [
+			.text("## [\(title)](\(url.absoluteString))\n\(text)", thumbnail: icon),
+			media.isEmpty ? nil : .gallery(media),
+			buttons.isEmpty ? nil : .separator,
+			buttons.isEmpty ? nil : .linkButtons(buttons),
+		]
+
+		self.components = components.compactMap(\.self)
+	}
 
 	/**
 	The components in one container, the only top-level component that Discord accepts. Discord names each kind of component by a number, like 17 for a container.
@@ -157,10 +180,10 @@ struct DiscordEmbed: Encodable {
 				var accessory = item.nestedContainer(keyedBy: Key.self, forKey: .accessory)
 				try accessory.encode(11, forKey: .type)
 				try accessory.encode(["url": thumbnail], forKey: .media)
-			case .gallery(let images):
+			case .gallery(let media):
 				// A media gallery.
 				try item.encode(12, forKey: .type)
-				try item.encode(images.map { ["media": ["url": $0]] }, forKey: .items)
+				try item.encode(media.map { ["media": ["url": $0]] }, forKey: .items)
 			case .separator:
 				try item.encode(14, forKey: .type)
 			case .linkButtons(let links):
@@ -200,7 +223,7 @@ extension PageMetadata {
 	/**
 	Creates article metadata with the publication day of the document, and the same modification day as the structured data.
 
-	- Parameter modifiedOn: The day that the page says the article changed, like the “Updated” date of a guide, or the publication day of a blog post, which shows only its month, and has its updates in its text (``ContentDocument/lastModified`` is the last commit of the file, which can be only a fix of its frontmatter). Google asks for the same dates as the page.
+	- Parameter modifiedOn: The day that the page says the article changed, like the “Updated” date of a guide, or the publication day of a blog post, which shows only its month, and has its updates in its text (``ContentDocument/lastModified`` is the last commit of the file, which can be only a fix of its frontmatter). Google asks for the same dates as the page, and the sitemap has the same day too.
 	- Parameter feeds: The feeds of the page (``feeds``), like the new guides on a guide.
 	*/
 	init<Document: ContentDocument>(
@@ -211,7 +234,8 @@ extension PageMetadata {
 		tags: [BlogPost.Tag] = [],
 		isIndexed: Bool = true,
 		appStoreID: AppStoreID? = nil,
-		feeds: [FeedLink] = []
+		feeds: [FeedLink] = [],
+		discordEmbed: DiscordEmbed? = nil
 	) where Document.Frontmatter: PublishedFrontmatter {
 		self.init(
 			title: title,
@@ -220,7 +244,8 @@ extension PageMetadata {
 			kind: .article(publishedOn: document.frontmatter.publicationDate, modifiedOn: modifiedOn, tags: tags),
 			isIndexed: isIndexed,
 			appStoreID: appStoreID,
-			feeds: feeds
+			feeds: feeds,
+			discordEmbed: discordEmbed
 		)
 	}
 }
@@ -232,7 +257,7 @@ extension Schema.Article {
 	/**
 	Creates structured data with document-owned canonical and publication facts and caller-owned presentation fields.
 
-	- Parameter dateModified: The day that the page says the article changed, like for the metadata of the page (``PageMetadata/init(article:title:description:modifiedOn:tags:isIndexed:appStoreID:feeds:)``).
+	- Parameter dateModified: The day that the page says the article changed, like for the metadata of the page (``PageMetadata/init(article:title:description:modifiedOn:tags:isIndexed:appStoreID:feeds:discordEmbed:)``).
 	*/
 	init<Document: ContentDocument>(
 		document: Document,

@@ -51,6 +51,16 @@ struct Person {
 	*/
 	let wikidataURL: URL
 
+	/**
+	The page of the person as a developer on the App Store, with all the apps.
+	*/
+	let appStoreDeveloperURL: URL
+
+	/**
+	The profile on npm, with all the packages.
+	*/
+	let npmURL: URL
+
 	static let sindreSorhus: Self = {
 		let gitHubURL = #URL("https://github.com/sindresorhus")
 		let fediverseHandle = FediverseHandle(user: "sindresorhus", server: #URL("https://mastodon.social"))
@@ -84,16 +94,18 @@ struct Person {
 				),
 				SocialLink(name: "GitHub", url: gitHubURL, icon: .github),
 			],
-			wikidataURL: #URL("https://www.wikidata.org/wiki/Q103411228")
+			wikidataURL: #URL("https://www.wikidata.org/wiki/Q103411228"),
+			appStoreDeveloperURL: #URL("https://apps.apple.com/developer/id328077650"),
+			npmURL: #URL("https://www.npmjs.com/~sindresorhus")
 		)
 	}()
 
 	/**
-	The profiles that identify the person in structured data, with GitHub first, and the item on Wikidata.
+	The profiles that identify the person in structured data, with GitHub first, and then the item on Wikidata, the developer page on the App Store, and the profile on npm.
 	*/
 	var sameAs: [URL] {
 		let profiles = socialLinks.filter(\.isIdentity)
-		return (profiles.filter { $0.icon == .github } + profiles.filter { $0.icon != .github }).map(\.url) + [wikidataURL]
+		return (profiles.filter { $0.icon == .github } + profiles.filter { $0.icon != .github }).map(\.url) + [wikidataURL, appStoreDeveloperURL, npmURL]
 	}
 }
 

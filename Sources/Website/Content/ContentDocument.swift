@@ -230,7 +230,7 @@ extension ContentDocument where Frontmatter: PublishedFrontmatter {
 	}
 
 	/**
-	The calendar day of the last change, shared by article metadata, structured data, and the sitemap.
+	The calendar day of the last change, shared by the metadata, the structured data, and the sitemap of a guide. A blog post uses its publication day instead (``BlogPostPage/sitemapEntry``).
 
 	The last commit of the content file, but never before the document was published.
 	*/

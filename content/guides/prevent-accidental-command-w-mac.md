@@ -3,6 +3,7 @@ title: 'How to Stop Command+W from Closing Windows by Accident on Mac'
 description: 'Make Command+W close a window only when you hold it or press W twice, in the apps that you choose, with Supercharge, or change the shortcut in System Settings.'
 publicationDate: 2026-11-11
 topic: 'keyboard-and-trackpad'
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]
@@ -17,7 +18,7 @@ A wrong ++Command+W++ is worst in an app where the window is the work, like a we
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tweaks”.
 1. In the “Apps & Windows” section, choose one of these in “Prevent accidental ++Command+W++ window closing by instead using”:
 	- Press and hold ++Command+W++.

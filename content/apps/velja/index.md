@@ -174,7 +174,7 @@ Safari is not supported built-in, but can be supported with [Safari-Private](htt
 
 Instead of showing the browser prompt by default, you could set it as the alternative browser, which would make it show when you hold the ++Fn++ key while clicking a link.
 
-You could also create a custom rule and select `Prompt` as the browser. For example, you could only show the prompt when clicking links in the Slack app.
+You could also create a custom rule and select “Prompt” as the browser. For example, you could only show the prompt when clicking links in the Slack app.
 
 If you want to open a link in the background, press ++Control++ when selecting a browser in the prompt. [Known issue.](#chrome-background-bug)
 
@@ -184,7 +184,7 @@ While showing the browser prompt, you can press ++Option++ to show buttons to co
 
 Assign a custom letter to each browser in the “Shown Browsers” list to pick it directly by key while the prompt is open.
 
-Press ++Control+Tab++/++Control+Shift+Tab++ or arrow keys to cycle through browsers. Press ++Return++ or ++Space++ to select one.
+Press ++Control+Tab++ / ++Control+Shift+Tab++ or arrow keys to cycle through browsers. Press ++Return++ or ++Space++ to select one.
 
 ++Command++-click a browser to create a rule that always opens the current domain in that browser. You can also right-click a browser for more options, including creating a rule and opening in a new window (if supported by the browser).
 
@@ -235,7 +235,7 @@ For example, clicking the Velja extension icon in Safari should now open the lin
 
 Select a destination such as **Firefox (Private)** or **Chrome (Private)** in Velja’s browser picker. You can use it as your primary browser to open external links privately, as your alternative browser, or in a custom rule for specific websites or source apps. <guide:open-links-in-private-window-mac>
 
-To show private destinations in the browser prompt and menu, enable them in “Settings › Browsers › Shown Browsers”. For occasional use, right-click a supported browser in the prompt and choose **Open in Private Window**.
+To show private destinations in the browser prompt and menu, enable them in “Settings › Browsers › Shown Browsers”. For occasional use, right-click a supported browser in the prompt and choose “Open in Private Window”.
 
 [See supported browsers.](#supported-browsers-for-private-browsing) The browser chooses which profile to use; selecting a specific profile and forcing a new window are not supported. The browser may reuse an existing private window.
 
@@ -289,7 +289,7 @@ You could enable the Velja browser extension and then click the toolbar icon in 
 
 You could also show the browser prompt when pressing a keyboard shortcut:
 - Add the [“Open Safari URL in other browser” shortcut](https://www.icloud.com/shortcuts/6c2d3793f101447dad449e83bde8d967).
-	- If your browser is not Safari, change the app name in the shortcut.
+	:: If your browser is not Safari, change the app name in the shortcut.
 - Add a keyboard shortcut to the shortcut config.
 - Pressing the configured keyboard shortcut will now show the browser prompt.
 
@@ -556,10 +556,10 @@ However, you can achieve it yourself using Velja’s URL transform feature.
 
 **Creating a rule**
 
-1. Open Velja settings › **Rules**, and click **“+”**
+1. Open “Settings › Rules” in Velja, and click “+”
 2. Set **Open in:** Firefox
 3. Add **URL Matchers** for domains you want in this container
-4. Enable **“Transform URL”** and add this script:
+4. Enable “Transform URL” and add this script:
 
 	```js
 	const containerName = 'Work'; // Your container name
@@ -571,7 +571,7 @@ However, you can achieve it yourself using Velja’s URL transform feature.
 	$.url = new URL(containerURL);
 	```
 
-5. Click **“Run”** to test. The output should be `ext+container:name=Work&url=https%3A%2F%2F...`
+5. Click “Run” to test. The output should be `ext+container:name=Work&url=https%3A%2F%2F...`
 6. Save the rule
 
 Repeat for each container you want to use.
@@ -793,8 +793,8 @@ It means [“to choose”](https://en.wiktionary.org/wiki/velja) in [Old Norse](
 
 No:
 
-1. **Not allowed:** Velja works by being the default browser, but iOS only [allows full browsers](https://developer.apple.com/documentation/xcode/preparing-your-app-to-be-the-default-browser) (like Safari or Chrome) to be set as default.
-2. **Too slow:** Each link would first open Velja, then the actual browser. This is fast on macOS because Velja runs in the background, but not on iOS.
+- **Not allowed:** Velja works by being the default browser, but iOS only [allows full browsers](https://developer.apple.com/documentation/xcode/preparing-your-app-to-be-the-default-browser) (like Safari or Chrome) to be set as default.
+- **Too slow:** Each link would first open Velja, then the actual browser. This is fast on macOS because Velja runs in the background, but not on iOS.
 
 ### How does it compare to Choosy? {#choosy}
 <!-- @faq.compares Choosy -->

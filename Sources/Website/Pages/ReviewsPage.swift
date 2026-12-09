@@ -29,6 +29,8 @@ struct ReviewsPage: Page {
 		let quotes = pressQuotes + reviews
 
 		section {
+			BackLinkRow(.allApps)
+
 			// The script names the one app in place of “my apps” when the page shows its quotes, with its icon and a link to it, and shows the link to all the apps.
 			PageHeader(title: "Wall of Love") {
 				"What the press and users say about "

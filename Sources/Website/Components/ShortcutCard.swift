@@ -60,14 +60,10 @@ struct ShortcutCard: HTML {
 			switch self {
 			case .root:
 				// A card in the text, with the same width for each card of a list, wide enough for a title that is a sentence. A list of only cards has no bullets and no indent, so the cards line up with the text around the list. In a list with text items too, a card is one item of the list, with its bullet or number, and starts where the text of the other items starts.
-				// A compact card has the corners of a box, so they are parallel to the corners of the icon, which is close to the edge.
 				Style()
-					.cardSurface()
-					.cornerRadius(.boxRadius)
-					.hstack(alignment: .center, spacing: .rootEm(0.875))
+					.compactCard()
 					.frame(width: .percent(100), maxWidth: .rootEm(36))
 					.margin(vertical: .rootEm(0.5), horizontal: .zero)
-					.padding(vertical: .rootEm(0.625), horizontal: .rootEm(0.75))
 					.fontWeight(.regular)
 					// In an FAQ answer, which is a gray box, the card has the page background in light mode, so it is not a gray card on a gray box. In dark mode, the answer is a lighter fill, and the card already stands out. The answer has no specificity, so the fill under the pointer stays.
 					.inside(":where(\(ProseStyles.collapsibleSection.selector))") {
@@ -108,11 +104,11 @@ struct ShortcutCard: HTML {
 					.vstack(alignment: .start)
 					.frame(minWidth: .zero)
 			case .name:
-				// The size of prose text, also where the text around the card is small, like the description of an action.
+				// Like the names of the other cards with an icon, also where the text around the card is small, like the description of an action. A name on two lines has lines of similar lengths, like a heading.
 				Style()
-					.font(size: .rootEm(1.125), lineHeight: 1.4)
-					.fontWeight(.semibold)
+					.textStyle(.headline)
 					.color(.primaryText)
+					.textWrap(.balance)
 			case .kind:
 				// The secondary color, so the title leads.
 				Style()

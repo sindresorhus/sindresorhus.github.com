@@ -3,7 +3,7 @@ import Foundation
 import SiteKit
 
 /**
-The guides for one audience (``Guide/Audience``), like the guides for people who come from Windows, the settings that most people change on a new Mac, or the built-in keyboard shortcuts: the guides with the key of the audience in their frontmatter, like `isForWindowsUsers: true` or a `shortcut`, in a list (``GuideList``) or a table with a row for each guide (``Guide/Audience/Presentation``). The guides stay in their topics on ``GuidesPage``, which links to this page.
+The guides for one audience (``Guide/Audience``), like the guides for people who come from Windows, the settings that most people change on a new Mac, the things that a Mac does without being asked, or the built-in keyboard shortcuts: the guides with the key of the audience in their frontmatter, like `isForWindowsUsers: true` or a `shortcut`, in a list (``GuideList``) or a table with a row for each guide (``Guide/Audience/Presentation``). The guides stay in their topics on ``GuidesPage``, which links to this page.
 
 The site only has the page when a guide is for it (``Site/specialPages``).
 */

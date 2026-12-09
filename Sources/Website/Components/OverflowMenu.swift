@@ -118,7 +118,7 @@ struct OverflowMenu: ScriptedElement {
 		var menu = Self(
 			label: "More about \(app.title)",
 			items: (app.pageOverflowLinks + guides).map(Item.link),
-			[.link(LabeledLink("Show Random App", path: .randomApp))],
+			[.link(LabeledLink("Random App", path: .randomApp))],
 			passingOn
 		)
 		menu.variant = variant

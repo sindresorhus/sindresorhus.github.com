@@ -16,7 +16,7 @@ apps: [
 
 @Steps {
 1. Open [Favorites Widget](/favorites-widget), tap “Choose Contacts”, and give access to your contacts.
-1. Add a “Contact” widget of Favorites Widget to the Home Screen. [How to add a contact widget.](guide:add-contact-to-iphone-home-screen)
+1. Add a “Contact” widget of Favorites Widget to the Home Screen. <guide:add-contact-to-iphone-home-screen>
 1. In the options of the widget, tap “Contact”, and choose the phone number of the person.
 1. Tap “Action”, and choose “Open in WhatsApp”.
 }

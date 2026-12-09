@@ -40,4 +40,4 @@ Week Number uses the week numbering of your Mac. If you expect another week numb
 date -j -f "%Y-%m-%d" 2026-12-31 +%V
 ```
 
-The Calendar app is good when you plan in it anyway. Week Number is faster for a quick check, and it also shows the current week in the menu bar all the time. [How to show the week number in the menu bar.](guide:show-week-number-menu-bar-mac)
+The Calendar app is good when you plan in it anyway. Week Number is faster for a quick check, and it also shows the current week in the menu bar all the time. <guide:show-week-number-menu-bar-mac>

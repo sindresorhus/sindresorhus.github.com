@@ -22,7 +22,7 @@ apps: [
 
 ISO 8601 is like `2026-10-31T14:05:00Z`, and Unix time is the number of seconds or milliseconds since 1970. In the settings, you can show the date, the day of the week, and the “UTC” text in the menu bar. UTC Time also has a widget, and a “Get Time and Date in UTC” action for the Shortcuts app.
 
-To show other time zones too, use [Zone Bar](/zone-bar). [How to show time zones in the menu bar.](guide:show-time-zones-menu-bar-mac)
+To show other time zones too, use [Zone Bar](/zone-bar). <guide:show-time-zones-menu-bar-mac>
 
 ## Without an app
 

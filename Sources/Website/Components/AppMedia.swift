@@ -31,7 +31,7 @@ struct AppMedia: ScriptedElement {
 							.tabindex(0)
 						) {}
 						.intrinsicSize(asset.size)
-						.accessibilityLabel("\(app.title) demo video. Press to pause or play.")
+						.accessibilityLabel("\(app.title) demo video")
 						.style(Styles.media)
 					case .image(let screenshot):
 						// Numbered without the videos, which have their own label. The first item is in view when the page loads on a computer, so it loads at once instead of lazily. Not with a high priority, as on phones it is below the first screen, and the icon of the app is the largest image there.
@@ -59,29 +59,29 @@ struct AppMedia: ScriptedElement {
 				}
 			}
 		}
-		.accessibilityLabel("App media")
+		.accessibilityLabel("\(app.title) screenshots")
 		.style(Styles.scroller)
 
 		// One item has nothing to scroll to, so it gets no buttons, as screen readers also read the disabled buttons that the styles hide.
-		// Disabled until the script runs, as they need the script, so from desktops, where they always show, “Previous item” does not show at the first item before the script disables it.
+		// Disabled until the script runs, as they need the script, so from desktops, where they always show, “Previous screenshot” does not show at the first item before the script disables it.
 		if app.media.count > 1 {
 			button(.part(Parts.previous), .disabled) {
 				Icon.chevronLeft.size(.rootEm(1.5))
 			}
-			.accessibilityLabel("Previous item")
+			.accessibilityLabel("Previous screenshot")
 			.style(Styles.control, Styles.previous)
 
 			button(.part(Parts.next), .disabled) {
 				Icon.chevronRight.size(.rootEm(1.5))
 			}
-			.accessibilityLabel("Next item")
+			.accessibilityLabel("Next screenshot")
 			.style(Styles.control, Styles.next)
 
 			// Hidden until the script shows them, as they need the script.
 			div(.part(Parts.dots), .hidden) {
-				for index in app.media.indices {
+				for (index, asset) in app.media.enumerated() {
 					button(.type(.button)) {}
-						.accessibilityLabel("Show item \(index + 1) of \(app.media.count)")
+						.accessibilityLabel("\(index + 1) of \(app.media.count), \(asset.isVideo ? "video" : "screenshot")")
 						.style(Styles.dot)
 				}
 			}

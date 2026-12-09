@@ -87,7 +87,7 @@ struct GitHubRepositoryName: ValidatedValue, Hashable, CustomStringConvertible {
 	nonisolated(unsafe) private static let npmRepositoryPath = /\/([^\/]+)\/([^\/]+)/
 	// npm accepts Git's SSH syntax, where the colon starts the path instead of a port.
 	nonisolated(unsafe) private static let npmSSHRepository = /^(?:(?:git\+)?ssh:\/\/)?(?:[^\/@:?#]+@)?github\.com:([^\/:#?]+)\/([^\/#?]+)/.ignoresCase()
-	nonisolated(unsafe) private static let npmShortRepositoryPattern = /(?:github:)?([^\/:#?]+)\/([^\/#?:]+)/
+	nonisolated(unsafe) private static let npmShortRepositoryPattern = /(?:github:)?([^\/:#?]+)\/([^\/#?:]+)(?:#.*)?/.matchingSemantics(.unicodeScalar)
 	nonisolated(unsafe) private static let gitExtension = /\.git$/
 
 	let owner: String

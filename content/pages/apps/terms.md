@@ -64,4 +64,4 @@ If you find a security problem in one of my apps or on this website, please tell
 
 ---
 
-Updated October 29, 2026
+*Updated October 29, 2026*

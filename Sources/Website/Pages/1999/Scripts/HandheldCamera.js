@@ -2142,11 +2142,26 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 			session.stream = stream;
 			webcam.video ??= Object.assign(document.createElement('video'), {muted: true, playsInline: true});
 			webcam.video.srcObject = stream;
-			webcam.video.play().catch(() => {});
 			for (const track of stream.getTracks()) {
 				track.addEventListener('ended', () => {
-					stopWebcam('The webcam stopped. The camera looks at my drawings again.');
-				});
+					if (webcam.session === session) {
+						stopWebcam('The webcam stopped. The camera looks at my drawings again.');
+					}
+				}, {once: true});
+			}
+
+			try {
+				await webcam.video.play();
+			} catch {
+				if (webcam.session === session) {
+					stopWebcam('The webcam preview could not play. The camera looks at my drawings again.');
+				}
+
+				return;
+			}
+
+			if (webcam.session !== session) {
+				return;
 			}
 
 			webcamButton.setAttribute('aria-pressed', 'true');

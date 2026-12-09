@@ -3,37 +3,47 @@ import Foundation
 import SiteKit
 
 /**
-A page written in Markdown, like `/donate`. The about page is ``AboutPage``.
+A page that shows a document of `content/pages`, with its path, its title and description, and its day in the sitemap.
 */
-struct MarkdownContentPage: Page {
-	let page: MarkdownPage
-	let content: SiteContent
+protocol DocumentPage: Page {
+	var page: MarkdownPage { get }
+}
 
+extension DocumentPage {
 	var path: RoutePath {
 		page.path
-	}
-
-	var socialImage: SocialImage {
-		.card(OpenGraphCard(page: self, project: content.project))
-	}
-
-	var sitemapEntry: SitemapEntry {
-		page.sitemapEntry
 	}
 
 	var metadata: PageMetadata {
 		page.metadata
 	}
 
+	var sitemapEntry: SitemapEntry {
+		page.sitemapEntry
+	}
+}
+
+/**
+A page written in Markdown, like `/donate`. The about page is ``AboutPage``.
+*/
+struct MarkdownContentPage: DocumentPage {
+	let page: MarkdownPage
+	let content: SiteContent
+
+	var socialImage: SocialImage {
+		.card(OpenGraphCard(page: self, project: content.project))
+	}
+
 	/**
-	The titles of its sections, like “Black Friday” on the discounts page.
+	The titles of its sections, like “Black Friday” on the discounts page, and the words of its frontmatter, like “coupon”.
 	*/
 	var searchKeywords: [String] {
-		page.markdown.headings.filter { $0.level == .h2 }.map(\.text)
+		page.markdown.headings.filter { $0.level == .h2 }.map(\.text) + page.frontmatter.searchKeywords
 	}
 
 	var body: some HTML {
-		ProsePage(photo: page.frontmatter.photo) {
+		// A page below the apps page, like the discounts, has a link up to it, like the category pages.
+		ProsePage(photo: page.frontmatter.photo, backLink: parents == [.apps] ? .allApps : nil) {
 			page.markdown.content
 		}
 	}

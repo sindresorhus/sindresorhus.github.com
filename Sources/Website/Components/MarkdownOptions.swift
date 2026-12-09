@@ -11,6 +11,7 @@ import struct Markdown.HTMLBlock
 import struct Markdown.InlineHTML
 import struct Markdown.Link
 import struct Markdown.ListItem
+import struct Markdown.OrderedList
 import struct Markdown.Paragraph
 import struct Markdown.Strong
 import struct Markdown.Text
@@ -99,7 +100,7 @@ extension MarkdownDocument.Options {
 				return nil
 			}
 
-			// About as large as the capital letters, on the baseline, so the line keeps its height. It is in the link, so it opens the page too, and it is an inline block, so the underline is only below the name. The space before it is larger than a space between words, so the icon does not touch the word before the link.
+			// About as large as the capital letters, on the baseline, so the line keeps its height. It is in the link, so it opens the page too, and it is an inline block, so the underline is only below the name.
 			let icon = App.IconImage(path: iconPath, jpegXL: iconCopies[iconPath])
 			return AppIcon(decorative: icon, size: 32)
 				.style {
@@ -136,14 +137,10 @@ extension MarkdownDocument.Options {
 		) { first, _ in first }
 
 		headingIcon = { text in
-			// About as large as the capital letters of the heading, on the baseline, like the icon of an app link, with the space of a word after it.
 			iconsByHeading[text].map { icon in
 				AppIcon(decorative: icon, size: 32)
 					.style {
-						$0
-							.frame(size: .em(1.1))
-							.verticalAlign(.em(-0.18))
-							.margin(.trailing, .em(0.35))
+						$0.combined(with: StepListStyles.headingIcon)
 					}
 					.renderFragment()
 			}
@@ -241,26 +238,44 @@ extension MarkdownDocument.Options {
 		options.rewrite = { document in
 			var faqIntroduction = assistantLinks.map { [HTMLBlock($0.render())] } ?? []
 
-			// A long FAQ, like the 87 questions of Dato, gets a button that opens the search of the site with the name of the app, so a visitor finds an answer without reading the titles of all the questions.
+			// A long FAQ, like the 87 questions of Dato, gets a button that opens the search of the site with the name of the app, so a visitor finds an answer without reading the titles of all the questions. The line about the assistants is next to the button, as both are ways to find an answer, and goes below it when it does not fit, like on phones.
 			if Array(document.blockChildren).faqQuestionCount >= 20 {
-				let searchButton = SiteSearch.OpenButton(query: "\(frontmatter.title) ") {
-					Icon.search.size(.rootEm(1))
-					"Search Questions"
+				let introduction = div {
+					SiteSearch.OpenButton(query: "\(frontmatter.title) ") {
+						Icon.search.size(.rootEm(1))
+						"Search Questions"
+					}
+					.style {
+						$0.chip(hasIcon: true)
+					}
+
+					if let assistantLinks {
+						assistantLinks
+							.style {
+								$0.margin(.zero)
+							}
+					}
 				}
 				.style {
-					$0.chip(hasIcon: true)
+					$0
+						.hstack(alignment: .center)
+						.flexWrap()
+						.gap(row: .rootEm(0.875), column: .rootEm(1))
+						.margin(.bottom, .rootEm(0.875))
 				}
 
-				faqIntroduction.insert(HTMLBlock(searchButton.render()), at: 0)
+				faqIntroduction = [HTMLBlock(introduction.render())]
 			}
 
-			return frontmatter.addingGeneratedSections(
-				to: document.showingShortcutCards(shortcuts),
-				sharedQuestions: sharedQuestions,
-				faqIntroduction: faqIntroduction
-			) { card in
-				[HTMLBlock(card.render())]
-			}
+			return frontmatter
+				.addingGeneratedSections(
+					to: document.showingShortcutCards(shortcuts),
+					sharedQuestions: sharedQuestions,
+					faqIntroduction: faqIntroduction
+				) { card in
+					[HTMLBlock(card.render())]
+				}
+				.showingNumberedListsAsSteps
 		}
 
 		return options
@@ -275,6 +290,24 @@ extension MarkdownDocument.Options {
 		options.collapsibleSections = MarkdownDocument.CollapsibleSections(level: .h3)
 		options.addsHeadingAnchors = true
 		return options
+	}
+}
+
+extension Document {
+	/**
+	The document with each numbered list of the text, also of an FAQ answer, as `@Steps`, so the steps on an app page look like the steps of the guides. A list in a box, like `@Details`, and in another list keeps the plain look, and so does a list that does not start at 1, as the steps always do.
+	*/
+	fileprivate var showingNumberedListsAsSteps: Self {
+		Self(blockChildren.map { block -> any BlockMarkup in
+			guard
+				let list = block as? OrderedList,
+				list.startIndex == 1
+			else {
+				return block
+			}
+
+			return BlockDirective(name: BlockDirectiveName.steps.rawValue, children: [block])
+		})
 	}
 }
 
@@ -338,9 +371,9 @@ enum BlockDirectiveName: String, CaseIterable {
 		case .feature:
 			FeatureArguments.renderer
 		case .quickAnswer:
-			.init(render: renderQuickAnswer)
+			.quickAnswer()
 		case .tinyApp:
-			TinyAppArguments.renderer
+			TinyAppArguments.cardRenderer
 		case .liveFact:
 			LiveFactArguments.renderer
 		case .tips:
@@ -374,8 +407,8 @@ enum BlockDirectiveName: String, CaseIterable {
 					switch arguments.display(on: today) {
 					case .content:
 						nil
-					case .saleAnnouncement(let title, let message):
-						MarkdownTheme.site.alert(.tip, title: title, content: p { message }.renderFragment())
+					case .saleAnnouncement(let announcement):
+						MarkdownTheme.site.alert(.tip, title: announcement.name, content: SaleAnnouncementNote(announcement: announcement).renderFragment())
 					case .hidden:
 						.empty
 					}
@@ -552,6 +585,7 @@ extension FeatureArguments: BlockDirectiveDefinition {
 		context: MarkdownDocument.Options.BlockDirectiveRenderer.Context
 	) throws(ContentError) -> HTMLFragment {
 		let title = try context.inlineDocument(parsing: arguments.title).inlineHTML
+		let heading = SiteKit.Heading(level: .h2, sluggingText: Paragraph(inlineMarkup(arguments.title)).plainText(includingImageDescriptions: true))
 
 		return section {
 			// The label is text, not generated content, so find in the page finds it, and screen readers say it before the title.
@@ -562,9 +596,12 @@ extension FeatureArguments: BlockDirectiveDefinition {
 				.style(FeatureSectionStyles.label)
 			}
 
-			h2 {
+			// With an ID and the link that copies the URL of the section, like the other headings of an app page, so a reply to a question can link to a feature. A title with the ID of another heading is a problem of the page (``SiteKit/LinkValidator``).
+			h2(.id(heading.id), .custom(name: "aria-label", value: heading.text)) {
 				title
+				MarkdownTheme.site.headingAnchor(for: heading)
 			}
+			.style(ProseStyles.anchoredHeading)
 			.style(FeatureSectionStyles.title, when: arguments.label == nil)
 			.style(FeatureSectionStyles.labeledTitle, when: arguments.label != nil)
 
@@ -601,6 +638,10 @@ private enum FeatureSectionStyles: String, StyleSet {
 			Style()
 				.counterIncrement(Counters.feature)
 				.margin(.bottom, .length(.partSpacing(rootEm: 5)))
+				// What comes after the text has its own space above it, like “Compared with”.
+				.lastChild {
+					$0.margin(.bottom, .zero)
+				}
 		case .title:
 			// The number is in the accent of the page, like the color of the icon on an app page. Screen readers skip it, as the title says what the section is, and “zero one” before it is noise.
 			Style()
@@ -610,6 +651,12 @@ private enum FeatureSectionStyles: String, StyleSet {
 						.display(.block)
 						.margin(.bottom, .rootEm(0.75))
 						.featureNumber()
+				}
+				// The link that copies the URL is next to the last line of the title, not between the number and the title.
+				.children(ProseStyles.headingAnchor.selector) {
+					$0
+						.top(.auto)
+						.frame(height: .lineHeight(1))
 				}
 		case .label:
 			// The number and the label are one line with the look of the number alone, and the space above a title of prose, as the line is the start of the section. The number is before the label, and screen readers skip it, like the number of a title without a label.
@@ -645,21 +692,34 @@ extension Style {
 	}
 }
 
-/**
-The short answer at the top of a guide, like `@QuickAnswer { Hold Fn and click the link. }`, in a box with a “Quick Answer” label, for readers who only want the answer.
-*/
-@Sendable
-private func renderQuickAnswer(content: HTMLFragment) -> HTMLFragment {
-	aside {
-		p {
-			"Quick Answer"
-		}
-		.style(QuickAnswerStyles.label)
+extension MarkdownDocument.Options.BlockDirectiveRenderer {
+	/**
+	The short answer at the top of a guide, like `@QuickAnswer { Hold Fn and click the link. }`, in a box with a “Quick Answer” label, for readers who only want the answer.
 
-		content
+	- Parameter shortcut: The keyboard shortcut that is the whole answer, like `Shift+Command+.` (``Guide/Frontmatter/shortcut``), which the box shows in large keys above the text, so the reader sees the answer before reading.
+	*/
+	static func quickAnswer(shortcut: String? = nil) -> Self {
+		.init(render: { (content: HTMLFragment) in
+			aside {
+				p {
+					"Quick Answer"
+				}
+				.style(QuickAnswerStyles.label)
+
+				if let shortcut {
+					p {
+						MarkdownTheme.site.keyboardShortcut(shortcut)
+					}
+					.style(QuickAnswerStyles.shortcut)
+					.style(QuickAnswerStyles.longShortcut, when: shortcut.split(separator: "+").count > 3)
+				}
+
+				content
+			}
+			.style(QuickAnswerStyles.root)
+			.renderFragment()
+		})
 	}
-	.style(QuickAnswerStyles.root)
-	.renderFragment()
 }
 
 /**
@@ -668,6 +728,8 @@ The styles of `@QuickAnswer` boxes.
 private enum QuickAnswerStyles: String, StyleSet {
 	case root
 	case label
+	case shortcut
+	case longShortcut
 
 	var style: Style {
 		switch self {
@@ -688,149 +750,33 @@ private enum QuickAnswerStyles: String, StyleSet {
 				.textStyle(.caption, weight: .semibold)
 				// Not the color of links, as it is not a link, but the accent for text, so the small text has the contrast of text on the tint of the accent, also on a guide in the color of its app.
 				.color(.accentText)
-				.background(Color.pageAccent.opacity(0.1))
+				// In dark mode, a dark accent gets the lightness of the selection (``Color/darkModeHighlightAccent``), so the tint shows on the dark box.
+				.background(Color.pageAccent.opacity(0.1), dark: Color.darkModeHighlightAccent.opacity(0.1))
+		case .shortcut:
+			// The space to the label and to the text is the same at each width, as the line is as high as the keys. On phones, not larger than a part of the width of the screen, so a shortcut of three keys, like “Option+Command+Esc”, stays on one line.
+			Style()
+				.margin(.vertical, .rootEm(1.125))
+				.lineHeight(1)
+				.font(size: .min(.em(1.4), .viewportWidth(6.4)))
+				.from(.smallTablet) {
+					$0.font(size: .em(1.6))
+				}
+		case .longShortcut:
+			// Four keys, like “Option+Shift+Command+V”, on one line.
+			Style()
+				.below(.smallTablet) {
+					$0.font(size: .min(.em(1.4), .viewportWidth(5.2)))
+				}
 		}
 	}
 }
 
-/**
-A download card generated from the typed metadata of an app: its trial or its version outside the App Store. The text, download link, and requirement also provide the plain Markdown export.
-*/
-struct AppDownloadCard: HTML {
-	let text: [any BlockMarkup]
-	let buttonTitle: String
-	let url: AbsoluteURL
-	var requirement: OSRequirement?
-	var setappURL: URL?
-
+extension OSRequirement {
 	/**
-	How to install a zip file of an app, which the card shows below a zip download, the “Older Versions” section of an app page below its list, and the top of the page of older versions. It names the zip file and the app, so it reads well without a sentence about an app before it. The folder is its name in Finder, not its path.
-	*/
-	static let installSentence = "Download the zip file to the Downloads folder, double-click it to unzip, and then move the app to the “Applications” folder."
-
-	var body: some HTML<HTMLTag.div> {
-		// Not an aside, as the download is part of the page about the app.
-		div {
-			MarkdownDocument(blocks: text, options: .site).content
-
-			// The requirement is next to the button, as it decides whether the download is any use.
-			div {
-				Link(buttonTitle, destination: .url(url))
-					.buttonStyle()
-
-				if let requirement {
-					span {
-						requirement.sentence
-					}
-					.style(Styles.requirement)
-				}
-			}
-			.style(Styles.actions)
-
-			let isZip = url.value.pathExtension == "zip"
-
-			// How to install the download, and the trial on Setapp, which are both about how to try the app.
-			if isZip || setappURL != nil {
-				div {
-					if isZip {
-						p {
-							// “double-click” stays on one line, like in prose (``SiteKit/MarkdownTheme/textHTML(_:)``).
-							MarkdownTheme.site.headingTextHTML(Self.installSentence)
-						}
-					}
-
-					if let setappURL {
-						p {
-							"You can also "
-							a(.href(.url(setappURL))) {
-								"try it on Setapp"
-							}
-							" for 7 days for free."
-						}
-					}
-				}
-				.style(Styles.footer)
-			}
-		}
-		.style(Styles.root)
-	}
-
-	/**
-	The same text, download link, and requirement as plain Markdown, without the card presentation.
-	*/
-	var plainBlocks: [any BlockMarkup] {
-		text + [
-			Paragraph(Markdown.Link(destination: .url(url), text: buttonTitle)),
-			requirement?.markdownParagraph,
-		].compactMap(\.self)
-	}
-}
-
-private extension OSRequirement {
-	/**
-	The requirement below a download link in a Markdown copy.
+	The requirement below a download link in a Markdown copy, like of a download card (``AppDownloadCard/plainBlocks``) or a tiny app.
 	*/
 	var markdownParagraph: Paragraph {
 		Paragraph(Emphasis(Markdown.Text(sentence)))
-	}
-}
-
-/**
-The styles of the generated download cards. The card has a soft light of the accent of the app in its corner, so it stands out from the text around it as the place to get the app.
-*/
-extension AppDownloadCard {
-	enum Styles: String, StyleSet {
-		case root
-		case actions
-		case requirement
-		case footer
-
-		var style: Style {
-			switch self {
-			case .root:
-				// The stack has the space between the blocks, so the margins of the paragraphs of prose are reset.
-				// Directly in prose below tablets, as wide as the screen, like the Quick Answer of a guide, so its text starts where the paragraphs start. Not in another place, like the trial dialog of the app page.
-				Style()
-					.vstack(alignment: .start, spacing: .rootEm(1.25))
-					.proseCard()
-					.directlyInside(ProseStyles.root.selector) {
-						$0.screenWideBelowTablet()
-					}
-					// In dark mode, a dark accent gets the lightness of the selection (``Color/darkModeHighlightAccent``), so its light shows on the dark card.
-					.backgroundImage(Self.light(Color.pageAccent.opacity(0.1)), dark: Self.light(Color.darkModeHighlightAccent.opacity(0.16)))
-					.directlyAfter(":target") {
-						$0.targetHighlight()
-					}
-					.children("p") {
-						$0.margin(.zero)
-					}
-			case .actions:
-				Style()
-					.hstack(alignment: .center)
-					.flexWrap()
-					.gap(row: .rootEm(0.75), column: .rootEm(1.25))
-			case .requirement:
-				Style().secondaryText()
-			case .footer:
-				// Below a line, as it is about what to do after the download, or another way to try the app. The margins of the paragraphs of prose are reset.
-				Style()
-					.vstack(spacing: .rootEm(0.5))
-					.frame(width: .percent(100))
-					.padding(.top, .rootEm(1))
-					.border(.top, .separator)
-					.secondaryText()
-					.children("p") {
-						$0.margin(.zero)
-					}
-			}
-		}
-
-		/**
-		The light of a tint of the accent in the top leading corner, like the light of an interactive card under the pointer.
-		*/
-		private static func light(_ color: Color) -> CSSImage {
-			.radialGradient(.circle(at: .init(x: .percent(0), y: .percent(0))), color.at(.percent(0)), Color.transparent.at(.percent(60)))
-		}
 	}
 }
 
@@ -872,6 +818,15 @@ A small app without a page of its own, like `@TinyApp(title: "Copy URL", downloa
 extension TinyAppArguments: BlockDirectiveDefinition {
 	typealias Arguments = Self
 	static let name = BlockDirectiveName.tinyApp.rawValue
+
+	/**
+	The renderer, with the icons of the links of each card for itself, as a visitor reads one card, not the page from its top.
+	*/
+	fileprivate static var cardRenderer: MarkdownDocument.Options.BlockDirectiveRenderer {
+		var renderer = Self.renderer
+		renderer.hasOwnLinkIcons = true
+		return renderer
+	}
 
 	static func render(arguments: Self, content: HTMLFragment, context: MarkdownDocument.Options.BlockDirectiveRenderer.Context) -> HTMLFragment {
 		section {
@@ -1252,6 +1207,7 @@ enum CardListStyles: String, StyleSet {
 		// The items are blocks instead of list items, so they have no bullets.
 		Style()
 			.proseBlockMargin()
+			.widerThanProse()
 			.children("ul") {
 				$0
 					.margin(.zero)
@@ -1295,25 +1251,25 @@ enum CardListStyles: String, StyleSet {
 }
 
 /**
-A numbered list as steps, with each number in a circle in the accent of the page and a line to the next, like `@Steps { 1. Write down every idea }`, for a short list of steps in order, like how I make an app. A nested list is smaller text below its item. Below a heading, each step has an ID and a link that copies its URL (``HTMLFragment/addingStepLinks(headingID:)``).
+A numbered list as steps, with each number in a circle in the accent of the page and a line to the next, like `@Steps { 1. Write down every idea }`, for a short list of steps in order, like how I make an app. A nested list is smaller text below its item. Below a heading, each step has an ID and a link that copies its URL (``HTMLFragment/addingStepLinks(heading:)``).
 */
 @Sendable
 private func renderSteps(content: HTMLFragment, context: MarkdownDocument.Options.BlockDirectiveRenderer.Context) -> HTMLFragment {
-	(context.headingID.map { content.addingStepLinks(headingID: $0) } ?? content).listDirective(style: StepListStyles.root)
+	(context.heading.map { content.addingStepLinks(heading: $0) } ?? content).listDirective(style: StepListStyles.root)
 }
 
 /**
-The tag of a list or a list item, like `<ol>`, `</ul>`, or `<li>`, for ``HTMLFragment/addingStepLinks(headingID:)``. Not a literal in the function, as Swift parses a regex literal each time the code runs.
+The tag of a list or a list item, like `<ol>`, `</ul>`, or `<li>`, for ``HTMLFragment/addingStepLinks(heading:)``. Not a literal in the function, as Swift parses a regex literal each time the code runs.
 */
 nonisolated(unsafe) private let listOrListItemTag = /<(\/?)(ol|ul|li)\b[^>]*>/
 
 extension HTMLFragment {
 	/**
-	The steps with IDs from the heading above them and their numbers, like `with-dato-step-2`, so a reader can send one step, like the one that does not work, and the link goes to it. The number of each step is a link that copies its URL, like the link of a heading (`data-copy-link`). Only the items of the list get IDs, not the items of a nested list.
+	The steps with IDs from the heading above them and their numbers, like `with-dato-step-2`, so a reader can send one step, like the one that does not work, and the link goes to it. The number of each step is a link that copies its URL, like the link of a heading (`data-copy-link`). Its name has the text of the heading, like “Copy link to step 1 of With Dato”, as a page can have several lists of steps. Only the items of the list get IDs, not the items of a nested list.
 
-	Limitation: A second list of steps below the same heading has no IDs, as its IDs would be the IDs of the first list (``SiteKit/MarkdownDocument/Options/BlockDirectiveRenderer/Context/headingID``).
+	Limitation: A second list of steps below the same heading has no IDs, as its IDs would be the IDs of the first list (``SiteKit/MarkdownDocument/Options/BlockDirectiveRenderer/Context/heading``).
 	*/
-	fileprivate func addingStepLinks(headingID: ElementID) -> Self {
+	fileprivate func addingStepLinks(heading: SiteKit.Heading) -> Self {
 		var listDepth = 0
 		var stepNumber = 0
 
@@ -1333,9 +1289,9 @@ extension HTMLFragment {
 			}
 
 			stepNumber += 1
-			let id = ElementID("\(headingID)-step-\(stepNumber)")
+			let id = ElementID("\(heading.id)-step-\(stepNumber)")
 
-			let link = a(.href(.fragment(id)), .hook(ProseStyles.Hooks.copyLink), .ariaLabel("Copy link to step \(stepNumber)")) {}
+			let link = a(.href(.fragment(id)), .hook(ProseStyles.Hooks.copyLink), .ariaLabel("Copy link to step \(stepNumber) of \(heading.text)")) {}
 				.style(StepListStyles.link)
 				.renderFragment()
 
@@ -1353,7 +1309,7 @@ enum StepListStyles: String, StyleSet {
 	case root
 
 	/**
-	The link over the number of a step that copies the URL of the step (``HTMLFragment/addingStepLinks(headingID:)``).
+	The link over the number of a step that copies the URL of the step (``HTMLFragment/addingStepLinks(heading:)``).
 	*/
 	case link
 
@@ -1371,14 +1327,53 @@ enum StepListStyles: String, StyleSet {
 	}
 
 	/**
-	The link is a circle over the number, which the pointer and the keyboard focus make darker, like a button. After a copy, the circle is filled, with a checkmark in place of the number, like the link of a heading (`site.js`).
+	From the edge of the circles to the text of the steps, and the same on phones, where the narrow column needs the space for the text.
 	*/
-	private static let linkStyle = Style()
+	static let indent = LengthPercentage.rootEm(3)
+	private static let phoneIndent = LengthPercentage.rootEm(2.5)
+
+	/**
+	The icon of the app in the heading above the steps, like “With Dato” (``SiteKit/MarkdownDocument/Options/addAppHeadingIcons(project:iconCopies:apps:)``): as large as a circle, which is as high as a line of the text (``ProseStyles/textLine``), and above it, so the text of the heading starts where the text of the steps starts, and the icon is the top of the rail. It is in the middle of the capital letters of the heading, which are about 0.7 em high. The negative margins keep the height of the line of the heading, as the icon is higher than it on phones.
+	*/
+	static let headingIcon: Style = {
+		func style(size: LengthPercentage, indent: LengthPercentage) -> Style {
+			Style()
+				.frame(size: .length(size))
+				.margin(.trailing, .length(indent - size))
+				.verticalAlign(LengthPercentage.em(0.35) - size * 0.5 + headingIconOverlap)
+		}
+
+		return style(size: ProseStyles.textLine, indent: indent)
+			.margin(.vertical, .length(-headingIconOverlap))
+			.below(.smallTablet) {
+				$0.combined(with: style(size: ProseStyles.phoneTextLine, indent: phoneIndent))
+			}
+			.from(.proseWithHangingSteps) {
+				$0.directlyInside("\(ProseStyles.root.selector) > *") {
+					$0.margin(.leading, .length(-indent))
+				}
+			}
+	}()
+
+	/**
+	How far the icon of a heading goes out of its line, above and below.
+	*/
+	private static let headingIconOverlap = LengthPercentage.rootEm(0.25)
+
+	/**
+	The circle of the number of a step, as high as a line of the text, so it lines up with the first line.
+	*/
+	private static let numberCircle = Style()
 		.position(.absolute)
 		.top(.zero)
 		.leading(.zero)
 		.frame(size: .lineHeight(1))
 		.cornerRadius(.circle)
+
+	/**
+	The link is a circle over the number, which the pointer and the keyboard focus make darker, like a button. After a copy, the circle is filled, with a checkmark in place of the number, like the link of a heading (`site.js`).
+	*/
+	private static let linkStyle = numberCircle
 		.cursor(.pointer)
 		.transition(.backgroundColor, timing: .stateChange)
 		.hoverOrFocusVisible {
@@ -1400,6 +1395,16 @@ enum StepListStyles: String, StyleSet {
 	private static var rootStyle: Style {
 		Style()
 			.proseBlockMargin()
+			// No space below steps at the end, like the last block of prose (``Style/proseCard()``).
+			.lastChild {
+				$0.margin(.bottom, .zero)
+			}
+			// Where there is space at the sides of the text, the circles hang into it, so the text of the steps starts where the paragraphs start, like the questions and the code. Only directly in the prose, as steps in a box, like an answer of an FAQ, have no such space.
+			.from(.proseWithHangingSteps) {
+				$0.directlyInside(ProseStyles.root.selector) {
+					$0.margin(.leading, .length(-indent))
+				}
+			}
 			.children("ol") {
 				$0
 					.counterReset(Counters.step)
@@ -1412,21 +1417,26 @@ enum StepListStyles: String, StyleSet {
 							.position(.relative)
 							.margin(.zero)
 							.padding(top: .zero, horizontal: .zero, bottom: .rootEm(1.75))
-							.padding(.leading, .rootEm(3))
-							// The step that a link goes to, like `#with-dato-step-2`, is highlighted for a moment, like a heading (``HTMLFragment/addingStepLinks(headingID:)``).
+							.padding(.leading, indent)
+							.below(.smallTablet) {
+								$0.padding(.leading, phoneIndent)
+							}
+							// The paragraphs of a list with blank lines, or a block at the end of a step, like code, add no space to a step, so the line touches both circles and the steps have the same space between them.
+							.children("p:first-child, \(StepListStyles.link.selector) + p") {
+								$0.margin(.top, .zero)
+							}
+							.children(":last-child") {
+								$0.margin(.bottom, .zero)
+							}
+							// The step that a link goes to, like `#with-dato-step-2`, is highlighted for a moment, like a heading (``HTMLFragment/addingStepLinks(heading:)``).
 							.cornerRadius(.rootEm(0.125))
 							.target {
 								$0.targetHighlight(.headingTargetHighlight)
 							}
-							// The number in a circle as high as a line of the text, so it lines up with the first line.
 							.before {
 								$0
 									.content(counter: Counters.step, style: .decimal)
-									.position(.absolute)
-									.top(.zero)
-									.leading(.zero)
-									.frame(size: .lineHeight(1))
-									.cornerRadius(.circle)
+									.combined(with: numberCircle)
 									.background(.accentMark.opacity(0.14))
 									.fontFamily(.rounded)
 									.bold()
@@ -1710,7 +1720,7 @@ Limitation: the days are days in UTC, and the text changes at the next build, no
 struct ScheduledArguments {
 	enum Display {
 		case content
-		case saleAnnouncement(title: String, message: String)
+		case saleAnnouncement(SaleAnnouncement)
 		case hidden
 	}
 
@@ -1743,7 +1753,7 @@ struct ScheduledArguments {
 	}
 
 	/**
-	What the HTML and Markdown show on the build day. Between the first and last day, both show the content. Before a named sale starts, both show its name and a message like “The sale runs from November 27 to November 30. The apps and the discounts show here when it starts.”, or “The sale is on November 27. …” for a sale of one day. The page shows it in an alert with the name as its title, and the Markdown copy puts the name in bold before the sentence. Otherwise the block is hidden.
+	What the HTML and Markdown show on the build day. Between the first and last day, both show the content. Before a named sale starts, both show its name, its message, and a link to its calendar event (``SaleAnnouncement``). The page shows it in an alert with the name as its title, and the Markdown copy puts the name in bold before the sentence. Otherwise the block is hidden.
 	*/
 	func display(on day: SOML.Date) -> Display {
 		if contains(day) {
@@ -1757,10 +1767,7 @@ struct ScheduledArguments {
 			return .hidden
 		}
 
-		let firstDay = from.date.foundationDate.formatted(.siteDayWithoutYear)
-		let days = from.date == until.date ? "is on \(firstDay)" : "runs from \(firstDay) to \(until.date.foundationDate.formatted(.siteDayWithoutYear))"
-
-		return .saleAnnouncement(title: sale, message: "The sale \(days). The apps and the discounts show here when it starts.")
+		return .saleAnnouncement(SaleAnnouncement(name: sale, firstDay: from.date, lastDay: until.date))
 	}
 }
 
@@ -1823,12 +1830,11 @@ extension Style {
 	}
 
 	/**
-	The size and the place of the icon before the text of a link (``SiteKit/MarkdownDocument/Options/linkIcon``): about as large as the capital letters, on the baseline, so the line keeps its height, with more space before it than a space between words, so the icon does not touch the word before the link.
+	The size and the place of the icon before the text of a link (``SiteKit/MarkdownDocument/Options/linkIcon``): about as large as the capital letters, on the baseline, so the line keeps its height. The renderer makes the space before it wider (``SiteKit/MarkdownElement/linkIconSpace``), so the icon does not touch the word before the link, and an icon at the start of a line is at the edge of the text.
 	*/
 	fileprivate func linkIconPlacement() -> Self {
 		frame(size: .em(1.1))
 			.verticalAlign(.em(-0.18))
-			.margin(.leading, .em(0.2))
 			.margin(.trailing, .em(0.3))
 	}
 }

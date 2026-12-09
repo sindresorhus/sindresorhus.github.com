@@ -41,6 +41,6 @@ macOS can transcribe the recordings that you make in some of its apps:
 - **Voice Memos:** Record a memo, and click the transcription button to see the text. To copy the text, select it, ++Control++-click it, and choose “Copy”. It needs a Mac with Apple silicon. <guide:transcribe-voice-memo-mac>
 - **Notes:** Record audio in a note, and Notes writes a transcript while you record. It needs a Mac with Apple silicon, and the language of the Mac must be a supported one, like English, Spanish, French, German, Japanese, or Chinese.
 
-For an audio file that you already have, the Shortcuts app has a “Transcribe Audio” action. [How to transcribe audio in Shortcuts.](guide:transcribe-audio-shortcuts)
+For an audio file that you already have, the Shortcuts app has a “Transcribe Audio” action. <guide:transcribe-audio-shortcuts>
 
 Audio transcription is not available in all countries or regions, and it supports fewer languages than Aiko. It is good for a quick memo in a supported language. For a recorded meeting, like a [Zoom recording](guide:transcribe-zoom-recording-mac), a lecture, or a video, or for [subtitles](guide:make-subtitles-for-video-mac), use Aiko.

@@ -24,6 +24,7 @@ announcement: {
 }
 sharedQuestions: [
 	'not-in-app-store'
+	'menu-bar-controlling-other-apps-indicator'
 ]
 olderVersions: [
 	{
@@ -84,7 +85,7 @@ While my free [Actions](/actions) app provides useful functionality for the Shor
 	:: Works with native macOS apps like Preview, TextEdit, Pages, Keynote, Numbers, and other document-based apps.
 - Get File from Path
 	: Converts a text path to a file or folder object for use in other Shortcuts actions
-	:: Accepts both absolute paths (like “/Users/username/Documents/file.txt”) and paths with “~” (like “~/Documents/file.txt”). Returns a reference to the actual file on disk.
+	:: Accepts both absolute paths (like “/Users/username/Documents/file.txt”) and paths with `~` (like `~/Documents/file.txt`). Returns a reference to the actual file on disk.
 - Show Alert (Extended)
 	: Shows an alert dialog with multiple buttons and returns which button was clicked
 	:: Timeout, custom icon, and up to 8 buttons. [Screenshot of an extended alert.](https://www.dropbox.com/scl/fi/439bkpixjwssiss0ye7ln/Screen-Shot-2025-05-20-at-18.43.32-1747756364.png?rlkey=jrq1etjed15uz66tpanokw0q6&raw=1)
@@ -302,6 +303,10 @@ Some things you could try:
 1. Add the [“Fix Shortcuts” shortcut](https://www.icloud.com/shortcuts/29943b986f934d9da5018853d4e2cc40), run it once, relaunch the Shortcuts app, and see if the actions show up in the Shortcuts app after that.
 1. Change the device language to something else and back.
 1. Remove the app, install it again, and restart your device.
+
+### The app says it needs “System & App Protection Override” access {#system-access}
+
+Shortcutie needs this access for actions that click, type, and work with other apps. On macOS 27.3 and later, macOS no longer asks for this access, so you must add the app yourself. [Follow these steps](/apps/faq#device-control-access), and choose “Override System Protections”, not specific apps.
 
 ### I get a “errorDomain error 2” error when running an action {#i-get-a-errordomain-error-2-error-when-running-an-action}
 

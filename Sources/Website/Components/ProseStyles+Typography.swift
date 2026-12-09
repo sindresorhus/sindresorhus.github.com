@@ -7,9 +7,31 @@ extension ProseStyles {
 	static let listItemSpacing = LengthPercentage.em(0.375)
 
 	/**
+	The space between the items of a list with a `:: ` line below them, so each item and its description read as one unit.
+	*/
+	static let describedItemSpacing = LengthPercentage.em(0.75)
+
+	/**
 	The space above and below a block that is set off from the text, like code, an image, a quote, a table, or an alert. It is more than the space between paragraphs.
 	*/
 	static let blockSpacing = LengthPercentage.em(1.75)
+
+	/**
+	The size of the text in `rem`.
+	*/
+	private static let textSize = 1.125
+
+	/**
+	The line height of the text, and the one on phones, where a line has about 38 characters, not 87, and a short line needs less space between lines, so the eye still finds the start of the next line. That is the line height of body text (``TextStyle/body``).
+	*/
+	private static let lineHeight = 1.65
+	private static let phoneLineHeight = 1.55
+
+	/**
+	The height of a line of the text, and the one on phones, for an element in larger text that is as high as a line of the text, like the icon of the heading above steps (``StepListStyles/headingIcon``).
+	*/
+	static let textLine = LengthPercentage.rootEm(textSize * lineHeight)
+	static let phoneTextLine = LengthPercentage.rootEm(textSize * phoneLineHeight)
 
 	/**
 	The size of smaller text in prose, like code and captions: 16px next to the 18px of the text.
@@ -24,10 +46,10 @@ extension ProseStyles {
 	static let typography = Style()
 		.contentColumn(.prose)
 		.frame(width: .percent(100))
-		.font(size: .rootEm(1.125), lineHeight: 1.65)
-		// On phones, a line has about 38 characters, not 87, and a short line needs less space between lines, so the eye still finds the start of the next line. The line height of body text (``TextStyle/body``).
+		.font(size: .rootEm(textSize), lineHeight: CSSNumber(lineHeight))
+		// Shorter lines on phones (``phoneLineHeight``).
 		.below(.smallTablet) {
-			$0.lineHeight(1.55)
+			$0.lineHeight(CSSNumber(phoneLineHeight))
 		}
 		.letterSpacing(.zero)
 		.overflowWrap(.breakWord)
@@ -88,8 +110,7 @@ extension ProseStyles {
 		.descendants("h3") {
 			$0
 				.margin(top: .rootEm(2.5), horizontal: .zero, bottom: .rootEm(1))
-				.font(size: .em(1.2222), lineHeight: 1.3)
-				.letterSpacing(.em(-0.015))
+				.textStyle(.title4)
 		}
 		.descendants("h4, h5, h6") {
 			$0
@@ -128,6 +149,10 @@ extension ProseStyles {
 					$0.padding(.leading, .em(0.25))
 				}
 		}
+		// In a list with `:: ` lines, like the features of an app, the items have the space of a command list (``commandListStyle``), so a description is closer to its own item than to the next one.
+		.descendants(":is(ul, ol):has(> li > \(class: ProseStyles.listDescription)) > li") {
+			$0.margin(vertical: .length(describedItemSpacing), horizontal: .zero)
+		}
 		// In a list with `: ` and `:: ` lines, like the features of an app, a nested list is details of its item, so it looks like the `:: ` lines, and not heavier than them.
 		.descendants(":is(ul, ol):has(> li > :is(\(class: ProseStyles.listSubtitle), \(class: ProseStyles.listDescription))) > li > :is(ul, ol)") {
 			$0.listDetailText()
@@ -143,9 +168,14 @@ extension ProseStyles {
 		.descendants("blockquote, pre, img, video, picture, figure, \(class: ProseStyles.tableContainer), \(class: CodeBlock.Styles.root)") {
 			$0.proseBlockMargin()
 		}
-		// A collapsible section outside a group of questions, like `@Details`, is a block, like an alert. Sections in a row have the gap of the questions of an FAQ, so they do not touch. Only directly in the prose, as the questions of an FAQ are in their group, and a section in a box, like a box of tips, has the spacing of the box.
+		// A collapsible section outside a group of questions, like `@Details`, is a block, like an alert. Sections in a row have the gap of the questions of an FAQ, so they do not touch. Only directly in the prose, as the questions of an FAQ are in their group, and a section in a box, like a box of tips, has the spacing of the box. It has the width of the questions (``collapsibleSectionsStyle``), so its title starts where the paragraphs start.
 		.children(":where(details)") {
-			$0.proseBlockMargin()
+			$0
+				.proseBlockMargin()
+				.widerThanProse()
+				.below(.smallTablet) {
+					$0.margin(.horizontal, .length(-.pageGutter))
+				}
 		}
 		.children(":where(details:has(+ details))") {
 			$0.margin(.bottom, .length(collapsibleSectionSpacing))
@@ -160,6 +190,10 @@ extension ProseStyles {
 			$0
 				.margin(vertical: .em(3), horizontal: .zero)
 				.border(.top, .separator)
+		}
+		// A side note below a rule, like the date at the end of the privacy policy, is close to the rule.
+		.descendants("hr:has(+ \(class: ProseStyles.sideNote))") {
+			$0.margin(.bottom, .rootEm(1.25))
 		}
 		.descendants("blockquote") {
 			$0
@@ -271,11 +305,9 @@ extension ProseStyles {
 	static let listDescriptionStyle = Style()
 		.display(.block)
 		.listDetailText()
-		// Slightly more spacing when both are used, and the description is smaller.
+		// Slightly more spacing when both are used.
 		.directlyAfter(ProseStyles.listSubtitle.selector) {
-			$0
-				.margin(.top, .rootEm(0.5))
-				.font(.extraSmall)
+			$0.margin(.top, .rootEm(0.5))
 		}
 
 	/**
@@ -287,7 +319,7 @@ extension ProseStyles {
 			$0
 				.display(.block)
 				.padding(.leading, .zero)
-				.margin(vertical: .em(0.75), horizontal: .zero)
+				.margin(vertical: .length(describedItemSpacing), horizontal: .zero)
 		}
 
 	/**

@@ -143,10 +143,10 @@ struct OpenGraphCardTests {
 	}
 
 	/**
-	Discord shows no preview for a component embed that is larger than 3,000 bytes, or that has another component than one container at the top, so the embed of each app page is smaller, and starts with the container.
+	Discord shows no preview for a component embed that is larger than 3,000 bytes, or that has another component than one container at the top, so the embed of each app page and guide is smaller, and starts with the container.
 	*/
 	@Test
-	func `the Discord preview of each app page is a container within the size that Discord reads`() async throws {
+	func `the Discord preview of each app page and guide is a container within the size that Discord reads`() async throws {
 		var checkedCount = 0
 
 		for page in try await RenderedPage.website {
@@ -162,7 +162,7 @@ struct OpenGraphCardTests {
 			#expect((json["component"] as? [String: Any])?["type"] as? Int == 17)
 		}
 
-		#expect(checkedCount >= 50)
+		#expect(checkedCount >= 300)
 	}
 
 	/**

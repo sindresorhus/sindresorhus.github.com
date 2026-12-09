@@ -4,6 +4,7 @@ description: 'macOS turns off Universal Clipboard only together with all of Hand
 publicationDate: 2026-11-10
 topic: 'text-and-images'
 isForNewMacOwners: true
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]

@@ -244,7 +244,15 @@ public struct ResponseCache: Sendable {
 			statusCode == 304,
 			let cached
 		{
-			let refreshed = Entry(etag: cached.entry.etag, date: .now, body: cached.entry.body)
+			let storedETag = cached.entry.etag
+			let etag = response.value(forHTTPHeaderField: "ETag") ?? storedETag
+
+			// `If-None-Match` compares the tags weakly (RFC 9110), so a weak and a strong tag of the same response match. GitHub sends `W/"1"` with a compressed response, and `"1"` with its 304.
+			guard etag?.trimmingPrefix("W/") == storedETag?.trimmingPrefix("W/") else {
+				return try cachedValue(because: .httpStatus(statusCode, hint: " Its ETag does not match the stored response."))
+			}
+
+			let refreshed = Entry(etag: etag, date: .now, body: cached.entry.body)
 			return try save(refreshed, value: cached.value, replacing: cached.entry.date)
 		}
 

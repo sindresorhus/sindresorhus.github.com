@@ -16,7 +16,7 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. In Finder, open the folder for the file.
 1. Press ++Option+N++. Finder makes an empty file, and selects its name.
 1. Type the name with the extension, like `notes.txt`, and press ++Return++.

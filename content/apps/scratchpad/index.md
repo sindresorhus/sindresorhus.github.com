@@ -15,7 +15,7 @@ categories: [
 	'notes'
 ]
 trial: {
-	url: 'https://www.dropbox.com/scl/fi/rcpvozf3lznxawpxa82po/Scratchpad-1.5.1-trial-1793883418.zip?rlkey=krfofajhimebp89ytdzlmfl00&raw=1'
+	url: 'https://www.dropbox.com/scl/fi/dyvt4xvacip72u17x7gkf/Scratchpad-1.5.2-trial-1796859392.zip?rlkey=irop9t3x4njotv3iaf0ba92tr&raw=1'
 }
 sharedQuestions: [
 	'menu-bar-icons'
@@ -122,12 +122,12 @@ Quickly open the app using the built-in Lock Screen widget. <guide:quick-notes-i
 
 ### Quickly add text to the scratchpad
 
-1. Tap the share button in any app that deals with text and select “Add to Scratchpad”.
-1. macOS: Select some text in any app, right-click, and select “Services › Add to Scratchpad” or “Share › Add to Scratchpad”.
-1. iOS: Select some text in any app, tap “Share › Add to Scratchpad”.
-1. Use the [Shortcuts action](#scripting)
-1. Use the [custom URL scheme](#scripting)
-1. Use the [“Add to Scratchpad” shortcut](https://www.icloud.com/shortcuts/caa5fd4f5a7240cf951ef9a4184b0522) directly from a share sheet
+- Tap the share button in any app that deals with text and select “Add to Scratchpad”.
+- macOS: Select some text in any app, right-click, and select “Services › Add to Scratchpad” or “Share › Add to Scratchpad”.
+- iOS: Select some text in any app, tap “Share › Add to Scratchpad”.
+- Use the [Shortcuts action](#scripting).
+- Use the [custom URL scheme](#scripting).
+- Use the [“Add to Scratchpad” shortcut](https://www.icloud.com/shortcuts/caa5fd4f5a7240cf951ef9a4184b0522) directly from a share sheet.
 
 ### PopClip integration {#popclip}
 
@@ -286,12 +286,12 @@ The app can be automated using the Shortcuts app or with a custom URL scheme.
 
 ### Shortcuts {#shortcuts-app}
 
-- [Shortcuts usage guide](https://www.xda-developers.com/guide-shortcuts-macos/)
-- [How to run shortcuts from the command line on macOS](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac)
+To learn the Shortcuts app, see the [Shortcuts User Guide](https://support.apple.com/guide/shortcuts-mac/welcome/mac).
 
-**Examples**
+Made something cool with scripting? [Tell me about it](/feedback?product=Scratchpad&referrer=Website-FAQ).
 
-- [*Tell me if you have done anything cool with scripting*](/feedback?product=Scratchpad&referrer=Website-FAQ)
+> [!TIP]
+> You can [run shortcuts from the command line](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac).
 
 ### URL scheme {#custom-url-scheme}
 

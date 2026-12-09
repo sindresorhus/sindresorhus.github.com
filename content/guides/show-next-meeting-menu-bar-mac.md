@@ -18,16 +18,16 @@ apps: [
 1. Open [Dato](/dato). It shows the events of the Calendar app, so add your Google or Outlook account there first, if it is not there.
 1. Open the settings of Dato, and click “Events”.
 1. In the “Notifications” section, turn on “Upcoming event & reminder in menu bar”. The first time, its settings open. Later, click “Customize…” to open them.
-1. Turn on “Show only for events with call links” to skip other events. To join the call when you click the item, turn on “Click to join the call”.
+1. Turn on “Show for video call events only” to skip other events. To join the call when you click the item, turn on “Join video call by clicking menu bar item”.
 }
 
 By default, the item shows an event when it starts in the next hour. Change this in “Show items starting in the next”. In “Show time as”, choose “Countdown”, “Start time”, or “None”. All-day events do not show.
 
 @Tips {
-- To join the next call from any app, set a keyboard shortcut for “Join call” in the “Shortcuts” settings. It joins a call that is in progress or that starts in the next 15 minutes.
+- To join the next call from any app, set a keyboard shortcut for “Join video call” in the “Shortcuts” settings. It joins a call that is in progress or that starts in the next 15 minutes.
 - To hide an event from the menu bar, right-click the item, and choose “Dismiss”. “Mute Event” also hides the event from the other notifications of Dato.
 - If the item does not show, the menu bar can be full. Hold ++Command++, and drag the item nearer to the right side of the menu bar.
-- For a reminder that you cannot miss, Dato can also cover the screen when the meeting starts. [How to get a fullscreen meeting reminder.](guide:fullscreen-meeting-reminder-mac)
+- For a reminder that you cannot miss, Dato can also cover the screen when the meeting starts. <guide:fullscreen-meeting-reminder-mac>
 }
 
 ## Without an app

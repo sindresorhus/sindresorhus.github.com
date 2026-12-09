@@ -3,6 +3,7 @@ title: 'How to Stop Text Clipping Files on Mac'
 description: 'A .textClipping file appears when you drag selected text by accident. Supercharge turns off the dragging of selected text, so no clippings are made.'
 publicationDate: 2026-11-21
 topic: 'finder-and-desktop'
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]

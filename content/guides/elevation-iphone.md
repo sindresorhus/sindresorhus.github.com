@@ -23,7 +23,7 @@ apps: [
 
 The action gives the height above sea level in meters. It uses the barometer of the iPhone, and iOS limits the reading to about 2194 meters (7200 feet). Add the shortcut to the Home Screen to read the elevation with one tap. The action is not on the Mac.
 
-The “Get Barometric Pressure” action gives the air pressure. [How to use the barometer of your iPhone.](guide:iphone-barometer)
+The “Get Barometric Pressure” action gives the air pressure. <guide:iphone-barometer>
 
 ## Without an app
 

@@ -12,7 +12,7 @@ struct DraftGuidePreviewTests {
 			"content/guides/ready.md": Guide.testMarkdown(frontmatter: "isDraft: true"),
 			"content/guides/unfinished.md": Guide.testMarkdown(
 				frontmatter: "isDraft: true",
-				body: "Work in progress.\n\n## Without an app\n\nBuilt-in instructions."
+				body: "Work in progress.\n\n## Without an app\n\nBuilt-in instructions.\n\n<br>\n\n<!-- TODO: Finish the guide. -->"
 			),
 			"content/guides/unresolved.md": Guide.testMarkdown(
 				apps: "['missing']",
@@ -31,5 +31,11 @@ struct DraftGuidePreviewTests {
 		#expect(warnings.count { $0.location?.file?.lastPathComponent == "unfinished.md" } == (isPreview ? 2 : 0))
 		#expect(warnings.count { $0.location?.file?.lastPathComponent == "unresolved.md" } == (isPreview ? 1 : 0))
 		#expect(warnings.count == (isPreview ? 3 : 0))
+
+		let unfinished = project.root.appending(path: "content/guides/unfinished.md")
+		let checks = await content.warnings(published: PublishedSite(routeFiles: [:], publicFiles: []), routes: [], textFiles: [unfinished])
+		let textWarnings = checks.warnings.filter { $0.location?.file?.lastPathComponent == "unfinished.md" }
+		#expect(textWarnings.contains { $0.kind == .lineBreakSpacer } == isPreview)
+		#expect(!textWarnings.contains { $0.kind == .todo })
 	}
 }

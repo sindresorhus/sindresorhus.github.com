@@ -47,6 +47,7 @@ public struct Publisher: Sendable {
 		let routes = routes + Sitemap(site: site, pages: routes).routes
 		let publicFiles = eligibleAssets(in: assets, for: routes)
 		try checkForCollisions(routes, publicFiles: publicFiles)
+		try checkOutputLocation()
 
 		let publicFilePaths = Set(publicFiles.map(\.outputFile))
 		let publishedFiles = publicFilePaths.union(routes.map(\.outputFile))

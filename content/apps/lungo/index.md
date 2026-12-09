@@ -175,7 +175,7 @@ You can control Lungo using anything that supports opening a URL with a custom s
 
 - [lungo-cli](https://github.com/sindresorhus/lungo-cli): Command-line tool.
 - [Raycast commands](https://github.com/raycast/script-commands/tree/master/commands#lungo)
-	- Note: Raycast commands are not the same as plugins. [How to install commands.](https://github.com/raycast/script-commands#install-script-commands-from-this-repository)
+	:: Raycast commands are not the same as plugins. [How to install commands.](https://github.com/raycast/script-commands#install-script-commands-from-this-repository)
 
 ### URL scheme {#custom-url-scheme}
 

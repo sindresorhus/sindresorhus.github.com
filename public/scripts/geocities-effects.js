@@ -230,11 +230,21 @@ const reload = async () => {
 };
 
 // Search jumps to a random part of the page, like “I’m Feeling Lucky”, and lights up its heading.
+let pendingSearch;
+
 const searchLucky = async () => {
 	const headings = [...panel.querySelectorAll('h2')].filter(heading => heading.checkVisibility());
 	const heading = randomItem(headings);
 
-	await whileBusy(() => withTaskStatus('Searching 4 million pages with AltaVista…', () => wait(900)));
+	const search = whileBusy(() => withTaskStatus('Searching 4 million pages with AltaVista…', () => wait(900)));
+	pendingSearch = search;
+	await search;
+
+	if (pendingSearch !== search) {
+		return;
+	}
+
+	pendingSearch = undefined;
 
 	heading.scrollIntoView({behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'center'});
 	heading.animate([{backgroundColor: '#ffff00'}, {backgroundColor: 'transparent'}], {duration: 2500, easing: 'ease-in'});
@@ -359,6 +369,8 @@ const toolbarActions = {
 toolbar.addEventListener('click', event => {
 	const button = event.target.closest('[data-navigator-button]');
 	if (button) {
+		// A later toolbar action supersedes the old search and its pending jump.
+		pendingSearch = undefined;
 		toolbarActions[button.dataset.navigatorButton]();
 	}
 });

@@ -75,20 +75,19 @@ struct AppPage: Page {
 	}
 
 	/**
-	The link preview of the page in Discord, like a small store page: the name with a link to the page, the description, and the icon, the first three screenshots, and the places to get the app as buttons, in the order of the buttons of the page.
+	The link preview of the page in Discord, like a small store page: the name with a link to the page, the description, the price and the requirement in a small line, and the icon, the first three videos and screenshots, and the places to get the app as buttons, in the order of the buttons of the page. An archived app says that it is archived instead of the price, as it is no longer available.
 	*/
 	private var discordEmbed: DiscordEmbed {
-		let screenshots = app.screenshots.prefix(3).map(\.path.absoluteURL)
-		let buttons = app.downloadOptions.map { (title: $0.title, url: $0.url.absoluteURL(on: app.path)) }
+		let facts = app.isArchived ? "Archived" : [listing.priceText, listing.availabilityFact].compactMap(\.self).joined(separator: " · ")
 
-		let components: [DiscordEmbed.Component?] = [
-			.text("## [\(app.title)](\(app.absoluteURL.absoluteString))\n\(app.description)", thumbnail: app.iconURL),
-			screenshots.isEmpty ? nil : .gallery(screenshots),
-			buttons.isEmpty ? nil : .separator,
-			buttons.isEmpty ? nil : .linkButtons(buttons),
-		]
-
-		return DiscordEmbed(components: components.compactMap(\.self))
+		return DiscordEmbed(
+			title: app.title,
+			url: app.absoluteURL,
+			text: "\(app.description)\n-# \(facts)",
+			icon: app.iconURL,
+			media: app.media.prefix(3).map(\.path.absoluteURL),
+			buttons: app.downloadOptions.map { (title: $0.title, url: $0.url.absoluteURL(on: app.path)) }
+		)
 	}
 
 	var body: some HTML {
@@ -100,7 +99,7 @@ struct AppPage: Page {
 				AppHero(listing: listing, introduction: separatedContent?.introduction, hasGuides: hasGuides)
 
 				// A sale that the app is in today comes before the announcement of the app, like a bundle, as it ends soon, and one banner is enough.
-				let banner = content.sale(of: app).map { AnnouncementBanner(sale: $0, app: app) } ?? app.announcement.map(AnnouncementBanner.init(announcement:))
+				let banner = content.sale(of: app).map { AnnouncementBanner(sale: $0, app: app, today: content.today) } ?? app.announcement.map(AnnouncementBanner.init(announcement:))
 
 				// The space below is the space between the parts, so the screenshots are not far from it.
 				if let banner {
@@ -132,7 +131,7 @@ struct AppPage: Page {
 					Prose(markdown: description)
 				}
 
-				// After the features, a visitor who already uses another app asks how this one is different, and the answers are far down in the FAQ. The label and the chips are one row, like “Compared with Clock widget”, and the chips go below the label when they do not fit next to it.
+				// After the features, a visitor who already uses another app asks how this one is different, and the answers are far down in the FAQ. The label and the chips are one row, like “Compared with Clock widget”, and the chips go below the label when they do not fit next to it. The space above is between the space of the paragraphs and the space of a new part of the page, as the row is the end of the description.
 				if !comparisonLinks.isEmpty {
 					div {
 						p {
@@ -155,6 +154,7 @@ struct AppPage: Page {
 							.hstack(alignment: .center)
 							.flexWrap()
 							.gap(row: .rootEm(0.5), column: .rootEm(0.75))
+							.margin(.top, .length(.partSpacing(rootEm: 3.75)))
 					}
 				}
 
@@ -205,8 +205,9 @@ struct AppPage: Page {
 					AppFacts(listing: listing, buildDate: content.buildDate)
 						.style {
 							// Until there is space at its sides (``Breakpoint/proseWithGutters``), it has the space of the page at its sides, like the text above it, as it has no box around it.
+							// The space below it is the one of the links below it, like below the box to get the app, so the facts do not float between the two.
 							$0
-								.margin(.vertical, .length(.partSpacing(rootEm: 9)))
+								.margin(.top, .length(.partSpacing(rootEm: 9)))
 								.below(.proseWithGutters) {
 									$0.padding(.horizontal, .pageGutter)
 								}
@@ -299,7 +300,7 @@ extension AppPage {
 }
 
 /**
-Links that open ChatGPT or Claude with a prompt to answer questions about an app from the Markdown copy of its page (``RoutePath/markdownCopy``), below the heading of the FAQ section of the page (``MarkdownDocument/Options/appPage(_:project:frontmatter:sharedQuestions:shortcuts:appIconCopies:)``). The assistant reads the page and asks the visitor for the question (``Assistant/url(prompt:)``). The Markdown copy does not have the links, as the assistant reads it.
+Links that open ChatGPT or Claude with a prompt to answer questions from the Markdown copy of the page (``RoutePath/markdownCopy``): about an app, below the heading of the FAQ section of its page (``MarkdownDocument/Options/appPage(_:project:frontmatter:sharedQuestions:shortcuts:appIconCopies:)``), or about a guide, at its end (``GuidePage``). The assistant reads the page and asks the visitor for the question (``Assistant/url(prompt:)``). The Markdown copy does not have the links, as the assistant reads it.
 */
 struct AssistantLinks: HTML {
 	enum Assistant {
@@ -344,14 +345,36 @@ struct AssistantLinks: HTML {
 		}
 	}
 
-	let appTitle: String
-	let markdownCopyURL: URL
+	/**
+	The text before the links, with a space at its end, like “You can also ask ”.
+	*/
+	private let introduction: String
+
+	/**
+	What the assistant answers questions about, after the links, like “Dato” or “this guide”.
+	*/
+	private let subject: String
+
+	private let prompt: String
+
+	init(appTitle: String, markdownCopyURL: URL) {
+		self.introduction = "You can also ask "
+		self.subject = appTitle
+		self.prompt = "Read \(markdownCopyURL.absoluteString), the page of the \(appTitle) app. Answer my questions about the app only from this page, and say when the page does not have the answer. Then ask me what I want to know."
+	}
+
+	/**
+	For a reader whose Mac does not look like the steps of the guide. The assistant can also use what it knows, as the guide does not have each version of macOS.
+	*/
+	init(guide: Guide) {
+		self.introduction = "Stuck on a step? Ask "
+		self.subject = "this guide"
+		self.prompt = "Read \(guide.path.markdownCopy.absoluteURL.absoluteString), the guide “\(guide.title)”. Help me follow it. Answer from this guide first, and say when the guide does not have the answer. Then ask me where I am stuck."
+	}
 
 	var body: some HTML<HTMLTag.p> {
-		let prompt = "Read \(markdownCopyURL.absoluteString), the page of the \(appTitle) app. Answer my questions about the app only from this page, and say when the page does not have the answer. Then ask me what I want to know."
-
 		p {
-			"You can also ask "
+			introduction
 
 			Assistant.chatGPT.link(prompt: prompt)
 
@@ -359,7 +382,7 @@ struct AssistantLinks: HTML {
 
 			Assistant.claude.link(prompt: prompt)
 
-			" about \(appTitle). They get this page as text."
+			" about \(subject). They get this page as text."
 		}
 		.style {
 			$0.secondaryText()

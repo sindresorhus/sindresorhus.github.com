@@ -180,7 +180,7 @@ struct PageTests {
 		let unlinked = ProsePage(app: app, title: "Privacy", linksBack: false) {
 			"Policy."
 		}.render()
-		let guide = ProsePage(title: .plain("A guide", intro: "Steps"), backTo: app) {
+		let guide = ProsePage(title: .plain("A guide", intro: "Steps"), backLink: BackLink(app: app)) {
 			"Content."
 		}.render()
 
@@ -193,6 +193,25 @@ struct PageTests {
 		#expect(guide.contains("A guide"))
 		#expect(guide.contains("Steps"))
 		#expect(guide.contains("href=\"/named-app\""))
+	}
+
+	@Test
+	func `category cards show a free trial only where it is a way to try the apps of the page`() async throws {
+		func showsTrial(url: String, in category: AppCategory?) async throws -> Bool {
+			let app = try await App(platforms: [.macOS, .watchOS], frontmatter: "isPaid: true\ntrial: {url: '\(url)'}")
+			return AppCard(app: app, isNew: false, category: category).render().contains("Free Trial")
+		}
+
+		let macTrial = "https://example.com/App-trial.zip"
+		let testFlightTrial = "https://testflight.apple.com/join/fJGUrsZx"
+
+		#expect(try await showsTrial(url: macTrial, in: nil))
+		#expect(try await showsTrial(url: macTrial, in: .macOS))
+		#expect(try await showsTrial(url: macTrial, in: .paid))
+		#expect(try await !showsTrial(url: macTrial, in: .watchOS))
+		#expect(try await !showsTrial(url: macTrial, in: .setapp))
+		#expect(try await showsTrial(url: testFlightTrial, in: .watchOS))
+		#expect(try await !showsTrial(url: testFlightTrial, in: .setapp))
 	}
 
 	@Test
@@ -469,7 +488,7 @@ struct PageTests {
 	The busiest weekday has its short name, like “Thu” for the Thursday of 2026-01-01.
 	*/
 	@Test
-	func `the about page shows the busiest weekday by its short name`() async throws {
+	func `the about page shows the busiest weekday by its full name`() async throws {
 		let loadedContent = try await SiteContent.website
 		let page = try #require(loadedContent.page(.about))
 		let json = #"{"totalContributions": 13, "weeks": [{"contributionDays": [{"date": "2026-01-01", "contributionCount": 9}, {"date": "2026-01-02", "contributionCount": 4}]}]}"#
@@ -490,7 +509,7 @@ struct PageTests {
 		)
 
 		let html = try AboutPage(page: page, content: content).renderedHTML()
-		#expect(html.contains(#">Thu</span> <span class="\#(StatCard.Styles.label.className)">busiest weekday</span>"#))
+		#expect(html.contains(#">Thursday</span> <span class="\#(StatCard.Styles.label.className)">busiest weekday</span>"#))
 	}
 
 	/**
@@ -530,24 +549,29 @@ struct PageTests {
 	}
 
 	/**
-	The packages of the day leave out packages without a description, of the Yeoman and imagemin organizations, and with an archived repo. The repos of the day leave out forks, archived repos, repos for settings, and the repos of npm packages. The link of a package can have capitals, and it is still the same repo.
+	The packages of the day leave out packages without a description, with fewer than 100 downloads a week, of the Yeoman and imagemin organizations, and with an archived repo. The repos of the day leave out repos with fewer than 50 stars, forks, archived repos, repos for settings, and the repos of npm packages. The link of a package can have capitals, and it is still the same repo.
 	*/
 	@Test
 	func `the projects of the day leave out the packages and repos that are not worth finding`() throws {
-		func package(_ name: String, description: String? = "Does a thing", repository: GitHubRepositoryName?) -> NPMStatistics.Package {
+		func package(
+			_ name: String,
+			description: String? = "Does a thing",
+			weeklyDownloads: Int = 100,
+			repository: GitHubRepositoryName?
+		) -> NPMStatistics.Package {
 			NPMStatistics.Package(
 				name: name,
 				version: "1.0.0",
 				description: description,
 				date: .now,
-				weeklyDownloads: 10,
+				weeklyDownloads: weeklyDownloads,
 				dependentCount: nil,
 				repository: repository
 			)
 		}
 
 		var npmStatistics = NPMStatistics()
-		npmStatistics.search = .complete(total: 6, packages: [
+		npmStatistics.search = .complete(total: 7, packages: [
 			// The link of a package can have capitals, like `SindreSorhus/Ky`, and it is the same repo.
 			package("ky", repository: #repository("SindreSorhus/Ky")),
 			package("no-description", description: nil, repository: #repository("sindresorhus/no-description")),
@@ -555,12 +579,14 @@ struct PageTests {
 			package("imagemin-svgo", repository: #repository("imagemin/imagemin-svgo")),
 			package("old-thing", repository: #repository("sindresorhus/Old-Thing")),
 			package("no-repo", repository: nil),
+			package("rarely-used", weeklyDownloads: 99, repository: nil),
 		])
 
-		let repositories = try ["Defaults", "ky", "old-thing", "forked", ".github"].map { name in
+		let repositories = try ["Defaults", "ky", "old-thing", "forked", ".github", "few-stars"].map { name in
+			let stars = name == "few-stars" ? 49 : 50
 			let isArchived = name == "old-thing"
 			let isFork = name == "forked"
-			return try GitHubRepository(json: #"{"name": "\#(name)", "full_name": "sindresorhus/\#(name)", "description": "Does a thing", "html_url": "https://github.com/sindresorhus/\#(name)", "created_at": "2020-01-01T00:00:00Z", "archived": \#(isArchived), "fork": \#(isFork), "stargazers_count": 1, "language": "Swift"}"#)
+			return try GitHubRepository(json: #"{"name": "\#(name)", "full_name": "sindresorhus/\#(name)", "description": "Does a thing", "html_url": "https://github.com/sindresorhus/\#(name)", "created_at": "2020-01-01T00:00:00Z", "archived": \#(isArchived), "fork": \#(isFork), "stargazers_count": \#(stars), "language": "Swift"}"#)
 		}
 
 		let account = GitHub.Account(
@@ -872,6 +898,7 @@ struct PageTests {
 		(audience: Guide.Audience.windowsUsers, showsTable: true, showsList: true),
 		(audience: Guide.Audience.newMacOwners, showsTable: false, showsList: true),
 		(audience: Guide.Audience.keyboardShortcuts, showsTable: true, showsList: false),
+		(audience: Guide.Audience.annoyances, showsTable: false, showsList: true),
 	])
 	func `audience guide pages show the same sections in HTML and Markdown`(audience: Guide.Audience, showsTable: Bool, showsList: Bool) async throws {
 		let content = try await SiteContent.website
@@ -1149,6 +1176,18 @@ struct PageTests {
 
 		#expect(html.contains(#"<div class="code-block code-block-titled"><div class="code-block-file-name">Badge.swift</div>"#))
 		#expect(!CodeBlock(source: "let a = 1\n", language: .swift).render().contains("code-block-file-name"))
+		// The extension already says the language.
+		#expect(!html.contains("code-block-language"))
+		#expect(CodeBlock(source: "let a = 1\n", language: .swift, fileName: "Example").render().contains("code-block-language"))
+	}
+
+	@Test
+	func `a diff of JavaScript code has the colors of the code and keeps its markers`() {
+		let html = CodeBlock(source: "-const a = 1;\n+const b = 1;\n", language: .diffJS).render()
+
+		#expect(html.contains(">JavaScript</span>"))
+		#expect(html.contains(#"<span class="code-block-removed">-<span class="code-block-changed-code"><span class="code-block-keyword">const</span>"#))
+		#expect(html.contains(#"<span class="code-block-added">+<span class="code-block-changed-code"><span class="code-block-keyword">const</span>"#))
 	}
 
 	@Test
@@ -1271,7 +1310,7 @@ struct PageTests {
 	A tool that must give the download for an older Mac reads the older versions of an app in `apps.json`, and an app without them has no key.
 	*/
 	@Test
-	func `apps.json has the older versions and the release notes of an app`() async throws {
+	func `apps.json has the description, the screenshots, the older versions, and the release notes of an app`() async throws {
 		struct Entry: Decodable {
 			struct OlderVersion: Decodable {
 				let macOS: String
@@ -1280,6 +1319,8 @@ struct PageTests {
 			}
 
 			let name: String
+			let description: String
+			let screenshots: [URL]
 			let olderVersions: [OlderVersion]?
 			let releaseNotesURL: URL?
 		}
@@ -1290,6 +1331,8 @@ struct PageTests {
 		let appBuddy = try #require(content.activeApps.first { $0.file.slug == "app-buddy" })
 		let entry = try #require(entries.first { $0.name == appBuddy.title })
 
+		#expect(entry.description == appBuddy.description)
+		#expect(entry.screenshots == appBuddy.screenshotURLs)
 		#expect(entry.olderVersions?.map(\.macOS) == appBuddy.olderVersions.map(\.macOS.rawValue))
 		#expect(entry.olderVersions?.map(\.version) == appBuddy.olderVersions.map(\.version.value))
 		#expect(entry.olderVersions?.map(\.url) == appBuddy.olderVersions.map(\.url.value))

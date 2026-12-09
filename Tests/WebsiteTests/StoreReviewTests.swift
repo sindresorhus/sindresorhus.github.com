@@ -6,6 +6,24 @@ import Testing
 
 struct StoreReviewTests {
 	@Test(.temporaryDirectory)
+	func `an app metadata row does not hide the customer reviews on the same page`() async throws {
+		let metadata = #"{"im:name":{"label":"The App"},"id":{"label":"https://apps.apple.com/app/id1"}}"#
+		let review = #"{"author":{"name":{"label":"A reviewer"}},"title":{"label":"My favorite app"},"content":{"label":"I use this app every day and think it works really well on my computer."},"im:rating":{"label":"5"},"updated":{"label":"2026-01-01T00:00:00Z"}}"#
+		var responses = ["https://itunes.apple.com/us/rss/customerreviews/page=1/id=1/sortBy=mostRecent/json": #"{"feed":{"entry":[\#(metadata),\#(review)]}}"#]
+
+		for storefront in ["gb", "ca", "au", "nz", "ie"] {
+			responses["https://itunes.apple.com/\(storefront)/rss/customerreviews/page=1/id=1/sortBy=mostRecent/json"] = #"{"feed":{}}"#
+		}
+
+		let cache = try ResponseCache(responses: responses)
+		let warnings = WarningCollector()
+		let reviews = await StoreReview.recentFiveStar(appIDs: [1], cache: cache, warnings: warnings)
+
+		#expect(reviews[1]?.compactMap(\.title) == ["My favorite app"])
+		#expect(warnings.all.isEmpty)
+	}
+
+	@Test(.temporaryDirectory)
 	func `cancelled review loading does not report a failed request`() async throws {
 		let responses = Dictionary(uniqueKeysWithValues: ["us", "gb", "ca", "au", "nz", "ie"].map { storefront in
 			("https://itunes.apple.com/\(storefront)/rss/customerreviews/page=1/id=1/sortBy=mostRecent/json", #"{"feed": {}}"#)
@@ -120,6 +138,30 @@ struct StoreReviewTests {
 		#expect(reviews.count == 2)
 		#expect(reviews.values.allSatisfy { $0.isEmpty })
 		#expect(warnings.all.map(\.message) == ["App Store review feeds returned no entries, so the pages have no App Store reviews."])
+	}
+
+	@Test(.temporaryDirectory)
+	func `reviews with matching dates and titles are ordered consistently before applying the limit`() async throws {
+		func entry(number: Int) -> String {
+			let author = "Reviewer \(number.formatted(.number.precision(.integerLength(2))))"
+			return #"{"author":{"name":{"label":"\#(author)"}},"title":{"label":"Great app"},"content":{"label":"A review that is long enough to be shown on the page of the app."},"im:rating":{"label":"5"},"updated":{"label":"2026-01-01T00:00:00Z"}}"#
+		}
+
+		let feeds = [
+			"us": (16...30).reversed().map(entry(number:)),
+			"gb": (1...16).reversed().map(entry(number:)),
+			"ca": [],
+			"au": [],
+			"nz": [],
+			"ie": [],
+		]
+		let responses = Dictionary(uniqueKeysWithValues: feeds.map { storefront, entries in
+			("https://itunes.apple.com/\(storefront)/rss/customerreviews/page=1/id=1/sortBy=mostRecent/json", #"{"feed":{"entry":[\#(entries.joined(separator: ","))]}}"#)
+		})
+
+		let reviews = await StoreReview.recentFiveStar(appIDs: [1], cache: try ResponseCache(responses: responses), warnings: WarningCollector())
+		let expected = (1...25).map { "Reviewer \($0.formatted(.number.precision(.integerLength(2))))" }
+		#expect(reviews[1]?.map(\.author) == expected)
 	}
 
 	@Test(.temporaryDirectory)

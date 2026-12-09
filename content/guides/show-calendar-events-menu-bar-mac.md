@@ -25,9 +25,9 @@ screenshot: {
 1. Click an event to show it in the Calendar app, or join an upcoming video call from the menu.
 }
 
-Today shows the events of the calendars in the Calendar app, so to show Google Calendar or Outlook events, add the account to the Calendar app, and turn on its calendars in the Today settings. [More about Outlook in the menu bar.](guide:outlook-calendar-menu-bar-mac) You can also show the end times, the past events of today, and the first event after today (“Next up”).
+Today shows the events of the calendars in the Calendar app, so to show Google Calendar or Outlook events, add the account to the Calendar app, and turn on its calendars in the Today settings. <guide:outlook-calendar-menu-bar-mac> You can also show the end times, the past events of today, and the first event after today (“Next up”).
 
-To also show the next event, a calendar of the month, and world clocks in the menu bar, use [Dato](/dato). [How to show your next meeting in the menu bar.](guide:show-next-meeting-menu-bar-mac) [How to show a calendar in the menu bar.](guide:calendar-menu-bar-mac)
+To also show [the next event](guide:show-next-meeting-menu-bar-mac), [a calendar of the month](guide:calendar-menu-bar-mac), and world clocks in the menu bar, use [Dato](/dato).
 
 ## Without an app
 

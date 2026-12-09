@@ -16,12 +16,12 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Click its icon in the menu bar, and choose “Desktop Icons”. The icons go away.
 1. To show them again, choose “Desktop Icons” again. A checkmark shows when the icons are visible.
 }
 
-This is good before a presentation, a screen share, or a screenshot. To hide and show the icons with a keyboard shortcut, open the Supercharge settings, click “Shortcuts”, and set a shortcut for “Desktop icons”. In the same menu, “Desktop Widgets” and “Desktop Icons & Widgets” hide the widgets too. [How to hide the desktop widgets.](guide:hide-desktop-widgets-mac)
+This is good before a presentation, a screen share, or a screenshot. To hide and show the icons with a keyboard shortcut, open the Supercharge settings, click “Shortcuts”, and set a shortcut for “Desktop icons”. In the same menu, “Desktop Widgets” and “Desktop Icons & Widgets” hide the widgets too. <guide:hide-desktop-widgets-mac>
 
 Like the setting of macOS, the hidden icons show again in Mission Control and when you click the wallpaper to show the desktop. To hide them there too, click the button next to “Desktop icons” in the “Shortcuts” settings, and turn on “Hide icons permanently”. Then each change restarts Finder, which brings its windows to the front.
 

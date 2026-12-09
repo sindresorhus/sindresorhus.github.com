@@ -214,7 +214,7 @@ struct DomainValueTests {
 	@Test
 	func `project sources pair each daily card with its published collection and labels`() async throws {
 		var statistics = NPMStatistics()
-		statistics.search = .complete(total: 1, packages: [NPMStatistics.Package(name: "chalk", version: "6", description: "Terminal styling", date: .now, weeklyDownloads: 42, dependentCount: nil, repository: #repository("chalk/chalk"))])
+		statistics.search = .complete(total: 1, packages: [NPMStatistics.Package(name: "chalk", version: "6", description: "Terminal styling", date: .now, weeklyDownloads: 4200, dependentCount: nil, repository: #repository("chalk/chalk"))])
 		let repository = try GitHubRepository(json: #"{"name":"awesome","full_name":"sindresorhus/awesome","html_url":"https://github.com/sindresorhus/awesome","description":"Awesome lists","created_at":"2026-01-01T00:00:00Z","archived":false,"fork":false,"stargazers_count":123}"#)
 		let account = GitHub.Account(repositoryCount: 1, followerCount: 0, starCount: 123, maintenance: GitHub.Maintenance(closedIssueCount: 0, mergedPullRequestCount: 0), appleReportCount: 0, repositories: [repository])
 		let content = SiteContent.test(gitHubAccount: account, npmStatistics: statistics)
@@ -224,9 +224,7 @@ struct DomainValueTests {
 			let card = try #require(ProjectOfTheDay(source: source, content: content))
 			let route = try #require(routes.first { $0.path == source.path })
 			let json = try await route.renderedFile()
-			#expect(card.title == source.title)
-			#expect(card.randomTitle == source.randomTitle)
-			#expect(card.listPath == source.path)
+			#expect(card.config?.listPath == source.path)
 			#expect(card.project.name == source.projects(in: content).first?.name)
 			#expect(json == ProjectOfTheDay.listJSON(source.projects(in: content)))
 		}
@@ -284,9 +282,22 @@ struct DomainValueTests {
 
 	@Test(arguments: [-1.0, 101, 1e100])
 	func `invalid Setapp percentages fail without an integer conversion trap`(percentage: Double) {
-		let html = Data(#"<script type="application/ld+json">{"aggregateRating": {"ratingValue": \#(percentage), "bestRating": 100, "ratingCount": 10}}</script>"#.utf8)
+		let html = Data(#"<script type="application/ld+json">{"@type": "SoftwareApplication", "aggregateRating": {"ratingValue": \#(percentage), "bestRating": 100, "ratingCount": 10}}</script>"#.utf8)
 		#expect(throws: ResponseCache.ReadError.self) {
 			try SetappRating(html: html)
+		}
+	}
+
+	@Test(arguments: ["Organization", "Product"])
+	func `an unrelated Setapp rating cannot become the app rating`(otherType: String) throws {
+		let unrelated = #"<script type="application/ld+json">{"@type":"\#(otherType)","aggregateRating":{"ratingValue":73,"bestRating":100,"ratingCount":42}}</script>"#
+		let app = #"<script type="application/ld+json">{"@type":"SoftwareApplication","aggregateRating":{"ratingValue":98,"bestRating":100,"ratingCount":900}}</script>"#
+
+		let rating = try SetappRating(html: Data((unrelated + app).utf8))
+		#expect(rating.percentPositive == 98)
+		#expect(rating.count == 900)
+		#expect(throws: ResponseCache.ReadError.self) {
+			try SetappRating(html: Data(unrelated.utf8))
 		}
 	}
 
@@ -504,7 +515,6 @@ struct DomainValueTests {
 		#expect(html.contains(#"aria-label="4.6 out of 5 stars""#))
 		#expect(!html.contains("4.64999"))
 		#expect(StarRating(stars: .five).render().contains(#"aria-label="5 out of 5 stars""#))
-		#expect(!StarRating(stars: .five, isDecorative: true).render().contains("aria-label"))
 	}
 
 	@Test(arguments: [
@@ -831,10 +841,10 @@ struct DomainValueTests {
 	}
 
 	/**
-	The page of a post shows only the month that it was published, and an update is in its text, so the dates of the head and of the structured data are the day that it was published, not the last commit of its file.
+	The page of a post shows only the month that it was published, and an update is in its text, so the dates of the head, of the structured data, and of the sitemap are the day that it was published, not the last commit of its file.
 	*/
 	@Test
-	func `a blog post is modified on the day it was published, in the head and in the structured data`() throws {
+	func `a blog post is modified on the day it was published, in the head, in the structured data, and in the sitemap`() throws {
 		var file = try MarkdownFile(contents: "---\ntitle: 'Article'\npublicationDate: 2026-01-01\n---\nBody", url: URL(filePath: "/content/blog/article.md"))
 		// A later commit, like one that only changed the frontmatter.
 		file.lastCommitDate = try Date("2026-11-03T12:00:00Z", strategy: .iso8601)
@@ -851,6 +861,7 @@ struct DomainValueTests {
 		}
 		#expect(published == post.publicationDate)
 		#expect(modified == post.publicationDate)
+		#expect(page.sitemapEntry.lastModified == post.publicationDate)
 
 		let html = try page.renderedHTML()
 		#expect(html.contains(#"<meta property="article:modified_time" content="2026-01-01">"#))
@@ -918,7 +929,7 @@ extension DomainValueTests {
 			"isDraft", "isUnlisted", "isArchived", "title", "subtitle", "description", "publicationDate", "platforms", "minimumOSVersion", "downloadedModelSize", "isPaid", "isMenuBarApp", "appStoreID", "setappID", "gumroad", "gitHubDownload", "testFlightURL", "repositoryURL", "releasesRepository", "downloadCount", "hasSentry", "hasNoNetworkAccess", "script", "categories", "relatedApps", "links", "overflowLinks", "redirectURL", "redirectFrom", "feedbackNames", "nonAppStoreVersion", "trial", "announcement", "sharedQuestions", "olderVersions", "pressQuotes", "appStoreStory", "privacyNote", "feedbackNote",
 		])
 		#expect(BlogPost.formattingKeys.map(\.stringValue) == ["isDraft", "isUnlisted", "title", "description", "publicationDate", "tags", "redirectURL", "redirectFrom"])
-		#expect(Guide.formattingKeys.map(\.stringValue) == ["isDraft", "title", "description", "publicationDate", "topic", "isForWindowsUsers", "isForNewMacOwners", "shortcut", "apps", "redirectFrom", "screenshot"])
+		#expect(Guide.formattingKeys.map(\.stringValue) == ["isDraft", "title", "description", "publicationDate", "topic", "isForWindowsUsers", "isForNewMacOwners", "isAboutAnnoyance", "shortcut", "apps", "redirectFrom", "screenshot"])
 		#expect(MarkdownPage.formattingKeys.isEmpty)
 	}
 
@@ -1013,7 +1024,7 @@ extension DomainValueTests {
 		let route = try #require(Site(content: content).textFileRoutes.first { $0.path == #path("/llms-full.txt") })
 		let markdown = String(decoding: try await route.renderedFile(), as: UTF8.self)
 		#expect(markdown.contains("1. Open [the apps](https://sindresorhus.com/apps.md).\n2. Keep this authored number.\n3. Keep this one too."))
-		#expect(markdown.contains("Écrit [![Preview](https://sindresorhus.com/image(1).png)](https://sindresorhus.com/apps.md)."))
+		#expect(markdown.contains("Écrit [![Preview](<https://sindresorhus.com/image(1).png>)](https://sindresorhus.com/apps.md)."))
 		#expect(markdown.contains("`[Example](/apps)`"))
 		#expect(markdown.contains("[Code](/apps)"))
 	}

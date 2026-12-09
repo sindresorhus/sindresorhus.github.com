@@ -665,18 +665,30 @@ extension HTMLAttribute where Tag == HTMLTag.img {
 		.custom(name: "decoding", value: "async")
 	}
 
-	public enum FetchPriority: String, Sendable {
-		case high
-		case low
-		case auto
-	}
-
 	/**
 	How soon the browser loads the image compared to other resources, like `high` for the main image of the page.
 	*/
 	public static func fetchPriority(_ priority: FetchPriority) -> Self {
 		.custom(name: "fetchpriority", value: priority.rawValue)
 	}
+}
+
+extension HTMLAttribute where Tag == HTMLTag.script {
+	/**
+	How soon the browser loads the script compared to other resources, like `low` for a script in the head that can load after the main image of the page.
+	*/
+	public static func fetchPriority(_ priority: FetchPriority) -> Self {
+		.custom(name: "fetchpriority", value: priority.rawValue)
+	}
+}
+
+/**
+How soon the browser loads a resource compared to other resources of its kind.
+*/
+public enum FetchPriority: String, Sendable {
+	case high
+	case low
+	case auto
 }
 
 /**

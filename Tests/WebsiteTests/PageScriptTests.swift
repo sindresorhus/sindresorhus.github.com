@@ -60,13 +60,36 @@ struct PageScriptTests {
 
 		let fits: Bool = try await webView.result(of: """
 		document.documentElement.style.fontSize = '200%';
-		const link = document.querySelector('.prose-page-back-row a');
+		const link = document.querySelector('.prose-page > div:first-child > a');
 		const linkBounds = link.getBoundingClientRect();
 		const rowBounds = link.parentElement.getBoundingClientRect();
 		return linkBounds.left >= rowBounds.left && linkBounds.right <= rowBounds.right + 1 && link.parentElement.scrollWidth <= link.parentElement.clientWidth + 1;
 		""")
 
 		#expect(fits)
+	}
+
+	@Test
+	func `the Scratchpad terminal examples show a space before the quoted URL`() async throws {
+		let webView = try await Self.makeWebView()
+		webView.frame.size = CGSize(width: 1058, height: 700)
+		#expect(try await webView.loadingErrors(of: "/scratchpad") == [])
+
+		let gaps: [Double] = try await webView.result(of: """
+		return [...document.querySelectorAll('.code-block-console > span')]
+			.filter(command => command.textContent.startsWith("open --background 'scratchpad:"))
+			.map(command => {
+				const [program, option] = [...command.children].map(word => word.getBoundingClientRect());
+				const url = command.querySelector('.code-block-string').firstChild;
+				const openingQuote = new Range();
+				openingQuote.setStart(url, 0);
+				openingQuote.setEnd(url, 1);
+				return (openingQuote.getBoundingClientRect().left - option.right) / (option.left - program.right);
+			});
+		""")
+
+		#expect(gaps.count == 3)
+		#expect(gaps.allSatisfy { (0.9...1.1).contains($0) }, "The quote gaps, in space widths, are \(gaps).")
 	}
 
 	@Test
@@ -217,11 +240,11 @@ struct PageScriptTests {
 		const controls = () => [...results.querySelectorAll('a, button')];
 		const press = key => field.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true}));
 		part('button').click();
+		field.value = 'menu bar';
+		field.dispatchEvent(new Event('input'));
 		for (let attempt = 0; attempt < 50 && !results.firstElementChild; attempt++) {
 			await new Promise(resolve => setTimeout(resolve, 20));
 		}
-		field.value = 'menu bar';
-		field.dispatchEvent(new Event('input'));
 		field.focus();
 		press('ArrowDown');
 		const states = [document.activeElement === controls()[0]];
@@ -442,6 +465,26 @@ struct PageScriptTests {
 		#expect(appsLink == RoutePath.apps.description)
 	}
 
+	@Test
+	func `the message after a send shows the address of the reply once`() async throws {
+		let webView = try await Self.makeWebView()
+		webView.configuration.userContentController.addUserScript(WKUserScript(
+			source: """
+			sessionStorage.setItem('\(FeedbackPage.sentAppStorageKey)', 'Dato');
+			sessionStorage.setItem('\(FeedbackPage.sentEmailStorageKey)', 'me@example.com');
+			""",
+			injectionTime: .atDocumentStart,
+			forMainFrameOnly: true
+		))
+		#expect(try await webView.loadingErrors(of: Self.sentFeedbackPath) == [])
+
+		let state: [String] = try await webView.result(of: """
+		const note = document.querySelector('#feedback-success-reply-note');
+		return [note.innerText, new URL(note.querySelector('a').href).search, String(sessionStorage.getItem('\(FeedbackPage.sentEmailStorageKey)'))];
+		""")
+		#expect(state == ["My reply goes to me@example.com. Wrong address? Send the message again.", "?product=Dato", "null"])
+	}
+
 	/**
 	The time of a send is in seconds, like the feedback form of the apps, which sends to the same form. A `submit` event that the test sends runs the listeners of the script without sending the form.
 	*/
@@ -520,6 +563,54 @@ struct PageScriptTests {
 		let metadata = try await webView.evaluateJavaScript("document.querySelector('input[name=\"metadata\"]')?.value ?? ''") as? String
 		#expect(metadata?.hasPrefix("OS: ") == true)
 		#expect(metadata?.contains("\nBrowser: ") == true)
+	}
+
+	@Test
+	func `the feedback form decodes fragment metadata and keeps it out of the address`() async throws {
+		let webView = try await Self.makeWebView()
+		// The last line exercises both URL-safe characters and omitted padding.
+		let metadata = String(repeating: "OS: macOS 27.3 + % & # café\n", count: 333) + "Test: Café?🧪"
+		let encoded = Data(metadata.utf8).base64EncodedString()
+			.replacing("+", with: "-")
+			.replacing("/", with: "_")
+			.replacing("=", with: "")
+		let path = Self.feedbackPath + "&referrer=app"
+		#expect(try await webView.loadingErrors(of: path + "#metadata=" + String(encoded.reversed()), settlingAt: path) == [])
+
+		let fields: [String] = try await webView.result(of: """
+		const form = new FormData(document.querySelector('#feedback-form'));
+		const changeApp = new URL(document.querySelector('#change-app-link').href);
+		const fallbackEmail = new URL(document.querySelector('#email-link').href);
+		return [form.get('metadata'), history.state.metadata, form.get('referrer'), changeApp.search, changeApp.hash, fallbackEmail.searchParams.get('body')];
+		""")
+		#expect(fields == [metadata, metadata, "app", "?referrer=app", "", "\n\n---\n" + metadata])
+	}
+
+	@Test(arguments: ["#email-link", "#metadata=Qnbl12ZhJnR"])
+	func `legacy feedback metadata keeps its precedence and unrelated anchors`(fragment: String) async throws {
+		let webView = try await Self.makeWebView()
+		let expectedFragment = fragment.hasPrefix("#metadata=") ? "" : fragment
+		#expect(try await webView.loadingErrors(
+			of: Self.feedbackPath + "&metadata=Original" + fragment,
+			settlingAt: Self.feedbackPath + expectedFragment
+		) == [])
+
+		let metadata: [String] = try await webView.result(of: """
+		const form = new FormData(document.querySelector('#feedback-form'));
+		return [form.get('metadata'), history.state.metadata];
+		""")
+		#expect(metadata == ["Original", "Original"])
+	}
+
+	@Test(arguments: ["!", "w_"])
+	func `invalid fragment metadata falls back to browser details`(encoded: String) async throws {
+		let webView = try await Self.makeWebView()
+		#expect(try await webView.loadingErrors(of: Self.feedbackPath + "#metadata=" + encoded, settlingAt: Self.feedbackPath) == [])
+
+		let metadata: String = try await webView.result(of: """
+		return new FormData(document.querySelector('#feedback-form')).get('metadata');
+		""")
+		#expect(metadata.contains("\nBrowser: "))
 	}
 
 	@Test
@@ -625,15 +716,16 @@ extension WKWebView {
 	/**
 	Loads the page at the path of the site, waits until it and its scripts have loaded, and a moment more for the work that they wait for, and returns the errors of its scripts.
 	*/
-	fileprivate func loadingErrors(of path: String) async throws -> [String] {
+	fileprivate func loadingErrors(of path: String, settlingAt settledPath: String? = nil) async throws -> [String] {
 		let url = try #require(URL(string: "\(SiteSchemeHandler.scheme)://site\(path)"))
+		let settledURL = try #require(URL(string: "\(SiteSchemeHandler.scheme)://site\(settledPath ?? path)"))
 		load(URLRequest(url: url))
 
 		// Long, as it only catches a page that never loads: the pages load at the same time, and the site handler serves them one after the other on the main actor. It is even longer for CI, where the whole suite runs at once on a slower machine.
 		let deadline = ContinuousClock.now + .seconds(120)
 
 		// The URL of the document first, as the previous page is still complete until the navigation starts.
-		while try await evaluateJavaScript("document.readyState === 'complete' ? document.URL : ''") as? String != url.absoluteString || isLoading {
+		while try await evaluateJavaScript("document.readyState === 'complete' ? document.URL : ''") as? String != settledURL.absoluteString || isLoading {
 			try #require(ContinuousClock.now < deadline, "\(path) did not load in 120 seconds.")
 			try await Task.sleep(for: .milliseconds(50))
 		}

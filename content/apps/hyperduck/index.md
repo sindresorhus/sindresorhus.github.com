@@ -56,9 +56,7 @@ My personal use case is that I often discover cool stuff when I check X (Twitter
 > [!IMPORTANT]
 > Sends to one Mac only. Install the macOS app on the single Mac you want to receive links on. If you install it on multiple Macs, iCloud may deliver a link to any of them, unpredictably.
 
-[**Why not AirDrop?**](#airdrop)
-
-[Video review by MacRumors](https://www.youtube.com/watch?v=XiLSieZ5b2c&t=486s)
+Read [why not AirDrop](#airdrop), or watch the [video review by MacRumors](https://www.youtube.com/watch?v=XiLSieZ5b2c&t=486s).
 
 #### Privacy
 
@@ -151,7 +149,7 @@ You can then tap “Download on Mac” in the share sheet on your iOS device, an
 - Works when you are not near your Mac
 - Much faster
 - Opens links on your Mac in the background
-- AirDrop sometimes refuses to work; this always works.
+- AirDrop sometimes refuses to work; this always works
 
 ### How is it better than iCloud Tabs? {#icloud-tabs}
 <!-- @faq.compares iCloud Tabs -->
@@ -189,8 +187,8 @@ You can then tap “Download on Mac” in the share sheet on your iOS device, an
 - Works when you are not near your Mac
 - Supports any browser on your Mac
 - Opens links on your Mac in the background
-- The link opens automatically. Handoff requires clicking the Dock icon to open it.
-- Handoff sometimes refuses to work. This always works.
+- The link opens automatically; Handoff requires clicking the Dock icon to open it
+- Handoff sometimes refuses to work; this always works
 
 ### How is it better than Universal Clipboard? {#universal-clipboard}
 <!-- @faq.compares Universal Clipboard -->

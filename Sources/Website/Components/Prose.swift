@@ -67,6 +67,7 @@ enum ProseStyles: String, StyleSet {
 	case menuPathSeparator
 	case hyphenatedWord
 	case linkIcon
+	case linkIconSpace
 	case linkTag
 	case shortCode
 	case tableContainer
@@ -142,6 +143,9 @@ enum ProseStyles: String, StyleSet {
 		// The icon of an app before a link to its page stays on one line with the first word of the link (``SiteKit/MarkdownElement/linkIcon``).
 		case .linkIcon:
 			Style().textWrap(.nowrap)
+		// The space before that icon (``SiteKit/MarkdownElement/linkIconSpace``).
+		case .linkIconSpace:
+			Style().wordSpacing(.em(0.2))
 		case .linkTag:
 			Self.linkTagStyle
 		// Short inline code stays on one line (``SiteKit/MarkdownElement/shortCode``).
@@ -242,6 +246,8 @@ extension MarkdownTheme {
 			ProseStyles.hyphenatedWord.className
 		case .linkIcon:
 			ProseStyles.linkIcon.className
+		case .linkIconSpace:
+			ProseStyles.linkIconSpace.className
 		case .linkTag:
 			ProseStyles.linkTag.className
 		case .shortCode:

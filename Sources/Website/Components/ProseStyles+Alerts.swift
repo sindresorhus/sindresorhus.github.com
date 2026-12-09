@@ -17,6 +17,12 @@ extension ProseStyles {
 	private static let alertBorderWidth = Length.rootEm(0.25)
 
 	/**
+	The size of the icon of the title, and the space after it.
+	*/
+	private static let alertIconSize = LengthPercentage.rootEm(1.25)
+	private static let alertIconSpacing = LengthPercentage.rootEm(0.5)
+
+	/**
 	The padding at the sides of an alert that has the inset of a box, so its icon and text start where the paragraphs start: the inset, less the colored line at its leading edge.
 	*/
 	private static let alertInsetPadding = Style()
@@ -55,12 +61,16 @@ extension ProseStyles {
 			$0.margin(.zero)
 		}
 		.flowSpacing(.rootEm(0.25))
-		// The text of a list starts where the title starts, after the icon (1rem) and the gap (0.5rem), at all widths.
+		// Two paragraphs are two subjects, so they have more space between them than the title and the first one, but less than in the text.
+		.children("p:not(\(ProseStyles.alertTitle.selector)) + p") {
+			$0.margin(.top, .em(0.75))
+		}
+		// The text of a list starts where the title starts, after the icon and the gap, at all widths.
 		.children("ul, ol") {
 			$0
-				.padding(.leading, .rootEm(1))
+				.padding(.leading, alertIconSize)
 				.children("li") {
-					$0.padding(.leading, .rootEm(0.5))
+					$0.padding(.leading, alertIconSpacing)
 				}
 				// The first item has no space above it, so the list starts as far below the title as a paragraph, as the space of the item would collapse through the list and win over the space of the box.
 				.children("li:first-child") {
@@ -83,12 +93,13 @@ extension ProseStyles {
 		}
 
 	static let alertTitleStyle = Style()
-		.hstack(alignment: .center, spacing: .rootEm(0.5))
+		.hstack(alignment: .center, spacing: alertIconSpacing)
 		.fontWeight(.semibold)
 
 	static let alertIconStyle = Style()
-		.frame(size: .rootEm(1))
-		.declaration(raw: .fill, .currentColor)
+		// The icon of a title is larger than its letters, and it does not shrink next to a title that wraps. The lines are in the color of the title.
+		.frame(size: .length(alertIconSize))
+		.flexShrink(0)
 
 	/**
 	The colors of an alert kind.

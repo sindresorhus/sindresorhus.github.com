@@ -25,7 +25,7 @@ apps: [
 The file is a `.color-palette` file, an open format in JSON. Drag a color to change the order, and ++Control++-click a color to edit it or copy it as RGB, OKLCH, or hex. Finder shows a preview of the colors with Quick Look.
 
 @Tips {
-- To start from an Adobe Swatch Exchange (`.ase`) file or a color list (`.clr`), drop it on the Dock icon of the app, or choose “File › Import Palettes…”. Simple Color Palette makes a new palette from it. [How to open an ASE file.](guide:open-ase-file-mac)
+- To start from an Adobe Swatch Exchange (`.ase`) file or a color list (`.clr`), drop it on the Dock icon of the app, or choose “File › Import Palettes…”. Simple Color Palette makes a new palette from it. <guide:open-ase-file-mac>
 - Save the palette in iCloud Drive to have it on your iPhone and iPad too.
 - The app does not make colors for you. To get ideas, use a palette generator, like Coolors, and import its ASE file.
 }

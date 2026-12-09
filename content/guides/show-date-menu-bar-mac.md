@@ -40,7 +40,7 @@ The menu bar clock of macOS can show the date:
 1. Open “[System Settings › Menu Bar](x-apple.systempreferences:com.apple.ControlCenter-Settings.extension)”.
 1. In “Menu Bar Controls”, click “Clock Options…”.
 1. Below “Date”, set “Show date” to “Always”. “When Space Allows” hides the date when the menu bar is full.
-1. To show the day of the week, turn on “Show the day of the week”.
+1. To show the day of the week, turn on “Show the day of the week”. The same window has an option for [the seconds](guide:show-seconds-menu-bar-mac).
 }
 
 The order of the day and the month comes from the region in “[System Settings › General › Language & Region](x-apple.systempreferences:com.apple.Localization-Settings.extension)”. This is enough if you only want to see the day and the month. macOS cannot show the year or the [week number](guide:show-week-number-menu-bar-mac) in the menu bar, and you cannot write your own format.

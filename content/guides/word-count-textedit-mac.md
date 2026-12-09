@@ -25,7 +25,7 @@ The numbers change while you type. When you select a part of the text, they coun
 @Tips {
 - To also count the lines, or to show only one of the numbers, open the settings, and choose the counts in “Stats”.
 - Plain Text Editor opens plain text files in UTF-8, like `.txt` and `.md` files. For a rich text file of TextEdit (`.rtf`), copy the text from TextEdit, as Plain Text Editor shows only plain text.
-- Plain Text Editor shows the count on iPhone and iPad too. [How to see the word count on iPhone and iPad.](guide:word-count-iphone)
+- Plain Text Editor shows the count on iPhone and iPad too. <guide:word-count-iphone>
 }
 
 ## Without an app

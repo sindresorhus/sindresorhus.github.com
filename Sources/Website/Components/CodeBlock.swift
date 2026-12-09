@@ -4,7 +4,7 @@ import SiteKit
 /**
 A block of code, with its language and a copy button in a bar at the top right, like a fenced code block in Markdown (``SiteKit/MarkdownDocument/Options/codeBlock``).
 
-Swift code is highlighted when the site builds, by the parser of Swift itself (``String/swiftCodeParts``), in the colors of Xcode. SOML code is highlighted by the lexer of SOML (``String/somlCodeParts``), JavaScript code by a small lexer (``String/javaScriptCodeParts``), and the comments and strings of shell code (`sh`, and the commands of a `console` block) by another (``String/shellCodeParts``), in the same colors. The code of other languages is plain. Each line of a `console` block is a command, after a `$ ` prompt that is not copied. When some lines start with `$ `, only those lines are commands, and the other lines are what the commands print, in a lighter color, and the copy button copies only the commands, so a command that continues on the next line, after a `\`, is not supported there. The removed and added lines of a `diff` block are red and green, with a faint fill of the same color from edge to edge, and the copy button copies the new code, without the removed lines and the markers. A fence can name the file of the code after the language, like ```` ```swift Badge.swift ````, which shows at the top left of the block.
+Swift code is highlighted when the site builds, by the parser of Swift itself (``String/swiftCodeParts``), in the colors of Xcode. SOML code is highlighted by the lexer of SOML (``String/somlCodeParts``), JavaScript code by a small lexer (``String/javaScriptCodeParts``), and the comments and strings of shell code (`sh`, and the commands of a `console` block) by another (``String/shellCodeParts``), in the same colors. The code of other languages is plain. Each line of a `console` block is a command, after a `$ ` prompt that is not copied. When some lines start with `$ `, only those lines are commands, and the other lines are what the commands print, in a lighter color, and the copy button copies only the commands, so a command that continues on the next line, after a `\`, is not supported there. The removed and added lines of a `diff` block are red and green, with a faint fill of the same color from edge to edge, and the copy button copies the new code, without the removed lines and the markers. A `diff-js` block is a diff of JavaScript code, whose lines also have the colors of the code. A fence can name the file of the code after the language, like ```` ```swift Badge.swift ````, which shows as a title at the top of the block.
 
 ```swift
 CodeBlock(source: "let greeting = \"Hello\"", language: .swift)
@@ -19,6 +19,11 @@ struct CodeBlock: HTML {
 		case console
 		case css
 		case diff
+
+		/**
+		A diff of JavaScript code, with the name that Prism gives it. Limitation: each line is highlighted on its own, so a string or a comment of several lines has its color only on its first line.
+		*/
+		case diffJS = "diff-js"
 		case js
 		case python
 		case sh
@@ -40,7 +45,7 @@ struct CodeBlock: HTML {
 				"CSS"
 			case .diff:
 				"Diff"
-			case .js:
+			case .diffJS, .js:
 				"JavaScript"
 			case .python:
 				"Python"
@@ -55,6 +60,13 @@ struct CodeBlock: HTML {
 			case .yaml:
 				"YAML"
 			}
+		}
+
+		/**
+		Whether the code is the lines of a change, with a `-` or `+` marker at the start of each changed line.
+		*/
+		fileprivate var isDiff: Bool {
+			[.diff, .diffJS].contains(self)
 		}
 	}
 
@@ -88,7 +100,10 @@ struct CodeBlock: HTML {
 			}
 
 			div {
-				if let language {
+				if
+					let language,
+					!fileNameHasExtension
+				{
 					span {
 						language.title
 					}
@@ -132,26 +147,13 @@ struct CodeBlock: HTML {
 								}
 							}
 						}
-					case .diff:
+					case .diff, .diffJS:
 						for (index, line) in lines.enumerated() {
 							if index > 0 {
 								"\n"
 							}
 
-							switch line.first {
-							case "-":
-								span {
-									String(line)
-								}
-								.style(Styles.removed)
-							case "+":
-								span {
-									String(line)
-								}
-								.style(Styles.added)
-							default:
-								String(line)
-							}
+							DiffLine(text: line, language: language)
 						}
 					// A long line, like a URL, wraps (``Styles/wrapped``) where a line of code reads well, like before the `&` of a parameter, not inside a word.
 					case nil:
@@ -163,12 +165,19 @@ struct CodeBlock: HTML {
 				.style(Styles.code)
 				.style(Styles.wrapped, when: language == nil || language == .console)
 				.style(Styles.console, when: language == .console)
-				.style(Styles.diff, when: language == .diff)
+				.style(Styles.diff, when: language?.isDiff == true)
 			}
 			.style(Styles.pre)
 		}
 		.style(Styles.root)
 		.style(Styles.titled, when: fileName != nil)
+	}
+
+	/**
+	Whether the name of the file says the language, like `BackLink.swift`, so the bar does not say it again.
+	*/
+	private var fileNameHasExtension: Bool {
+		fileName?.contains(".") == true
 	}
 
 	private var lines: [Substring] {
@@ -192,7 +201,7 @@ struct CodeBlock: HTML {
 	*/
 	private var copiedText: String {
 		let code = switch language {
-		case .diff:
+		case .diff, .diffJS:
 			lines
 				.filter { !$0.hasPrefix("-") }
 				.map { $0.dropFirst() }
@@ -273,7 +282,7 @@ struct CodeBlock: HTML {
 	The parts of highlighted code, with each colored part in a span with the style of its kind.
 	*/
 	@HTMLBuilder
-	private static func highlighted(_ parts: [CodePart]) -> some HTML {
+	fileprivate static func highlighted(_ parts: [CodePart]) -> some HTML {
 		for part in parts {
 			if let token = part.token {
 				span {
@@ -294,7 +303,7 @@ struct CodeBlock: HTML {
 		case code
 
 		/**
-		The name of the file of the code, in the row of the bar, at the other side.
+		The name of the file of the code, in the row of the bar, at the other side, with a line below it from edge to edge, like the title bar of a window.
 		*/
 		case fileName
 
@@ -332,6 +341,11 @@ struct CodeBlock: HTML {
 		An added line of a diff, with its `+` marker.
 		*/
 		case added
+
+		/**
+		The code of a changed line of a diff with a language, after its marker. It has the color of the code, so only the marker and the fill of the line show the change.
+		*/
+		case changedCode
 
 		case keyword
 		case type
@@ -492,16 +506,19 @@ struct CodeBlock: HTML {
 				Style()
 					.position(.absolute)
 					.top(.zero)
-					.leading(.length(Self.codeInset.value))
+					.leading(.zero)
+					.trailing(.zero)
 					.hstack(alignment: .center)
 					.frame(height: .length(Self.barRowHeight))
+					.padding(.horizontal, Self.codeInset.value)
+					.border(.bottom, .white.opacity(0.1))
 					.font(.extraSmall)
 					.fontFamily(.monospace)
 					.color(.gray(400))
 			case .titled:
 				Style()
 					.children(Self.pre.selector) {
-						$0.padding(.top, Self.barRowHeight)
+						$0.padding(.top, Self.barRowHeight + .rootEm(0.75))
 					}
 			case .pre:
 				// The space at the sides is the space of the root (``codeInset``): less on phones, and the gutter of the page for a block that goes to the edges of the screen.
@@ -566,6 +583,9 @@ struct CodeBlock: HTML {
 				Self.changedLine("#ff8170", fillOpacity: 0.15)
 			case .added:
 				Self.changedLine("#acf2a0", fillOpacity: 0.12)
+			// The color of the code (``Style/codeSurface()``).
+			case .changedCode:
+				Style().color(.gray(200))
 			// The colors of the default dark theme of Xcode, as code blocks are dark in both modes, and Swift developers know them.
 			case .keyword:
 				Style()
@@ -635,5 +655,48 @@ private struct BreakableCode: HTML {
 
 			String(part)
 		}
+	}
+}
+
+/**
+A line of a diff: a changed line with the fill and the marker of its change, and the code in the colors of its language when the fence names it (`diff-js`).
+*/
+private struct DiffLine: HTML {
+	let text: Substring
+	let language: CodeBlock.Language?
+
+	var body: some HTML {
+		if let style {
+			span {
+				String(text.prefix(1))
+
+				if language == .diff {
+					String(text.dropFirst())
+				} else {
+					span {
+						code(text.dropFirst())
+					}
+					.style(CodeBlock.Styles.changedCode)
+				}
+			}
+			.style(style)
+		} else {
+			code(text)
+		}
+	}
+
+	private var style: CodeBlock.Styles? {
+		switch text.first {
+		case "-":
+			.removed
+		case "+":
+			.added
+		default:
+			nil
+		}
+	}
+
+	private func code(_ text: Substring) -> some HTML {
+		CodeBlock.highlighted(language == .diffJS ? String(text).javaScriptCodeParts : [CodePart(text: String(text), token: nil)])
 	}
 }

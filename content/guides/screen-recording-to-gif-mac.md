@@ -33,6 +33,6 @@ For a video that is not a screen recording, see [how to convert a video to a GIF
 
 ## Without an app
 
-The screenshot toolbar and QuickTime Player save a screen recording as a video. They cannot save a GIF. [Apple’s instructions to record the screen.](https://support.apple.com/102618)
+The screenshot toolbar and QuickTime Player save a screen recording as a video. They cannot save a GIF. <source:https://support.apple.com/102618>
 
 The Shortcuts app can convert the recording: make a shortcut with the “Make GIF” action, and give it the video. It has settings for the size and the loops, but not for the quality, and you cannot trim the video or see the result first.

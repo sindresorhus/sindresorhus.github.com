@@ -15,7 +15,7 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Click its icon in the menu bar, and choose “Desktop Widgets”. The widgets go away.
 1. To show them again, choose “Desktop Widgets” again.
 }

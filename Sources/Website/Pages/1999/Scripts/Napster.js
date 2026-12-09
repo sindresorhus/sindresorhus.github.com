@@ -377,8 +377,11 @@ const setUpNapster = (napster, {search: searchForm, query, results, clock, trans
 
 		const isDone = await new Promise(resolve => {
 			const frame = time => {
-				// The computer fills the buffer again, but not as fast as a restless hand empties it.
-				buffer = Math.min(buffer + ((time - lastTime) / 1000 * 18), 100);
+				// The burn has already failed if the buffer ran empty between frames.
+				if (buffer > 0) {
+					// The computer fills the buffer again, but not as fast as a restless hand empties it.
+					buffer = Math.min(buffer + ((time - lastTime) / 1000 * 18), 100);
+				}
 				lastTime = time;
 				written = Math.min((time - start) / duration, 1);
 				bufferFill.style.width = `${Math.max(buffer, 0)}%`;

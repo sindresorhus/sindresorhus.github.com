@@ -68,6 +68,12 @@ struct Guide: ContentDocument {
 		options.addAppHeadingIcons(project: project, iconCopies: appIconCopies, apps: frontmatter.apps)
 		// Each section has a link that copies its URL, like on app pages, so a reader can send “Without an app”.
 		options.addsHeadingAnchors = true
+
+		// The shortcut is the whole answer, so the short answer shows it in large keys.
+		if let shortcut = frontmatter.shortcut {
+			options.blockDirectives[BlockDirectiveName.quickAnswer.rawValue] = .quickAnswer(shortcut: shortcut)
+		}
+
 		self.markdown = try MarkdownDocument(parsing: file, options: options)
 
 		// A draft is not published, so it can be written in any order, but its frontmatter is still checked.
@@ -128,11 +134,11 @@ struct Guide: ContentDocument {
 	}
 
 	/**
-	The lines of the short answer (`@QuickAnswer`), which is the first block. HTML blocks, like comments, which are notes for the author, can come before it. `nil` when the guide does not start with it.
+	The lines of the short answer (`@QuickAnswer`), which is the first visible block. Comments are notes for the author, so they can come before it. `nil` when the guide does not start with the short answer.
 	*/
 	private var quickAnswerLines: ClosedRange<SiteKit.SourceLocation.Line>? {
 		guard
-			let quickAnswer = markdown.blocks.first(where: { $0.kind != .html }),
+			let quickAnswer = markdown.blocks.first(where: { !$0.isEmpty }),
 			quickAnswer.siteDirectiveName == .quickAnswer,
 			case .directive(_, let lines?) = quickAnswer.kind
 		else {
@@ -217,7 +223,12 @@ extension Guide {
 		@TrueOrAbsent var isForNewMacOwners = false
 
 		/**
-		The built-in keyboard shortcut that does the task of the guide, like `Shift+Command+.` for showing hidden files, so the page “Mac Keyboard Shortcuts” lists it in its table (``Audience/keyboardShortcuts``). Only for a guide whose built-in way is this one shortcut. The keys have the names and the order of a shortcut in the text, like `++Shift+Command+.++`.
+		Whether the guide stops something annoying that macOS does, like Apple Music that opens by itself, so the page “Mac Annoyances and How to Fix Them” lists it too (``Audience/annoyances``). The guide stays in its topic.
+		*/
+		@TrueOrAbsent var isAboutAnnoyance = false
+
+		/**
+		The built-in keyboard shortcut that does the task of the guide, like `Shift+Command+.` for showing hidden files, so the page “Mac Keyboard Shortcuts” lists it in its table (``Audience/keyboardShortcuts``), and the short answer of the guide shows it in large keys (``SiteKit/MarkdownDocument/Options/BlockDirectiveRenderer/quickAnswer(shortcut:)``). Only for a guide whose built-in way is this one shortcut. The keys have the names and the order of a shortcut in the text, like `++Shift+Command+.++`.
 		*/
 		@NonEmpty var shortcut: String?
 
@@ -342,7 +353,7 @@ extension Guide {
 			case .audioAndVideo:
 				"Mac Audio and Video Guides"
 			case .browsersLinksAndEmail:
-				"Browser, Link, and Email Guides"
+				"Mac Browser, Link, and Email Guides"
 			case .internetAndNetwork:
 				"Mac Internet and Network Guides"
 			case .shortcuts:
@@ -352,7 +363,7 @@ extension Guide {
 			case .iPhone:
 				"iPhone and Apple Watch Guides"
 			case .mac:
-				"Other Mac Guides"
+				"General Mac Guides"
 			}
 		}
 
@@ -455,6 +466,7 @@ extension Guide {
 		case windowsUsers
 		case newMacOwners
 		case keyboardShortcuts
+		case annoyances
 
 		/**
 		The key of the frontmatter that puts a guide on the page: a flag, or the shortcut of the guide.
@@ -467,6 +479,8 @@ extension Guide {
 				.isForNewMacOwners
 			case .keyboardShortcuts:
 				.shortcut
+			case .annoyances:
+				.isAboutAnnoyance
 			}
 		}
 
@@ -481,6 +495,8 @@ extension Guide {
 				frontmatter.isForNewMacOwners
 			case .keyboardShortcuts:
 				frontmatter.shortcut != nil
+			case .annoyances:
+				frontmatter.isAboutAnnoyance
 			}
 		}
 
@@ -495,6 +511,8 @@ extension Guide {
 				#path("/guides/new-mac")
 			case .keyboardShortcuts:
 				#path("/guides/keyboard-shortcuts")
+			case .annoyances:
+				#path("/guides/annoyances")
 			}
 		}
 
@@ -509,6 +527,8 @@ extension Guide {
 				"Settings to Change on a New Mac"
 			case .keyboardShortcuts:
 				"Mac Keyboard Shortcuts"
+			case .annoyances:
+				"Mac Annoyances and How to Fix Them"
 			}
 		}
 
@@ -523,21 +543,27 @@ extension Guide {
 				"New Mac Settings"
 			case .keyboardShortcuts:
 				"Keyboard Shortcuts"
+			case .annoyances:
+				"Mac Annoyances"
 			}
 		}
 
 		/**
-		The text of the link to the page at the end of a guide on it (``GuidePage``), like “All 25 Mac Menu Bar Guides” next to it, so a reader from a search finds the other guides for the same situation.
+		The text of the link to the page at the end of a guide on it (``GuidePage``), with the number of its guides, like “All 14 New Mac Settings” next to “All 25 Mac Menu Bar Guides” (``Topic/allGuidesTitle(count:)``), so a reader from a search finds the other guides for the same situation.
 		*/
-		var linkTitle: String {
-			switch self {
+		func allGuidesTitle(count: Int) -> String {
+			let guidesTitle = switch self {
 			case .windowsUsers:
-				"All Guides for Windows Users"
+				"Guides for Windows Users"
 			case .newMacOwners:
-				"All New Mac Settings"
+				"New Mac Settings"
 			case .keyboardShortcuts:
-				"All Mac Keyboard Shortcuts"
+				"Mac Keyboard Shortcuts"
+			case .annoyances:
+				"Mac Annoyances"
 			}
+
+			return "All \(count.formatted(.siteNumber)) \(guidesTitle)"
 		}
 
 		/**
@@ -572,7 +598,7 @@ extension Guide {
 			switch self {
 			case .windowsUsers:
 				.newMacOwners
-			case .newMacOwners, .keyboardShortcuts:
+			case .newMacOwners, .keyboardShortcuts, .annoyances:
 				nil
 			}
 		}
@@ -588,6 +614,8 @@ extension Guide {
 				"Got a new Mac? These short guides show the settings that most people change first, like showing hidden files, with the built-in way and an app for the task."
 			case .keyboardShortcuts:
 				"The built-in keyboard shortcuts of the Mac that the guides show, each with its task. Each guide also shows an app that does more."
+			case .annoyances:
+				"Does your Mac do things that you did not ask for? These short guides show how to stop them, with an app or without one."
 			}
 		}
 
@@ -622,14 +650,14 @@ extension Guide {
 				| Ctrl in shortcuts, like Ctrl+C | ++Command++, like ++Command+C++ |
 				| Alt | ++Option++ |
 				| Enter | ++Return++ <guide:open-files-with-enter-finder-mac> |
-				| Backspace | ++Delete++, and ++Fn+Delete++ to delete forward <guide:backspace-go-back-mac> |
+				| Backspace | ++⌫++, and ++Fn+⌫++ to delete forward <guide:backspace-go-back-mac> |
 				| Ctrl+X to cut a file | Copy with ++Command+C++, then move with ++Option+Command+V++ <guide:cut-and-paste-files-mac> |
-				| Delete to delete a file | ++Command+Delete++ moves it to the Trash <guide:delete-files-delete-key-mac> |
+				| Delete to delete a file | ++Command+⌫++ moves it to the Trash <guide:delete-files-delete-key-mac> |
 				| Ctrl+Alt+Delete to force quit | ++Option+Command+Esc++\(tagIfPublished("force-quit-app-mac")) |
 				"""
 
 				return .list(guides, introTable: table)
-			case .newMacOwners:
+			case .newMacOwners, .annoyances:
 				return .list(guides)
 			case .keyboardShortcuts:
 				// By task, so a visitor finds a task in the alphabet.

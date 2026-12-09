@@ -88,40 +88,44 @@ const ratio = (name, maximum = maximumRatio) => Math.min(...[path, lastPart].map
 		: editDistance(input, name) / length;
 }));
 
-// The last parts that several pages have, like `release-notes` of `/shortcutie/release-notes` and `/supercharge/release-notes`. They do not say which page the visitor meant.
-const sharedLastParts = new Set(Object.entries(Object.groupBy(paths, candidate => candidate.split('/').at(-1).toLowerCase())).filter(([, group]) => group.length > 1).map(([part]) => part));
-
-const candidates = paths.map(candidate => {
-	const name = candidate.slice(1).toLowerCase();
-	const nameLastPart = name.split('/').at(-1);
-	const sharesWords = sharesWord(name);
-
-	return {
-		path: candidate,
-		sharesWord: sharesWords,
-		// Shared words can qualify at any distance, so compare those candidates without a threshold.
-		ratio: ratio(name, sharesWords ? Number.POSITIVE_INFINITY : maximumRatio),
-		// The last part of the page alone too, so `/faq` finds `/apps/faq`, but not a last part of several pages, so `/dato/release-notes` does not find `/shortcutie/release-notes`.
-		lastPartRatio: sharedLastParts.has(nameLastPart) ? Number.POSITIVE_INFINITY : ratio(nameLastPart),
-	};
-});
-
-// The path of the candidate with the lowest ratio, the first of them when several have it.
-const lowest = (entries, ratioOf) => entries.toSorted((first, second) => ratioOf(first) - ratioOf(second)).at(0)?.path;
-
 /*
 Only close matches, like a typo or a missing letter: at most 3 edits in 10 characters, or a page that shares a word. A name of 3 characters, like `now`, must match exactly, so `/how` and `/new` suggest nothing.
 
 For a request of one part, the page with that last part comes first, so `/shortcuts` finds `/apps/shortcuts`, not `/shortcutie`, which is only close. Not for more parts, so `/dato/privacy` finds `/dato/privacy-policy`, not `/privacy`. Then a page that shares a word, and of those, the closest, so `/privacy-policy` finds `/privacy`, not `/aiko/privacy-policy`. Then a page whose whole path is close, and then a page whose last part is close, so `/apps/dato` finds `/dato`, not `/apps/macos`.
 */
+function closestPath() {
+	// The last parts that several pages have, like `release-notes` of `/shortcutie/release-notes` and `/supercharge/release-notes`. They do not say which page the visitor meant.
+	const sharedLastParts = new Set(Object.entries(Object.groupBy(paths, candidate => candidate.split('/').at(-1).toLowerCase())).filter(([, group]) => group.length > 1).map(([part]) => part));
+
+	const candidates = paths.map(candidate => {
+		const name = candidate.slice(1).toLowerCase();
+		const nameLastPart = name.split('/').at(-1);
+		const sharesWords = sharesWord(name);
+
+		return {
+			path: candidate,
+			sharesWord: sharesWords,
+			// Shared words can qualify at any distance, so compare those candidates without a threshold.
+			ratio: ratio(name, sharesWords ? Number.POSITIVE_INFINITY : maximumRatio),
+			// The last part of the page alone too, so `/faq` finds `/apps/faq`, but not a last part of several pages, so `/dato/release-notes` does not find `/shortcutie/release-notes`.
+			lastPartRatio: sharedLastParts.has(nameLastPart) ? Number.POSITIVE_INFINITY : ratio(nameLastPart),
+		};
+	});
+
+	// The path of the candidate with the lowest ratio, the first of them when several have it.
+	const lowest = (entries, ratioOf) => entries.toSorted((first, second) => ratioOf(first) - ratioOf(second)).at(0)?.path;
+
+	return (parent === '' ? candidates.find(candidate => candidate.lastPartRatio === 0)?.path : undefined)
+		?? lowest(candidates.filter(candidate => candidate.sharesWord), candidate => candidate.ratio)
+		?? lowest(candidates.filter(candidate => candidate.ratio <= maximumRatio), candidate => candidate.ratio)
+		?? lowest(candidates.filter(candidate => candidate.lastPartRatio <= maximumRatio), candidate => candidate.lastPartRatio);
+}
+
 const suggestion = (labels.has(normalizedPath) ? normalizedPath : undefined)
 	?? helpPath()
 	// A name of a device, like `/apps/ipad` or `/mac`, finds the page of its platform, not a path that is only close, like `/apps/paid`.
 	?? (Object.hasOwn(platformPaths, path) ? platformPaths[path] : undefined)
-	?? (parent === '' ? candidates.find(candidate => candidate.lastPartRatio === 0)?.path : undefined)
-	?? lowest(candidates.filter(candidate => candidate.sharesWord), candidate => candidate.ratio)
-	?? lowest(candidates.filter(candidate => candidate.ratio <= maximumRatio), candidate => candidate.ratio)
-	?? lowest(candidates.filter(candidate => candidate.lastPartRatio <= maximumRatio), candidate => candidate.lastPartRatio)
+	?? closestPath()
 	// A page in the folder of a page that does not exist, like `/dato/release-notes`, finds the page, also of an archived app.
 	?? paths.find(candidate => candidate === `/${path.split('/')[0]}`);
 

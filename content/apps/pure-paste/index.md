@@ -13,6 +13,7 @@ hasNoNetworkAccess: true
 sharedQuestions: [
 	'backup-settings'
 	'tracking-parameters'
+	'menu-bar-controlling-other-apps-indicator'
 ]
 olderVersions: [
 	{
@@ -115,6 +116,10 @@ You may also have disabled the “Show menu bar icon” setting, which hides the
 - Verify that Pure Paste actually cleared formatting by using my [Pasteboard Viewer](/pasteboard-viewer). If you see the item `com.sindresorhus.Pure-Paste.hasRun` in the sidebar, Pure Paste worked. Any remaining formatting is added by the app you paste into. Some apps do this even for plain text.
 - [More troubleshooting steps…](/apps/faq#app-problem)
 
+### The app says it needs “System & App Protection Override” access {#system-access}
+
+Pure Paste needs this access to paste for you when you use a keyboard shortcut to clear formatting and paste. On macOS 27.3 and later, macOS no longer asks for this access, so you must add the app yourself. [Follow these steps](/apps/faq#device-control-access), and choose “Override System Protections”, not specific apps.
+
 ### How is it different from Maccy? {#maccy}
 <!-- @faq.compares Maccy -->
 
@@ -180,9 +185,9 @@ If you work for Apple or want to help out by duplicating my reports, see:
 
 Pure Paste works by modifying the clipboard. Office hides most of the “Paste Options” actions if the clipboard is modified.
 
-The solution is to either:
-1. Exclude the Office apps in the Pure Paste settings.
-1. Turn off “Automatically clear formatting” and instead set a keyboard shortcut in the settings. That way the clipboard stays unmodified until you use the keyboard shortcut to clear & paste.
+The solution is to do one of these:
+- Exclude the Office apps in the Pure Paste settings.
+- Turn off “Automatically clear formatting” and instead set a keyboard shortcut in the settings. That way the clipboard stays unmodified until you use the keyboard shortcut to clear & paste.
 
 ### Tables are not preserved when I copy-paste in Word {#word-tables}
 
@@ -210,9 +215,9 @@ There is a [problem with Google Docs](https://webapps.stackexchange.com/question
 
 Pure Paste clears formatting by replacing the clipboard with a plain text version (this is the only reliable way to clear formatting). However, some apps store metadata on the clipboard, and in this specific case, these apps store the formula as metadata in the clipboard, which is then lost. There is no reliable way to detect this.
 
-The solution is to either:
-1. Skip clearing formatting for just this copy: press and release ++Option++, and then press ++Command+C++.
-1. Exclude the app in the Pure Paste settings.
+The solution is to do one of these:
+- Skip clearing formatting for just this copy: press and release ++Option++, and then press ++Command+C++.
+- Exclude the app in the Pure Paste settings.
 
 ### The exclude setting does not work {#the-exclude-setting-does-not-work}
 

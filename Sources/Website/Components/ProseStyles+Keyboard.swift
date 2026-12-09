@@ -7,14 +7,14 @@ extension ProseStyles {
 	private static let keyEdgeColor = Color.lightDark(.gray(300), .white.opacity(0.15))
 
 	/**
-	Keys, like ⌘ and K, with a line at the bottom, like a key cap. The colors are see-through in dark mode, so the keys look the same on the page and on cards. A `<kbd>` with keys in it is a shortcut (``keyboardShortcutStyle``), not a key.
+	Keys, like ⌘ and K, with a line at the bottom, like a key cap. The fill is see-through, so a key on a card or in a box of tips takes the tint of the box, like inline code. A `<kbd>` with keys in it is a shortcut (``keyboardShortcutStyle``), not a key.
 	*/
 	static let keyboardKeys = Style()
 		.nested("kbd:not(:has(kbd))") {
 			$0
 				.inherits(.fontFamily)
 				.font(size: .em(0.8))
-				.background(.gray(50), dark: .white.opacity(0.06))
+				.background(.white.opacity(0.6), dark: .white.opacity(0.06))
 				.color(.bodyText)
 				.border(keyEdgeColor)
 				.shadow(BoxShadow(y: .pixels(-1), color: keyEdgeColor, isInset: true))

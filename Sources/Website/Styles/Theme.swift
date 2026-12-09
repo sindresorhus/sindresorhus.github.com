@@ -56,9 +56,9 @@ enum Palette: String, CaseIterable, Sendable {
 		case .amber:
 			[50: .oklch(lightness: .percent(98.7), chroma: 0.022, hue: .degrees(95.277)), 100: .oklch(lightness: .percent(96.2), chroma: 0.059, hue: .degrees(95.617)), 200: .oklch(lightness: .percent(92.4), chroma: 0.12, hue: .degrees(95.746)), 300: .oklch(lightness: .percent(87.9), chroma: 0.169, hue: .degrees(91.605)), 400: .oklch(lightness: .percent(82.8), chroma: 0.189, hue: .degrees(84.429)), 600: .oklch(lightness: .percent(66.6), chroma: 0.179, hue: .degrees(58.318)), 700: .oklch(lightness: .percent(55.5), chroma: 0.163, hue: .degrees(48.998)), 800: .oklch(lightness: .percent(47.3), chroma: 0.137, hue: .degrees(46.201)), 900: .oklch(lightness: .percent(41.4), chroma: 0.112, hue: .degrees(45.904)), 950: .oklch(lightness: .percent(27.9), chroma: 0.077, hue: .degrees(45.635))]
 		case .orange:
-			[100: .oklch(lightness: .percent(95.4), chroma: 0.038, hue: .degrees(75.164)), 200: .oklch(lightness: .percent(90.1), chroma: 0.076, hue: .degrees(70.697))]
+			[100: .oklch(lightness: .percent(95.4), chroma: 0.038, hue: .degrees(75.164)), 200: .oklch(lightness: .percent(90.1), chroma: 0.076, hue: .degrees(70.697)), 300: .oklch(lightness: .percent(83.7), chroma: 0.128, hue: .degrees(66.29))]
 		case .teal:
-			[100: .oklch(lightness: .percent(95.3), chroma: 0.051, hue: .degrees(180.801)), 200: .oklch(lightness: .percent(91), chroma: 0.096, hue: .degrees(180.426))]
+			[100: .oklch(lightness: .percent(95.3), chroma: 0.051, hue: .degrees(180.801)), 200: .oklch(lightness: .percent(91), chroma: 0.096, hue: .degrees(180.426)), 300: .oklch(lightness: .percent(85.5), chroma: 0.138, hue: .degrees(181.071))]
 		case .sky:
 			[100: .oklch(lightness: .percent(95.1), chroma: 0.026, hue: .degrees(236.824)), 200: .oklch(lightness: .percent(90.1), chroma: 0.058, hue: .degrees(230.902))]
 		case .indigo:
@@ -495,6 +495,11 @@ enum TextStyle {
 	case title3
 
 	/**
+	The title of a part of a section, like a level 3 heading in prose, or of a large card.
+	*/
+	case title4
+
+	/**
 	The title of a card.
 	*/
 	case headline
@@ -524,9 +529,12 @@ enum TextStyle {
 		case .title:
 			(.clamp(.rootEm(1.875), .viewportWidth(4), .rootEm(2.5)), 1.08, .bold, .em(-0.026))
 		case .sectionTitle:
-			(.rootEm(1.875), 1.15, .bold, .em(-0.025))
+			// 1.5 rem on phones, so “Frequently Asked Questions” fits on one line, and the full size from about 500 px.
+			(.clamp(.rootEm(1.5), .viewportWidth(6), .rootEm(1.875)), 1.15, .bold, .em(-0.025))
 		case .title3:
 			(.rootEm(1.5), 1.3333, .bold, .em(-0.02))
+		case .title4:
+			(.rootEm(1.375), 1.3, .semibold, .em(-0.015))
 		case .headline:
 			(.rootEm(1.1875), 1.3, .semibold, .em(-0.01))
 		case .lead:
@@ -567,7 +575,7 @@ enum TextStyle {
 		switch self {
 		case .largeTitle, .title, .sectionTitle:
 			.em(0.08)
-		case .title3, .headline, .lead, .body, .caption:
+		case .title3, .title4, .headline, .lead, .body, .caption:
 			nil
 		}
 	}
@@ -617,6 +625,16 @@ extension Style {
 		}
 
 		return style
+	}
+
+	/**
+	The faint edge of a card, with the light at the top in dark mode, and the separator color with more contrast. It is one shadow, so a style that sets its own shadow replaces all of it.
+	*/
+	func cardEdge() -> Self {
+		shadow(.edge(.cardEdge), .cardTopLight)
+			.media(.moreContrast) {
+				$0.shadow(.edge(.separator))
+			}
 	}
 
 	/**
@@ -720,6 +738,11 @@ extension Breakpoint {
 	The width where prose (``Style/ColumnWidth/prose``, 48rem) has the space of the page at its sides (``LengthPercentage/pageGutter``), so its boxes can hang into that space and still keep it from the edges of the screen (816px). See ``Style/widerThanProse()``.
 	*/
 	static let proseWithGutters = Self(minimumWidthInRem: 51)
+
+	/**
+	The width where prose has the space at its sides for the numbers of steps, so the circles and the icons of the headings above them hang into it and the text of the steps starts where the paragraphs start, and for the link of a heading before the icon (896px). See ``StepListStyles``.
+	*/
+	static let proseWithHangingSteps = Self(minimumWidthInRem: 56)
 
 	/**
 	A tablet in landscape, or a small laptop (1024px).
@@ -1168,10 +1191,7 @@ extension Style {
 		let style = background(.card)
 			.cornerRadius(.cardRadius)
 			// In dark mode, the top edge catches a little light, like the glass of the primary button. It is in the same shadow, so a style that sets its own shadow replaces it too.
-			.shadow(.edge(.cardEdge), .cardTopLight)
-			.media(.moreContrast) {
-				$0.shadow(.edge(.separator))
-			}
+			.cardEdge()
 
 		guard isInteractive else {
 			return style
@@ -1239,6 +1259,8 @@ extension Style {
 			.overscrollBehavior(horizontal: .contain)
 			.font(size: ProseStyles.smallTextSize, lineHeight: 1.5)
 			.fontWeight(.regular)
+			// Keep opening quotes in code from hanging into the preceding space.
+			.hangingPunctuation([])
 			// Code is often indented with tabs, which are 8 spaces wide by default.
 			.declaration(raw: .tabSize, 4)
 			.color(.gray(200))
@@ -1442,6 +1464,27 @@ extension Style {
 	func plainCard() -> Self {
 		padding(.cardPadding)
 			.cardSurface(isInteractive: false)
+	}
+
+	/**
+	A small card that is a link, with an icon next to a short name, like a card of the release notes on the feeds page or a shared shortcut (``ShortcutCard``).
+	*/
+	func compactCard() -> Self {
+		// A compact card has the corners of a box, so they are parallel to the corners of the icon, which is close to the edge.
+		cardSurface()
+			.cornerRadius(.boxRadius)
+			.hstack(alignment: .center, spacing: .rootEm(0.75))
+			.padding(.rootEm(0.75))
+	}
+
+	/**
+	The link of a row of a list, like a commit on the now page or an npm package: each row is one link, so its name does not need the underline of a link in text, which would make the list a stack of underlines. It has the weight of a title, and the color of links under the pointer.
+	*/
+	func rowLink() -> Self {
+		noUnderline()
+			.fontWeight(.semibold)
+			.color(.primaryText)
+			.hoverColor(.link)
 	}
 
 	/**

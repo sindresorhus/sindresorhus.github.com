@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Markdown
+import Network
 import RegexBuilder
 import SiteKit
 import SOML
@@ -24,7 +25,7 @@ extension SiteContent {
 		let contentFiles = documents.map(\.file) + [sharedQuestions.file].compactMap(\.self)
 
 		// The text of the drafts of the preview of `website serve` is checked too, so a draft is not written blind (``drafts``).
-		let draftFiles = drafts.preview.map { $0.apps.map(\.file) + $0.posts.map(\.file) + $0.guides.map(\.guide.file) } ?? []
+		let draftFiles = drafts.filesToCheckInPreview
 		let checkedTextFiles = textFiles.map { textFiles in
 			(contentFiles + draftFiles).filter { file in
 				textFiles.contains(where: file.url.isSameFileOrInside)
@@ -35,6 +36,7 @@ extension SiteContent {
 			("Check App Store data", appStoreWarnings),
 			("Check Gumroad prices", gumroadWarnings),
 			("Check open source projects", openSourceProjectWarnings),
+			("Check open source summaries", openSourceSummaryWarnings),
 			("Check introductions", introductionWarnings),
 			("Check media", { mediaWarnings(published: published) }),
 			("Check shared answers", sharedAnswerWarnings),
@@ -50,6 +52,7 @@ extension SiteContent {
 			("Check social cards", socialCardWarnings),
 			("Check content file names", ignoredContentFileWarnings),
 			("Check published site", { publishedSiteWarnings(published: published, routes: routes, onlyContentFiles: textFiles) }),
+			("Check text fragments", { textFragmentWarnings(published: published, routes: routes) }),
 			("Check duplicate titles and descriptions", { duplicateMetadataWarnings(published: published, routes: routes) }),
 			("Check guide steps", sameGuideStepsWarnings),
 			("Check free apps in guides", freePaidAppWarnings),
@@ -165,15 +168,19 @@ extension SiteContent {
 			contentFiles.map { CheckedText(body: $0) }
 		}
 
-		// The feedback notes of the apps are Markdown in the frontmatter. The lines of a block string are the lines of the file, so their problems are at their lines.
-		let feedbackNotes = apps.compactMap { app in
-			app.frontmatter.feedbackNote.map { CheckedText(file: app.file, parsing: $0, at: [App.Frontmatter.CodingKeys.feedbackNote]) }
+		// The notes of the apps are Markdown in the frontmatter. The lines of a block string are the lines of the file, so their problems are at their lines.
+		let notes = apps.flatMap { app in
+			[
+				app.frontmatter.privacyNote.map { CheckedText(file: app.file, parsing: $0, at: [App.Frontmatter.CodingKeys.privacyNote]) },
+				app.frontmatter.feedbackNote.map { CheckedText(file: app.file, parsing: $0, at: [App.Frontmatter.CodingKeys.feedbackNote]) },
+			]
+			.compactMap(\.self)
 		}
 
 		// Only the texts of the checked files.
 		let checkedURLs = Set(contentFiles.map(\.url))
 		let isChecked = { (text: CheckedText) in checkedURLs.contains(text.file.url) }
-		let files = bodies + feedbackNotes.filter(isChecked)
+		let files = bodies + notes.filter(isChecked)
 
 		// The titles and descriptions are the text of search results and social cards, and the other prose of the frontmatter is on the pages too (``DocumentFrontmatter/proseTexts``), so their spelling is checked too, at the line of their key. They are plain text, so only the spelling checks read them.
 		let frontmatterTexts = documents.flatMap { document in
@@ -201,7 +208,7 @@ extension SiteContent {
 
 		// The warnings of each file together.
 		for (file, fileUnknownWords) in zip(spelling, unknownWords) {
-			warnings += file.repeatedWords + fileUnknownWords
+			warnings += file.wordWarnings + fileUnknownWords
 		}
 
 		return (warnings, steps)
@@ -320,11 +327,29 @@ extension SiteContent {
 					warnings.append(warning("is archived on GitHub. Remove it from the page, or unarchive the repo."))
 				}
 
-				if repository.language != project.language?.rawValue {
+				if repository.language != project.language?.gitHubName {
 					warnings.append(warning("has the language \(repository.language.map { "`\($0)`" } ?? "none") on GitHub, but \(project.language.map { "`\($0.rawValue)`" } ?? "none") on the page. Fix its `language`."))
 				}
 
 				return warnings
+			}
+		}
+	}
+
+	/**
+	Wrong word forms in the summaries of the projects of the open source page (``Swift/String/wrongWordFormMessages``), as the summaries are not in a Markdown file, which the checks of the text read. Each warning is at the line of its project.
+	*/
+	private func openSourceSummaryWarnings() -> [Warning] {
+		OpenSourceProject.Group.allCases.flatMap { group in
+			openSourceProjects.projects(of: group).enumerated().flatMap { index, project in
+				project.summary.wrongWordFormMessages.map { message in
+					openSourceFile.warning(
+						.wrongWordForm,
+						at: group,
+						index: index,
+						message
+					)
+				}
 			}
 		}
 	}
@@ -607,7 +632,7 @@ extension SiteContent {
 	*/
 	private func linkWarnings(in files: [MarkdownFile]) -> [Warning] {
 		// Before the loop, as Swift parses a regex literal each time the code runs.
-		let urlPattern = /https?:\/\/[^\s'"<>)\]`]+/
+		let urlPattern = /(?i:https?):\/\/(?:\[[^\]\s]+\])?[^\s'"<>)\]`]*/
 		let inlineCode = /`[^`]*`/
 		let trackingParameters: Set = ["fbclid", "gclid", "si"]
 		let localHosts: Set = ["localhost", "127.0.0.1"]
@@ -616,26 +641,31 @@ extension SiteContent {
 		for file in files {
 			for (line, text) in file.numberedLines {
 				for match in text.replacing(inlineCode, with: "").matches(of: urlPattern) {
-					let components = URLComponents(string: String(match.output))
+					guard
+						let components = URLComponents(string: String(match.output)),
+						let host = components.url?.host()?.lowercased()
+					else {
+						continue
+					}
 
 					if
-						components?.scheme == "http",
-						!localHosts.contains(components?.host ?? "")
+						components.scheme?.lowercased() == "http",
+						!localHosts.contains(host.trimmingCharacters(in: CharacterSet(charactersIn: "."))),
+						IPv6Address(host) != .loopback
 					{
 						warnings.append(file.warning(.insecureLink, line: line, "The link \(match.output) uses `http://`. Use `https://` when the site supports it."))
 					}
 
 					// A shared link, like `https://www.dropbox.com/scl/fi/…`, opens a web page without `raw=1` or `dl=1`.
 					if
-						let components,
-						["www.dropbox.com", "dropbox.com"].contains(components.host),
+						["www.dropbox.com", "dropbox.com"].contains(host),
 						components.path.hasPrefix("/scl/") || components.path.hasPrefix("/s/"),
 						!(components.queryItems ?? []).contains(where: { ["raw", "dl"].contains($0.name) && $0.value == "1" })
 					{
 						warnings.append(file.warning(.dropboxPreviewLink, line: line, "The Dropbox link \(match.output) opens the preview page of the file, not the file. Add `raw=1`."))
 					}
 
-					let names = components?.queryItems?.map(\.name) ?? []
+					let names = components.queryItems?.map(\.name) ?? []
 
 					guard let name = names.first(where: { $0.hasPrefix("utm_") || trackingParameters.contains($0) }) else {
 						continue
@@ -726,10 +756,13 @@ extension SiteContent {
 	Also these downloads whose file name has another macOS version than their `macOS`, like `Velja.2.0.14.-.macOS.13.zip` for macOS 14, as a user would get a build for another macOS. A file name without “macOS” and a number is not checked.
 
 	Also these downloads and the trial when the file name starts with the title of another app and not with the title of its own app, like `Dato-5.8.4-trial.zip` for Velja, as from a copied frontmatter. Only the letters and digits count, in any case. A file name with no title of an app is not checked.
+
+	Also a trial whose file name has an older version than the app in its store, like `Dato-5.8.3-trial.zip` for version 5.8.4, as each update needs a new trial by hand, and a buyer should not try a build without the newest features. A trial without a version in its file name, and an app whose store data did not load, are not checked.
 	*/
 	private func downloadVersionWarnings() -> [Warning] {
 		// Before the loop, as Swift parses a regex literal each time the code runs.
 		let versionPattern = /\d+(?:\.\d+)+/
+		let trialVersionPattern = /-(\d+(?:\.\d+)+)-trial/
 		// Like `13` in `Velja.2.0.14.-.macOS.13.zip`, `10.15` in `Dato.1.0.-.macOS.10.15.zip`, or `15` in `Velja-3.0.1-macOS-15-1770405022.zip`.
 		let macOSPattern = /macos[^0-9a-z]?(\d+(?:\.\d+)?)/.ignoresCase()
 		var warnings = [Warning]()
@@ -750,6 +783,14 @@ extension SiteContent {
 				[(url: url, key: .trial)]
 			} else {
 				[]
+			}
+
+			if
+				let trialVersion = trialFiles.first?.url.value.lastPathComponent.firstMatch(of: trialVersionPattern).map({ String($0.output.1) }),
+				let version = listing(of: app).version,
+				trialVersion.compare(version, options: .numeric) == .orderedAscending
+			{
+				warnings.append(app.warning(.oldTrial, at: .trial, "The trial is version \(trialVersion), but the app is version \(version). Upload a new trial."))
 			}
 
 			for file in downloads.map({ (url: $0.url, key: $0.key) }) + trialFiles {
@@ -995,6 +1036,13 @@ extension SiteContent {
 		}
 
 		/**
+		A warning at the line of the Markdown in the file.
+		*/
+		func warning(_ kind: Warning.Kind, at markup: any Markup, _ message: String) -> Warning {
+			file.warning(kind, line: line(of: markup), message)
+		}
+
+		/**
 		The markup of the kind anywhere in the Markdown, like every text, in the order of the file.
 		*/
 		func descendants<Kind: Markup>(_ kind: Kind.Type) -> [Kind] {
@@ -1016,7 +1064,7 @@ extension SiteContent {
 					return nil
 				}
 
-				return text.file.warning(.pastScheduledBlock, line: text.line(of: directive), "The last day of the `@Scheduled` block was \(SOML.Value.date(arguments.until.date)), so the page does not show it again. Remove it, or give it new dates.")
+				return text.warning(.pastScheduledBlock, at: directive, "The last day of the `@Scheduled` block was \(SOML.Value.date(arguments.until.date)), so the page does not show it again. Remove it, or give it new dates.")
 			}
 		}
 	}
@@ -1027,7 +1075,7 @@ extension SiteContent {
 	private func scheduledDayWarnings(in files: [CheckedText]) -> [Warning] {
 		// Before the loop, as Swift parses a regex literal each time the code runs.
 		let monthAndDay = /\b([A-Z][a-z]+) (\d{1,2})\b/
-		let months = Set(Calendar.site.monthSymbols)
+		let months = Calendar.site.monthSymbols
 
 		return files.flatMap { text in
 			text.descendants(BlockDirective.self).flatMap { directive -> [Warning] in
@@ -1036,20 +1084,28 @@ extension SiteContent {
 					return []
 				}
 
-				let firstDate = arguments.from.date.foundationDate
-				let lastDate = arguments.until.date.foundationDate
-				let days = sequence(first: firstDate) { Calendar.site.date(byAdding: .day, value: 1, to: $0) }
-					.prefix(while: { $0 <= lastDate })
-					.map { $0.formatted(.siteDayWithoutYear) }
+				let firstDate = arguments.from.date
+				let lastDate = arguments.until.date
+				let years = firstDate.year...lastDate.year
 				let namedDays = directive.descendants(of: Markdown.Text.self).flatMap { textNode in
-					textNode.string.matches(of: monthAndDay)
-						.filter { months.contains(String($0.1)) }
-						.map { "\($0.1) \($0.2)" }
+					textNode.string.matches(of: monthAndDay).compactMap { match -> (label: String, month: Int, day: Int)? in
+						guard
+							let month = months.firstIndex(of: String(match.1)),
+							let day = Int(match.2)
+						else {
+							return nil
+						}
+
+						return ("\(match.1) \(match.2)", month + 1, day)
+					}
 				}
 
-				return namedDays.uniqued(by: \.self)
-					.filter { !days.contains($0) }
-					.map { text.file.warning(.scheduledDayOutsideDates, line: text.line(of: directive), "The text of the `@Scheduled` block says “\($0)”, but the block shows from \(firstDate.formatted(.siteDayWithoutYear)) through \(lastDate.formatted(.siteDayWithoutYear)). Change the text or the dates.") }
+				// Compare calendar dates instead of formatting every day of the schedule.
+				return namedDays.uniqued(by: \.label)
+					.filter { value in
+						!years.lazy.compactMap { SOML.Date(year: $0, month: value.month, day: value.day) }.contains(where: arguments.contains)
+					}
+					.map { text.warning(.scheduledDayOutsideDates, at: directive, "The text of the `@Scheduled` block says “\($0.label)”, but the block shows from \(firstDate.foundationDate.formatted(.siteDayWithoutYear)) through \(lastDate.foundationDate.formatted(.siteDayWithoutYear)). Change the text or the dates.") }
 			}
 		}
 	}
@@ -1081,7 +1137,7 @@ extension SiteContent {
 					return nil
 				}
 
-				return text.file.warning(.featureLabelInTitle, line: text.line(of: directive), "The title “\(arguments.title)” already has the label “\(label)”. Remove the label, or make the title about what the feature does for the visitor.")
+				return text.warning(.featureLabelInTitle, at: directive, "The title “\(arguments.title)” already has the label “\(label)”. Remove the label, or make the title about what the feature does for the visitor.")
 			}
 		}
 	}
@@ -1235,7 +1291,7 @@ extension SiteContent {
 				}
 
 				for block in blocks where proseText(block).contains(phrases) {
-					warnings.append(guide.file.warning(.freePaidApp, line: text.line(of: block), message))
+					warnings.append(text.warning(.freePaidApp, at: block, message))
 				}
 			}
 		}
@@ -1265,12 +1321,16 @@ extension SiteContent {
 
 	/**
 	Keyboard shortcuts written as plain text, like “Command+N” or “Option-Command-V”, which a page shows as keys when they are written as `++Command+N++`, and clicks with a modifier written as plain text, like “Control-click” or “Option-right-click”, which the site writes with the key as a key cap, like `++Control++-click`. Only a modifier, then `+` or `-`, then a key is a shortcut, so “Shift-click” is a click, not a shortcut. Shortcuts that are already written as keys, headings, and link texts are left out, as a shortcut is not shown as keys in a heading or a link, and the text of a raw `<kbd>` has its own warning.
+
+	Also a modifier written as a key with “ + ” and a word after it, like `++Option++ + click`, which the site writes with a hyphen, and a slash right between two shortcuts, like `++Return++/++Esc++`, which touches both, so they look like one.
 	*/
 	private func plainTextShortcutWarnings(in files: [CheckedText]) -> [Warning] {
 		// Before the loop, as Swift parses a regex literal each time the code runs.
 		let modifiers = KeyboardKey.Modifier.allCases.map(\.rawValue).joined(separator: "|")
 		let shortcut = try! Regex(#"\b(?:(?:\#(modifiers))[+-])+(?:F\d{1,2}|Return|Enter|Space|Tab|Esc|Delete|Plus|Home|End|[A-Z0-9])\b"#, as: Substring.self)
 		let modifierClick = try! Regex(#"\b(\#(modifiers))-((?:[a-z]+-)?click[a-z]*)"#, as: (Substring, Substring, Substring).self)
+		// Like “ + click” after `++Option++`.
+		let wordAfterKey = /\s\+\s(\p{L}+)/
 		var warnings = [Warning]()
 
 		for text in files {
@@ -1284,16 +1344,28 @@ extension SiteContent {
 					continue
 				}
 
+				for keys in textNode.string.matches(of: Substring.keyboardShortcut) {
+					let textAfterKeys = textNode.string[keys.range.upperBound...]
+
+					if let match = textAfterKeys.prefixMatch(of: wordAfterKey) {
+						warnings.append(text.warning(.plainTextModifierClick, at: textNode, "Write “\(keys.output.0)\(match.output.0)” as `\(keys.output.0)-\(match.output.1.lowercased())`, like the other clicks with a modifier. Write a shortcut with all its keys in one pair of `++`, like `++Option+Space++`."))
+					}
+
+					if textAfterKeys.hasPrefix("/++") {
+						warnings.append(text.warning(.shortcutSlash, at: textNode, "Write the slash after `\(keys.output.0)` with a space on both sides, like `++Return++ / ++Esc++`, so the two shortcuts do not look like one."))
+					}
+				}
+
 				// A shortcut that is already written as keys, like `++Command+N++`, is text of the parsed Markdown too.
 				let string = textNode.string.replacing(Substring.keyboardShortcut, with: " ")
 
 				for match in string.matches(of: shortcut) {
 					let corrected = KeyboardKey.correctedShortcut(String(match.output).replacing("-", with: "+"))
-					warnings.append(text.file.warning(.plainTextShortcut, line: text.line(of: textNode), "Write the keyboard shortcut “\(match.output)” as `++\(corrected)++`, so the page shows its keys."))
+					warnings.append(text.warning(.plainTextShortcut, at: textNode, "Write the keyboard shortcut “\(match.output)” as `++\(corrected)++`, so the page shows its keys."))
 				}
 
 				for match in string.matches(of: modifierClick) {
-					warnings.append(text.file.warning(.plainTextModifierClick, line: text.line(of: textNode), "Write “\(match.output.0)” as `++\(match.output.1)++-\(match.output.2)`, like the other clicks with a modifier, so the page shows the key."))
+					warnings.append(text.warning(.plainTextModifierClick, at: textNode, "Write “\(match.output.0)” as `++\(match.output.1)++-\(match.output.2)`, like the other clicks with a modifier, so the page shows the key."))
 				}
 			}
 		}
@@ -1327,7 +1399,8 @@ extension SiteContent {
 
 		for text in files {
 			for textNode in text.descendants(Markdown.Text.self) {
-				let string = textNode.string
+				// The keys of a shortcut are not Markdown, like the backtick of ``++Command+`++``.
+				let string = textNode.string.replacing(Substring.keyboardShortcut, with: " ")
 				var messages = mistakes.filter { string.contains($0.0) }.map(\.1)
 
 				// The ID of a heading is in its text.
@@ -1352,7 +1425,7 @@ extension SiteContent {
 					messages.append("The text has a `*` right next to italic or bold text, like from `**text*`, so the page shows the asterisk. Close the emphasis with the same number of asterisks that open it.")
 				}
 
-				warnings += messages.map { text.file.warning(.rawMarkdown, line: text.line(of: textNode), $0) }
+				warnings += messages.map { text.warning(.rawMarkdown, at: textNode, $0) }
 
 				let ancestors = sequence(first: textNode as any Markup, next: \.parent)
 
@@ -1361,7 +1434,7 @@ extension SiteContent {
 					let url = string.firstMatch(of: bareURL),
 					!ancestors.contains(where: { $0 is Markdown.Link || $0 is Markdown.Image })
 				{
-					warnings.append(text.file.warning(.bareURL, line: text.line(of: textNode), "The text has the URL \(url.output), which is not a link. Write it as a link, like `[Homebrew](https://brew.sh)`."))
+					warnings.append(text.warning(.bareURL, at: textNode, "The text has the URL \(url.output), which is not a link. Write it as a link, like `[Homebrew](https://brew.sh)`."))
 				}
 
 				// The page shows a menu path in a link, an image, or a note as plain text, also in quotes.
@@ -1370,12 +1443,12 @@ extension SiteContent {
 					!ancestors.contains(where: { $0 is Markdown.Link || $0 is Markdown.Image || $0 is InlineAttributes }),
 					string.replacing(MarkdownTheme.quotedMenuPath, with: "").contains(unquotedMenuPath)
 				{
-					warnings.append(text.file.warning(.unquotedMenuPath, line: text.line(of: textNode), "Write the menu path in one pair of typographic quotes, like “Settings › Events”, so the page keeps each item on one line."))
+					warnings.append(text.warning(.unquotedMenuPath, at: textNode, "Write the menu path in one pair of typographic quotes, like “Settings › Events”, so the page keeps each item on one line."))
 				}
 
 				// The page keeps a range with an en dash on one line (``SiteKit/MarkdownTheme/textHTML(_:)``).
 				for match in string.matches(of: hyphenRange) {
-					warnings.append(text.file.warning(.hyphenRange, line: text.line(of: textNode), "Write the range “\(match.output.1)-\(match.output.2)” with an en dash, like “\(match.output.1)–\(match.output.2)”, so the page keeps it on one line."))
+					warnings.append(text.warning(.hyphenRange, at: textNode, "Write the range “\(match.output.1)-\(match.output.2)” with an en dash, like “\(match.output.1)–\(match.output.2)”, so the page keeps it on one line."))
 				}
 			}
 		}
@@ -1524,7 +1597,7 @@ extension SiteContent {
 						}
 
 						let sentenceText = sentence.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: ".")))
-						warnings.append(text.file.warning(.pastDate, line: text.line(of: textNode), "The text says “\(sentenceText)”, but \(date.day) \(date.month) \(date.year) is over. Update the text."))
+						warnings.append(text.warning(.pastDate, at: textNode, "The text says “\(sentenceText)”, but \(date.day) \(date.month) \(date.year) is over. Update the text."))
 					}
 				}
 			}
@@ -1565,7 +1638,7 @@ extension SiteContent {
 					return nil
 				}
 
-				return text.file.warning(.mentionRepeatsPressQuote, line: text.line(of: link), "The link goes to the article of a press quote of the page, which already links to it. Remove the link.")
+				return text.warning(.mentionRepeatsPressQuote, at: link, "The link goes to the article of a press quote of the page, which already links to it. Remove the link.")
 			}
 		}
 	}
@@ -1585,7 +1658,7 @@ extension SiteContent {
 					return nil
 				}
 
-				return text.file.warning(.joinedLines, line: text.line(of: nextLine), "The line continues the paragraph above it, so the page shows both lines as one paragraph. Add a blank line between them, or join them.")
+				return text.warning(.joinedLines, at: nextLine, "The line continues the paragraph above it, so the page shows both lines as one paragraph. Add a blank line between them, or join them.")
 			}
 		}
 	}
@@ -1627,12 +1700,14 @@ extension SiteContent {
 		return files.flatMap { text in
 			text.descendants(InlineHTML.self)
 				.filter { $0.rawHTML.contains(linkTag) }
-				.map { text.file.warning(.rawLink, line: text.line(of: $0), "Write the link as a Markdown link, like `[Dato](/dato)`, not with `<a>`, so the build checks it.") }
+				.map { text.warning(.rawLink, at: $0, "Write the link as a Markdown link, like `[Dato](/dato)`, not with `<a>`, so the build checks it.") }
 		}
 	}
 
 	/**
 	Link texts that do not say where the link goes, links to the site that are not site paths, links to a heading whose ID comes from its text, feedback links with a product that is not an app of the feedback page, like `/feedback?product=Datto`, remote images without a size and raw images with only one of `width` and `height`, which make the page shift while loading, as an image needs both for its aspect ratio, raw HTML for what Markdown has a syntax for: `<kbd>` for keyboard shortcuts and `<sup>` for platforms, modifier glyphs, like `⌘`, in the text and in code, which a keyboard shortcut writes with the names of its keys, footnotes, which are notes in the content of the site, phrases in straight double quotes, like `"Settings"`, which the site writes with typographic quotes, a straight apostrophe in a word outside typographic quotes, like “folder's”, “e.g.”, and three periods, which the site writes as ’, “like”, and “…”, a bold label alone that ends with a colon, like `**Notes:**`, raw scripts, styles, and Astro attributes, which belong to components, links to Apple with a locale or storefront, a raw block element inside a paragraph, which the HTML parser moves out of it, links to a file of the own page bundle with its site path, which break when its folder is renamed, a line break alone as a spacer, a list item that starts with a bold name and a line break, like `- **Name**\`, which `::` replaces, and a TODO note in a comment, which a draft can have, as the content leaves the drafts out.
+
+	Also a paragraph that is only a link with bold or italic text inside it, which gets neither the look of a label nor of a side note, the name of a control in code or in bold, like `Share` after “tap”, a colon after a bold name, like `**Copy**:`, a numbered list that does not start at 1, as a block that is not indented splits its steps, an item of a long sorted list that is not in its place, the instructions of a company as a sentence link, which a source tag replaces, a link to Apple’s support pages with an old ID, a heading of a page or a blog post that is not in title case, and on an app page, a heading of a common section in another spelling, and a related app in the text.
 
 	Only the `<kbd>` and `<sup>` in the text, and the block elements inside a paragraph, are checked, not the ones in HTML blocks, like a table, where Markdown is not parsed. Raw images, scripts, styles, and links are checked in both. Code blocks are not checked, as they show code. Limitation: the links of the frontmatter are not checked for a locale, which `ContentGuardTests` does.
 	*/
@@ -1671,6 +1746,20 @@ extension SiteContent {
 		]
 		// The elements that close an open paragraph in the HTML parser, which then moves them out of it.
 		let paragraphClosingTag = /(?i)<(address|article|aside|blockquote|dd|details|dialog|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hgroup|hr|li|main|menu|nav|ol|p|pre|search|section|summary|table|ul)\b/
+		// Also in a source tag, like `<source:https://support.apple.com/HT207122>`.
+		let oldAppleSupportLink = /(?i)https?:\/\/support\.apple\.com\/(?:kb\/)?(?:HT|TS|PH)\d+/
+		// The name of a button, a menu item, or an action, like “Edit Actions”, with or without its quotes, but not a symbol, like `…`, or code, like `config.json`.
+		let controlName = /“[^”]+”|\p{Lu}[\p{L}\d ’&-]*…?/
+		let verbBeforeControl = /(?i)\b(?:tap|click|choose|select|press|enable|disable|turn on|turn off|toggle)(?: the)?\s$/
+		let nounAfterControl = /\s(?:action|button|menu|tab)\b/
+		let commonSectionTitles = ["Keyboard shortcuts", "URL scheme", "Command line", "Tips", "Mentions", "Scripting"]
+		let lowercaseTitleWords: Set = ["a", "an", "the", "and", "or", "but", "nor", "for", "of", "on", "to", "in", "with", "from", "at", "by", "as", "vs", "via"]
+		// A word with only small letters, so a name like “macOS” or “package.json” is left out.
+		let lowercaseWord = /\p{Ll}[\p{Ll}’-]*/
+		// Not “…” or an abbreviation, like “etc.”. The tags after the text, like `<guide:example>`, are links with their URL as the text.
+		let itemEndingWithPeriod = /[^.][.!?][)”]?(?:\s+(?:guide|section|source):\S+)*\s*$/
+		let quotedTextOrCode = /“[^”]*”|`[^`]*`/
+		let relatedAppTip = /(?i)\byou (?:may|might) also like\b/
 		// The feedback page has the maintained apps, and its script finds the app by its title or a name of `feedbackNames` in any case, or by its slug (`feedback.js`).
 		let feedbackApps = maintainedApps
 		let feedbackProducts = Set(feedbackApps.flatMap { $0.feedbackLookupNames.map(\.feedbackLookupKey) })
@@ -1678,6 +1767,11 @@ extension SiteContent {
 
 		for text in files {
 			let file = text.file
+			let isAppPage = file.url.isInside(App.directory.fileURL(in: project.root))
+
+			// The app pages and the guides write their headings in sentence case, and the questions of the general FAQ are sentences.
+			let usesTitleCase = file.url.isInside(BlogPost.directory.fileURL(in: project.root))
+				|| (file.url.isInside(MarkdownPage.directory.fileURL(in: project.root)) && file.url != page(.faq)?.file.url)
 
 			// The site paths of the files of the page bundle, like `/blog/issue-bumping/issue-bumping.jpg`.
 			let bundleFilePaths = file.url.isPageBundleIndex ? Set(file.url.deletingLastPathComponent().files.compactMap { project.publicPath(ofContentFile: $0) }) : []
@@ -1693,7 +1787,7 @@ extension SiteContent {
 				}
 
 				let relativeLink = (pathText.split(separator: "/").last ?? "") + (destination?.dropFirst(pathText.count) ?? "")
-				return file.warning(.absoluteBundleLink, line: text.line(of: markup), "Link to the file of the page bundle relatively, like `\(relativeLink)`, not with its site path `\(destination ?? "")`, so the link still works when the folder of the page is renamed.")
+				return text.warning(.absoluteBundleLink, at: markup, "Link to the file of the page bundle relatively, like `\(relativeLink)`, not with its site path `\(destination ?? "")`, so the link still works when the folder of the page is renamed.")
 			}
 
 			// Raw HTML is not parsed, so a regex finds its images. A local image with neither is left out, as it can be a Markdown image, which gets its size from the file.
@@ -1705,7 +1799,7 @@ extension SiteContent {
 
 					if hasWidth != hasHeight {
 						let (present, missing) = hasWidth ? ("width", "height") : ("height", "width")
-						return file.warning(.imageWithoutAspectRatio, line: text.line(of: markup), "The image has `\(present)` but no `\(missing)`, so it has no aspect ratio before it loads, and the page shifts. Add `\(missing)`.")
+						return text.warning(.imageWithoutAspectRatio, at: markup, "The image has `\(present)` but no `\(missing)`, so it has no aspect ratio before it loads, and the page shifts. Add `\(missing)`.")
 					}
 
 					guard
@@ -1715,23 +1809,21 @@ extension SiteContent {
 						return nil
 					}
 
-					return file.warning(.remoteImageWithoutSize, line: text.line(of: markup), "The remote image has no `width` and `height`, so the page shifts while it loads.")
+					return text.warning(.remoteImageWithoutSize, at: markup, "The remote image has no `width` and `height`, so the page shifts while it loads.")
 				}
 			}
 
-			/**
-			The text between a start tag of raw HTML and the next tag, like the keys of `<kbd>Command+C</kbd>`.
-			*/
-			func textAfter(_ html: InlineHTML) -> String? {
-				(html.parent?.child(at: html.indexInParent + 1) as? Markdown.Text)?.string
-			}
+			func appleLinkWarning(_ destination: String, at markup: any Markup) -> Warning? {
+				// Before the locale, as the `kb` of `/kb/HT207122` looks like one.
+				if destination.contains(oldAppleSupportLink) {
+					return text.warning(.oldAppleSupportLink, at: markup, "Apple gave its support articles new numbers. Open \(destination), and write the address that Apple goes to, like `https://support.apple.com/118610`.")
+				}
 
-			func localizedAppleLinkWarning(_ destination: String, at markup: any Markup) -> Warning? {
 				guard destination.isLocalizedAppleLink else {
 					return nil
 				}
 
-				return file.warning(.localizedAppleLink, line: text.line(of: markup), "Link to Apple without the locale or storefront, like `https://apps.apple.com/app/…` or `https://support.apple.com/102426`, so Apple shows the page in the language of the visitor: \(destination)")
+				return text.warning(.localizedAppleLink, at: markup, "Link to Apple without the locale or storefront, like `https://apps.apple.com/app/…` or `https://support.apple.com/102426`, so Apple shows the page in the language of the visitor: \(destination)")
 			}
 
 			// Raw HTML is not parsed, so regexes find its scripts, styles, and links. Comments are notes for the author, which the build leaves out.
@@ -1742,8 +1834,8 @@ extension SiteContent {
 				}
 
 				let html = html.removingHTMLComments
-				let mistakes = rawHTMLMistakes.filter { html.contains($0.0) }.map { file.warning(.rawScriptOrStyle, line: text.line(of: markup), $0.1) }
-				let links = html.matches(of: rawLinkDestination).compactMap { localizedAppleLinkWarning(String($0.1), at: markup) }
+				let mistakes = rawHTMLMistakes.filter { html.contains($0.0) }.map { text.warning(.rawScriptOrStyle, at: markup, $0.1) }
+				let links = html.matches(of: rawLinkDestination).compactMap { appleLinkWarning(String($0.1), at: markup) }
 				return todos + imageWarnings(html, at: markup) + mistakes + links
 			}
 
@@ -1773,14 +1865,27 @@ extension SiteContent {
 					return nil
 				}
 
-				return file.warning(.lineBreakSpacer, line: text.line(of: markup), "A line break (`<br>`) alone is a spacer, but the styles set the space between the blocks of the page. Remove it.")
+				return text.warning(.lineBreakSpacer, at: markup, "A line break (`<br>`) alone is a spacer, but the styles set the space between the blocks of the page. Remove it.")
 			}
 
 			// Each shortcut with its fix, like the warning of a shortcut as plain text.
 			func modifierGlyphWarnings(in string: String, at markup: any Markup) -> [Warning] {
 				string.matches(of: glyphShortcut).map { match in
-					file.warning(.modifierGlyph, line: text.line(of: markup), "Write “\(match.output)” as `++\(KeyboardKey.correctedShortcut(String(match.output)))++`, with the names of its keys, not with modifier glyphs.")
+					text.warning(.modifierGlyph, at: markup, "Write “\(match.output)” as `++\(KeyboardKey.correctedShortcut(String(match.output)))++`, with the names of its keys, not with modifier glyphs.")
 				}
+			}
+
+			// The name of a control, like `Share` after “tap” or before “button”. Code is for text that the reader types.
+			func formattedControlNameWarning(_ name: String, at markup: any Markup) -> Warning? {
+				guard
+					name.wholeMatch(of: controlName) != nil,
+					markup.textBefore?.contains(verbBeforeControl) == true || markup.textAfter?.prefixMatch(of: nounAfterControl) != nil
+				else {
+					return nil
+				}
+
+				let quotedName = name.hasPrefix("“") ? name : "“\(name)”"
+				return text.warning(.formattedControlName, at: markup, "Write \(quotedName) in typographic quotes, not in code or in bold, like the other names of buttons, menu items, and actions.")
 			}
 
 			func check(_ markup: any Markup) {
@@ -1790,15 +1895,21 @@ extension SiteContent {
 					let linkText = link.plainText.replacing(whitespace, with: " ").replacing(trailingPunctuation, with: "")
 
 					if vagueLinkTexts.contains(linkText.lowercased()) {
-						warnings.append(file.warning(.vagueLinkText, line: text.line(of: link), "The link text “\(linkText)” does not say where the link goes."))
+						warnings.append(text.warning(.vagueLinkText, at: link, "The link text “\(linkText)” does not say where the link goes."))
 					}
 
-					if let warning = localizedAppleLinkWarning(link.destination ?? "", at: link) {
-						warnings.append(warning)
-					}
+					warnings += [appleLinkWarning(link.destination ?? "", at: link), bundleFileLinkWarning(link.destination, at: link)].compactMap(\.self)
 
-					if let warning = bundleFileLinkWarning(link.destination, at: link) {
-						warnings.append(warning)
+					// The instructions after the sentence that they are about, like “[Apple’s instructions for aliases.](…)”. A link in a sentence and a link at the start of a paragraph stay links.
+					if
+						let destination = link.destination,
+						let site = SourceSite(link: destination),
+						link.plainText.hasPrefix("\(site.name)’s instructions"),
+						link.plainText.hasSuffix("."),
+						link.nextSibling == nil,
+						link.textBefore?.hasSuffix(". ") == true
+					{
+						warnings.append(text.warning(.sourceSentenceLink, at: link, "Write the instructions of \(site.name) as a tag after the sentence: `<source:\(destination)>`."))
 					}
 
 					if
@@ -1807,7 +1918,7 @@ extension SiteContent {
 						guideSlugs.contains(String(slug))
 					{
 						let destination = "\(LinkTagScheme.guide.rawValue):\(slug)\(match.output.3 ?? "")"
-						warnings.append(file.warning(.guidePathLink, line: text.line(of: link), "Link to the guide by its slug, like `[…](\(destination))`, or `<\(destination)>` for a “Guide” tag after a feature, so the build reports the link when the guide gets another slug."))
+						warnings.append(text.warning(.guidePathLink, at: link, "Link to the guide by its slug, like `[…](\(destination))`, or `<\(destination)>` for a “Guide” tag after a feature, so the build reports the link when the guide gets another slug."))
 					}
 
 					// A link to an app page by its content file, like `../apps/supercharge/index.md#faq`, which its site path replaces, like the other links to app pages.
@@ -1818,7 +1929,7 @@ extension SiteContent {
 						appPaths.contains(path)
 					{
 						let sitePath = path.description + destination.drop { $0 != "#" }
-						warnings.append(file.warning(.appFileLink, line: text.line(of: link), "Link to the app page by its site path, like `[…](\(sitePath))`, not by its file `\(destination)`, like the other links to app pages."))
+						warnings.append(text.warning(.appFileLink, at: link, "Link to the app page by its site path, like `[…](\(sitePath))`, not by its file `\(destination)`, like the other links to app pages."))
 					}
 
 					// The build checks the site paths, but not the links to the site.
@@ -1826,7 +1937,7 @@ extension SiteContent {
 						let destination = link.destination.flatMap(URL.init(string:)),
 						destination.host() == Site.url.host()
 					{
-						warnings.append(file.warning(.absoluteSiteLink, line: text.line(of: link), "Link to the site with a site path, like `\(destination.relativeReference)`, so the build checks the link."))
+						warnings.append(text.warning(.absoluteSiteLink, at: link, "Link to the site with a site path, like `\(destination.relativeReference)`, so the build checks the link."))
 					}
 
 					if case .path(let path, let query, let fragment)? = link.destination.flatMap({ try? LinkDestination(validating: $0) }) {
@@ -1838,7 +1949,7 @@ extension SiteContent {
 							!heading.hasCustomID,
 							let headingLine = heading.line
 						{
-							warnings.append(file.warning(.headingLinkWithoutID, line: text.line(of: link), "The link goes to the heading “\(heading.text)”, whose ID comes from its text, so changing the text breaks the link. Give the heading its ID: `{#\(fragment)}` (\(SourceLocation.file(document.file.url, line: headingLine).description(relativeTo: project.root)))."))
+							warnings.append(text.warning(.headingLinkWithoutID, at: link, "The link goes to the heading “\(heading.text)”, whose ID comes from its text, so changing the text breaks the link. Give the heading its ID: `{#\(fragment)}` (\(SourceLocation.file(document.file.url, line: headingLine).description(relativeTo: project.root)))."))
 						}
 
 						// The link works with any product, but the form of an unknown one has no app, so the message has no app, and the page suggests no questions of the app, like after an app was renamed.
@@ -1848,7 +1959,7 @@ extension SiteContent {
 							!feedbackProducts.contains(product.feedbackLookupKey)
 						{
 							let suggestion = product.closest(in: feedbackApps.map(\.title)).map { " Did you mean “\($0)”?" } ?? ""
-							warnings.append(file.warning(.unknownFeedbackProduct, line: text.line(of: link), "The feedback link has the product “\(product)”, which is not an app of the feedback page, so the form opens without the app.\(suggestion)"))
+							warnings.append(text.warning(.unknownFeedbackProduct, at: link, "The feedback link has the product “\(product)”, which is not an app of the feedback page, so the form opens without the app.\(suggestion)"))
 						}
 
 						// The page sends a parameter that it does not know along with the message, but does nothing else with it, so a misspelled `product` opens the form without the app, and a misspelled `referrer` loses where the visitor came from.
@@ -1856,7 +1967,7 @@ extension SiteContent {
 							for item in query {
 								guard let parameter = FeedbackPage.Parameters(rawValue: item.name) else {
 									let suggestion = item.name.closest(in: FeedbackPage.Parameters.allCases.map(\.rawValue)).map { " Did you mean “\($0)”?" } ?? ""
-									warnings.append(file.warning(.unknownFeedbackParameter, line: text.line(of: link), "The feedback link has the parameter “\(item.name)”, which the feedback page does not know.\(suggestion)"))
+									warnings.append(text.warning(.unknownFeedbackParameter, at: link, "The feedback link has the parameter “\(item.name)”, which the feedback page does not know.\(suggestion)"))
 									continue
 								}
 
@@ -1865,19 +1976,17 @@ extension SiteContent {
 									App.FeedbackReferrer(rawValue: item.value ?? "") == nil
 								{
 									let referrers = App.FeedbackReferrer.allCases.map { "“\($0.rawValue)”" }.formattedList(.and)
-									warnings.append(file.warning(.unknownFeedbackParameter, line: text.line(of: link), "The feedback link has the referrer “\(item.value ?? "")”, which is not a referrer of the site. The referrers are \(referrers)."))
+									warnings.append(text.warning(.unknownFeedbackParameter, at: link, "The feedback link has the referrer “\(item.value ?? "")”, which is not a referrer of the site. The referrers are \(referrers)."))
 								}
 							}
 						}
 					}
 				case let image as Markdown.Image:
 					if image.source?.hasPrefix("http://") == true || image.source?.hasPrefix("https://") == true {
-						warnings.append(file.warning(.remoteImageWithoutSize, line: text.line(of: image), "The remote image has no size, so the page shifts while it loads. Use an `<img>` with `width` and `height`, or a local image."))
+						warnings.append(text.warning(.remoteImageWithoutSize, at: image, "The remote image has no size, so the page shifts while it loads. Use an `<img>` with `width` and `height`, or a local image."))
 					}
 
-					if let warning = bundleFileLinkWarning(image.source, at: image) {
-						warnings.append(warning)
-					}
+					warnings += [bundleFileLinkWarning(image.source, at: image)].compactMap(\.self)
 				case let html as InlineHTML:
 					warnings += rawHTMLWarnings(html.rawHTML, at: html) + [lineBreakSpacerWarning(html.rawHTML, at: html)].compactMap(\.self)
 
@@ -1885,25 +1994,25 @@ extension SiteContent {
 						html.parent is Paragraph,
 						let match = html.rawHTML.prefixMatch(of: paragraphClosingTag)
 					{
-						warnings.append(file.warning(.blockInParagraph, line: text.line(of: html), "The `<\(match.1.lowercased())>` is inside a paragraph, which the HTML parser closes before it, so the page is not structured like the HTML. Put a blank line before and after it."))
+						warnings.append(text.warning(.blockInParagraph, at: html, "The `<\(match.1.lowercased())>` is inside a paragraph, which the HTML parser closes before it, so the page is not structured like the HTML. Put a blank line before and after it."))
 					}
 
 					if html.rawHTML == "<kbd>" {
-						let message = if let keys = textAfter(html) {
+						let message = if let keys = html.textAfter {
 							"Write the keyboard shortcut “\(keys)” as `++\(KeyboardKey.correctedShortcut(keys))++`, not with `<kbd>`."
 						} else {
 							"Write the keyboard shortcut as `++…++`, like `++Command+K++`, not with `<kbd>`."
 						}
 
-						warnings.append(file.warning(.rawKeyboardShortcut, line: text.line(of: html), message))
+						warnings.append(text.warning(.rawKeyboardShortcut, at: html, message))
 					}
 
 					if
 						html.rawHTML == "<sup>",
-						let content = textAfter(html),
+						let content = html.textAfter,
 						let match = content.wholeMatch(of: platformText)
 					{
-						warnings.append(file.warning(.rawPlatformBadge, line: text.line(of: html), "Write the platform “\(content)” as a platform badge, like `^[\(match.1) only](platform: \"\(match.1)\")`, not with `<sup>`."))
+						warnings.append(text.warning(.rawPlatformBadge, at: html, "Write the platform “\(content)” as a platform badge, like `^[\(match.1) only](platform: \"\(match.1)\")`, not with `<sup>`."))
 					}
 				case let html as HTMLBlock:
 					warnings += rawHTMLWarnings(html.rawHTML, at: html) + [lineBreakSpacerWarning(html.rawHTML, at: html)].compactMap(\.self)
@@ -1915,7 +2024,7 @@ extension SiteContent {
 						let nextList = html.parent?.children.dropFirst(html.indexInParent + 1).first(where: { !$0.isCommentOnly }) as? any ListItemContainer,
 						type(of: previousList) == type(of: nextList)
 					{
-						warnings.append(file.warning(.commentSplitsList, line: text.line(of: html), "Two lists have only a comment between them. If they should be one list, use the same list marker and indent each line of the comment like the text of the items, so it stays in the item above."))
+						warnings.append(text.warning(.commentSplitsList, at: html, "Two lists have only a comment between them. If they should be one list, use the same list marker and indent each line of the comment like the text of the items, so it stays in the item above."))
 					}
 				// A list item like `- **Name**\` with its description on the next line, which then has the size and color of the name.
 				case let hardBreak as LineBreak:
@@ -1926,10 +2035,10 @@ extension SiteContent {
 						paragraph.indexInParent == 0,
 						paragraph.child(at: 0) is Markdown.Strong
 					{
-						warnings.append(file.warning(.boldNameWithLineBreak, line: text.line(of: hardBreak), "Write the name without bold, and the description on the next line, indented with a tab, after `::`, so the description has the smaller, gray text of the other lists."))
+						warnings.append(text.warning(.boldNameWithLineBreak, at: hardBreak, "Write the name without bold, and the description on the next line, indented with a tab, after `::`, so the description has the smaller, gray text of the other lists."))
 					}
 				case let footnote as FootnoteReference:
-					warnings.append(file.warning(.footnote, line: text.line(of: footnote), "Write the footnote `[^\(footnote.footnoteID)]` as a note, like `^[text](note: \"The note.\")`, which needs no definition in another place."))
+					warnings.append(text.warning(.footnote, at: footnote, "Write the footnote `[^\(footnote.footnoteID)]` as a note, like `^[text](note: \"The note.\")`, which needs no definition in another place."))
 				// The text of a raw `<kbd>` has its own warning, which corrects the glyphs.
 				case let textNode as Markdown.Text:
 					if !textNode.isAfterKeyboardTag {
@@ -1938,31 +2047,115 @@ extension SiteContent {
 
 					// Only the text of the parsed Markdown, so code, the attributes of raw HTML, and the arguments of directives and notes are left out.
 					warnings += textNode.string.matches(of: straightQuotes).map { match in
-						file.warning(.straightQuotes, line: text.line(of: textNode), "Write the quotes of \(match.1) as “ and ”, like the other text of the site.")
+						text.warning(.straightQuotes, at: textNode, "Write the quotes of \(match.1) as “ and ”, like the other text of the site.")
 					}
 
 					warnings += textNode.string.replacing(Self.quotedText, with: "").matches(of: straightApostrophe).map { match in
-						file.warning(.straightApostrophe, line: text.line(of: textNode), "Write the apostrophe of “\(match.output)” as ’, like the other text of the site.")
+						text.warning(.straightApostrophe, at: textNode, "Write the apostrophe of “\(match.output)” as ’, like the other text of the site.")
 					}
 
 					if textNode.string.contains(exampleAbbreviation) {
-						warnings.append(file.warning(.exampleAbbreviation, line: text.line(of: textNode), "Write “like” or “for example” in place of “e.g.”, like the other text of the site."))
+						warnings.append(text.warning(.exampleAbbreviation, at: textNode, "Write “like” or “for example” in place of “e.g.”, like the other text of the site."))
 					}
 
 					if textNode.string.contains("...") {
-						warnings.append(file.warning(.threePeriods, line: text.line(of: textNode), "Write “…” in place of three periods, like the other text of the site."))
+						warnings.append(text.warning(.threePeriods, at: textNode, "Write “…” in place of three periods, like the other text of the site."))
+					}
+
+					if
+						isAppPage,
+						textNode.string.contains(relatedAppTip)
+					{
+						warnings.append(text.warning(.relatedAppTip, at: textNode, "Name the related app in `relatedApps`, like `relatedApps: ['one-thing']`, not in the text, as the cards of “You Might Also Like” already show its name, icon, and price."))
+					}
+				case let heading as Markdown.Heading:
+					let title = heading.plainText.removingCustomHeadingID.trimmingCharacters(in: .whitespaces)
+
+					if
+						isAppPage,
+						let commonTitle = commonSectionTitles.first(where: { $0.lowercased() == title.lowercased() }),
+						commonTitle != title
+					{
+						warnings.append(text.warning(.sectionHeadingSpelling, at: heading, "Write the heading “\(title)” as “\(commonTitle)”, like the other app pages."))
+					}
+
+					// A question is a sentence.
+					if
+						usesTitleCase,
+						(2...3).contains(heading.level),
+						!title.hasSuffix("?"),
+						let word = title.replacing(quotedTextOrCode, with: "")
+							.split(whereSeparator: \.isWhitespace)
+							.map({ $0.trimmingCharacters(in: .punctuationCharacters) })
+							.first(where: { $0.wholeMatch(of: lowercaseWord) != nil && !lowercaseTitleWords.contains($0) })
+					{
+						warnings.append(text.warning(.headingNotInTitleCase, at: heading, "Write the heading “\(title)” in title case, like the other headings of the pages and the posts: “\(word)” starts with a small letter."))
+					}
+				// A block between the steps that is not indented, like the code of a step, ends the list, so the next steps are a second list.
+				case let list as Markdown.OrderedList where list.startIndex != 1:
+					warnings.append(text.warning(.splitNumberedList, at: list, "The list starts at \(list.startIndex), so a block between the steps ends the list above it. Indent the block like the text of its step, so it stays in the step."))
+				// A long list with almost all its items in alphabetical order is sorted on purpose, like the actions of the Actions app, so an item that is not in its place is a mistake. A list in another order has many more such items.
+				case let list as Markdown.UnorderedList:
+					// Two or more items of each kind, as one sentence in a list of names is fine. The first line of an item counts, without its tags.
+					let sentenceCount = list.listItems.count { item in
+						let firstLine = (item.child(at: 0) as? Paragraph)?.inlineChildren.prefix { !($0 is SoftBreak) }.map(\.plainText).joined() ?? ""
+						return firstLine.contains(itemEndingWithPeriod)
+					}
+
+					if
+						sentenceCount >= 2,
+						list.childCount - sentenceCount >= 2
+					{
+						warnings.append(text.warning(.mixedPeriodsInList, at: list, "\(sentenceCount) of the \(list.childCount) items end with a period. End all the items with a period, or none."))
+					}
+
+					guard list.childCount >= 20 else {
+						break
+					}
+
+					// The name of an item is the text at its start, without its badges and tags and the lines below it.
+					let items: [(item: Markdown.ListItem, name: String)] = list.listItems.map { item in
+						(item: item, name: (item.child(at: 0)?.child(at: 0) as? any InlineMarkup)?.plainText.trimmingCharacters(in: .whitespaces) ?? "")
+					}
+
+					let unsortedPairs = zip(items, items.dropFirst()).filter { previous, next in
+						previous.name.localizedStandardCompare(next.name) == .orderedDescending
+					}
+
+					if unsortedPairs.count * 20 <= items.count {
+						warnings += unsortedPairs.map { previous, next in
+							text.warning(.unsortedListItem, at: next.item, "“\(next.name)” is after “\(previous.name)” in a list that is in alphabetical order. Move one of them to its place.")
+						}
 					}
 				// A bold label already starts the block below it (``SiteKit/Paragraph/isBoldLabel``), and the other labels have no colon. In a list item, the colon goes in the bold name, like `**Copy:** Copies the text.`, which is not a label.
-				case let paragraph as Paragraph:
+				case let paragraph as Paragraph where !(paragraph.parent is Markdown.ListItem):
 					if
-						!(paragraph.parent is Markdown.ListItem),
 						paragraph.isBoldLabel,
 						paragraph.plainText.hasSuffix(":")
 					{
-						warnings.append(file.warning(.boldLabelColon, line: text.line(of: paragraph), "Remove the colon of the label “\(paragraph.plainText)”. A bold label already starts the block below it."))
+						warnings.append(text.warning(.boldLabelColon, at: paragraph, "Remove the colon of the label “\(paragraph.plainText)”. A bold label already starts the block below it."))
+					}
+
+					// The renderer only sees the bold or italic text around a link, not in it, for a label or a side note.
+					if
+						paragraph.childCount == 1,
+						let link = paragraph.child(at: 0) as? Markdown.Link,
+						link.childCount == 1,
+						link.child(at: 0) is Markdown.Strong || link.child(at: 0) is Markdown.Emphasis
+					{
+						warnings.append(text.warning(.formattedLinkParagraph, at: paragraph, "The paragraph is only a link with bold or italic text in it, so it looks like a heading, but has the look of neither a label nor a side note. Write the link in a sentence, or write it as a side note, with the asterisks around the link, like `*[\(link.plainText)](…)*`."))
+					}
+				case let strong as Markdown.Strong:
+					warnings += [formattedControlNameWarning(strong.plainText, at: strong)].compactMap(\.self)
+
+					if
+						strong.indexInParent == 0,
+						strong.textAfter?.hasPrefix(":") == true
+					{
+						warnings.append(text.warning(.colonAfterBold, at: strong, "Put the colon inside the bold text, like `**\(strong.plainText):**`, like the other named items of the site."))
 					}
 				case let code as InlineCode:
-					warnings += modifierGlyphWarnings(in: code.code, at: code)
+					warnings += modifierGlyphWarnings(in: code.code, at: code) + [formattedControlNameWarning(code.code, at: code)].compactMap(\.self)
 				default:
 					break
 				}
@@ -1992,11 +2185,11 @@ extension SiteContent {
 	private typealias SpellingTexts = (file: MarkdownFile, texts: [(string: String, line: SiteKit.SourceLocation.Line)])
 
 	/**
-	Repeated words, like “the the”, in the text of the content, and the texts of each file for the spelling checker (``unknownWordWarnings(in:)``). Code, link destinations, HTML, and comments are left out, as only the text of the parsed Markdown is read.
+	Repeated words, like “the the”, and wrong word forms (``Swift/String/wrongWordFormMessages``) in the text of the content, and the texts of each file for the spelling checker (``unknownWordWarnings(in:)``). Code, link destinations, HTML, and comments are left out, as only the text of the parsed Markdown is read.
 
 	A repeat at the start of a sentence is found too, like “The the”. Limitation: a repeat across formatting or lines, like “the *the*”, is not found, and repeats that are right, like “had had”, are reported.
 	*/
-	private func spellingTexts(in files: [CheckedText]) -> [(repeatedWords: [Warning], texts: SpellingTexts)] {
+	private func spellingTexts(in files: [CheckedText]) -> [(wordWarnings: [Warning], texts: SpellingTexts)] {
 		// Each word and the next one, which a lookahead keeps for the next match, as a backreference does not ignore case, so it would miss “The the”. The next word is a whole word, also with a hyphen, so “in in-app” is not a repeat.
 		let wordPair = /(?i)\b([a-z]+)\s+(?=([a-z]+)\b(?!-))/
 		// Before the loop, as Swift parses a regex literal each time the code runs.
@@ -2035,6 +2228,7 @@ extension SiteContent {
 					warnings.append(file.warning(.repeatedWord, line: line, "Repeated word: “\(word) \(nextWord)”."))
 				}
 
+				warnings += string.wrongWordFormMessages.map { file.warning(.wrongWordForm, line: line, $0) }
 				texts.append((string, line))
 			}
 
@@ -2232,6 +2426,71 @@ extension SiteContent {
 	}
 
 	/**
+	Links to a text of a page of the site (a text fragment), like `/actions#:~:text=Sort%20List`, whose page does not have the text, like after an action got a new name, as the browser then opens the top of the page. The link check only reads the IDs (``SiteKit/LinkValidator``). The warning is at the content file of the page with the link, or at the page when it has none.
+
+	Only the words are compared, in any case, and only whole words are found, like in a browser, so “Ping” is not found in “flipping”. Limitation: a text that is also elsewhere on the page, like in the title of a guide, is found there, and the context before and after the text (`prefix-,` and `,-suffix`) is not checked.
+	*/
+	private func textFragmentWarnings(published: PublishedSite, routes: [Route]) -> [Warning] {
+		// Before the loop, as Swift parses a regex literal each time the code runs.
+		let textFragmentLink = /href="(\/[^"#]*)#[^":]*:~:([^"]*)"/
+		let invisibleElement = /<(script|style|template|title)[\s>].*?<\/\1>/.dotMatchesNewlines()
+		let htmlTag = /<[^>]*>/
+		// As bytes, as searching all the pages as strings is slow.
+		let delimiter = Data(LinkDestination.fragmentDirectiveDelimiter.utf8)
+		var links = [(page: RoutePath, target: String, text: String)]()
+
+		// The words of the text with a space around each, like “ sort list ”, so a search finds only whole words.
+		func words(of text: String) -> String {
+			" \(text.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")) "
+		}
+
+		for route in routes {
+			guard
+				case .page = route.output,
+				published.routeFiles[route.outputFile]?.range(of: delimiter) != nil,
+				let html = published.text(of: route)
+			else {
+				continue
+			}
+
+			for match in html.matches(of: textFragmentLink) {
+				// The path without a query, like in `/feedback?product=Dato`.
+				let target = String(match.output.1.prefix { $0 != "?" })
+
+				// The syntax is split before the text is decoded, as a comma, a hyphen, or an ampersand of the text is percent-encoded.
+				for directive in String(match.output.2).decodingHTMLEscapes.split(separator: "&") where directive.hasPrefix("text=") {
+					for part in directive.dropFirst("text=".count).split(separator: ",") where !part.hasPrefix("-") && !part.hasSuffix("-") {
+						links.append((page: route.path, target: target, text: part.removingPercentEncoding ?? String(part)))
+					}
+				}
+			}
+		}
+
+		return routes.flatMap { route -> [Warning] in
+			let linksToPage = links.filter { $0.target == route.path.description }
+
+			// The link check reports a link to a page that does not exist.
+			guard
+				!linksToPage.isEmpty,
+				let html = published.text(of: route)
+			else {
+				return []
+			}
+
+			let pageText = html
+				.replacing(invisibleElement, with: " ")
+				.replacing(htmlTag, with: " ")
+				.decodingHTMLEscapes
+
+			let pageWords = words(of: pageText)
+
+			return linksToPage
+				.filter { pageWords.range(of: words(of: $0.text)) == nil }
+				.map { Warning(.missingTextFragment, at: sourceLocation(ofPage: $0.page), "The page `\(route.path)` does not have the text “\($0.text)”, so the link to the text opens the top of the page. Write a text of the page, or link to an ID.") }
+		}
+	}
+
+	/**
 	Indexed pages with the same title or description as another page, which search engines show as the same result, like two sibling apps whose descriptions come from the same first sentence. The warning is at the content file of each page, or at the page when it has none, like `/apps`.
 	*/
 	private func duplicateMetadataWarnings(published: PublishedSite, routes: [Route]) -> [Warning] {
@@ -2364,6 +2623,21 @@ extension Warning.Kind {
 	static let menuPathEllipsis = Self("System Settings item with and without “…”")
 	static let pastDate = Self("Date in the text that is over")
 	static let mentionRepeatsPressQuote = Self("Link in a list that repeats a press quote")
+	static let oldTrial = Self("Trial that is older than the app")
+	static let shortcutSlash = Self("Slash without spaces between two shortcuts")
+	static let formattedLinkParagraph = Self("Paragraph that is only a link with bold or italic text")
+	static let formattedControlName = Self("Name of a control in code or in bold")
+	static let colonAfterBold = Self("Colon after a bold name")
+	static let splitNumberedList = Self("Numbered list that does not start at 1")
+	static let mixedPeriodsInList = Self("List with and without periods")
+	static let unsortedListItem = Self("Item out of order in a sorted list")
+	static let sourceSentenceLink = Self("Instructions of a company as a sentence link")
+	static let oldAppleSupportLink = Self("Apple support link with an old ID")
+	static let relatedAppTip = Self("Related app in the text")
+	static let sectionHeadingSpelling = Self("Common section heading in another spelling")
+	static let headingNotInTitleCase = Self("Heading of a page that is not in title case")
+	static let wrongWordForm = Self("Wrong word form")
+	static let missingTextFragment = Self("Link to a text that its page does not have")
 }
 
 extension MarkdownFile {
@@ -2394,6 +2668,22 @@ extension URL {
 	}
 }
 
+extension Markup {
+	/**
+	The text right before the markup, like “Tap ” for the code in “Tap `Share`”, or `nil` when other markup or nothing is before it.
+	*/
+	fileprivate var textBefore: String? {
+		(previousSibling as? Markdown.Text)?.string
+	}
+
+	/**
+	The text right after the markup, like “ button” for the code in “`Share` button”, or the keys after the `<kbd>` of `<kbd>Command+C</kbd>`, or `nil` when other markup or nothing is after it.
+	*/
+	fileprivate var textAfter: String? {
+		(nextSibling as? Markdown.Text)?.string
+	}
+}
+
 extension Markdown.Text {
 	/**
 	Whether the text is directly after a raw `<kbd>` tag, like `⌘C` in `<kbd>⌘C</kbd>`.
@@ -2412,4 +2702,22 @@ extension String {
 	}
 
 	nonisolated(unsafe) private static let localizedAppleLink = /https?:\/\/(?:support|apps)\.apple\.com\/(?:[a-z]{2}-[a-z]{2}|[a-z]{2})\/[^\s)\]"'>]*/
+
+	/**
+	What to write in place of each wrong word form in the string, like “the command line” for the noun “the command-line”.
+	*/
+	fileprivate var wrongWordFormMessages: [String] {
+		Self.wrongWordForms.flatMap { form in
+			matches(of: form.pattern).map { "Write “\($0.output)” as “\(form.correction)”, like the other text of the site." }
+		}
+	}
+
+	/**
+	The word forms that the site does not use, each with its correction. Limitation: “the command-line” before another word is left out, as it can be right there, like in “the command-line tool”.
+	*/
+	nonisolated(unsafe) private static let wrongWordForms: [(pattern: Regex<Substring>, correction: String)] = [
+		(/(?i)\buse-case(?=s?\b)(?!s?-)/, "use case"),
+		(/(?i)\bthe command-line\b(?!-|\s+\w)/, "the command line"),
+		(/\b[Aa]n URL/, "a URL"),
+	]
 }

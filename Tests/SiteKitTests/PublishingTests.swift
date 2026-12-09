@@ -979,7 +979,7 @@ struct PublishingTests {
 
 	@Test
 	func `sitemap parsing rejects malformed XML and unrelated documents`() {
-		for xml in ["<urlset>", "<html>Gateway Error</html>"] {
+		for xml in ["<urlset>", "<html>Gateway Error</html>", "<urlset xmlns=\"https://example.com/unrelated\"/>"] {
 			#expect(throws: ContentError.self) {
 				try Sitemap.pagePaths(inXML: xml)
 			}
@@ -1007,7 +1007,7 @@ struct PublishingTests {
 		#expect(try Sitemap.pagePaths(inXML: xml) == [#path("/page")])
 	}
 
-	@Test(arguments: ["<urlset><url/></urlset>", "<urlset><url><loc>/relative</loc></url></urlset>"])
+	@Test(arguments: ["<urlset><url/></urlset>", "<urlset><url><loc>/relative</loc></url></urlset>", "<urlset><url><loc>mailto:someone@example.com</loc></url></urlset>", "<urlset><url><loc>https:/no-host</loc></url></urlset>"])
 	func `a sitemap page requires an absolute location`(xml: String) {
 		#expect(throws: ContentError.self) {
 			try Sitemap.pagePaths(inXML: xml)
@@ -1727,7 +1727,7 @@ struct PublishingTests {
 		#expect(error.description == "The URL /dato.html of `redirectFrom` of content/apps/dato/index.md:12 is also served from dato.html, the page of content/apps/dato/index.md, so the host may serve that file instead. Change one of them.")
 	}
 
-	@Test(arguments: ["/../escape", "/a/./b", "/a/../../b"])
+	@Test(arguments: ["/../escape", "/a/./b", "/a/../../b", "/a\0b"])
 	func `link destinations validate their route paths`(path: String) {
 		#expect(throws: ContentError.self) {
 			try LinkDestination(validating: path)
@@ -1738,6 +1738,13 @@ struct PublishingTests {
 	func `route paths reject characters that a link must encode`(path: String) {
 		#expect(throws: ContentError.self) {
 			try RoutePath(validating: path)
+		}
+	}
+
+	@Test
+	func `decoded paths reject NUL before they can become output files`() {
+		#expect(throws: ContentError.self) {
+			try RoutePath(validatingDecodedPath: "/a\0b")
 		}
 	}
 
@@ -1802,7 +1809,9 @@ struct PublishingTests {
 		)
 
 		let error = try await #require(throws: PublishingError.self) {
-			try await Publisher(site: site, project: project, output: project.root.appending(path: "dist")).publish([.page(#path("/")) { "Home" }])
+			try await Publisher(site: site, project: project, output: project.root.appending(path: "dist")).publish([.page(#path("/")) {
+				throw CocoaError(.fileReadCorruptFile)
+			}])
 		}
 
 		guard case .repositoryOutput = error else {
@@ -1943,6 +1952,16 @@ struct PublishingTests {
 		let published = try await Publisher(site: site, project: project, output: output).publish(routes)
 		let brokenLinks = await LinkValidator(site: site).brokenLinks(in: routes, published: published)
 		#expect(brokenLinks.map(\.link) == ["/About"], "\(brokenLinks)")
+	}
+
+	@Test
+	func `links use the published file's exact Unicode spelling`() async {
+		let source = #"<img src="/caf%C3%A9.png"><img src="/cafe%CC%81.png">"#
+		let route = Route.page(.root) { source }
+		let published = PublishedSite(routeFiles: ["index.html": Data(source.utf8), "caf\u{E9}.png": Data()], publicFiles: [])
+
+		let brokenLinks = await LinkValidator(site: site).brokenLinks(in: [route], published: published)
+		#expect(brokenLinks.map(\.link) == ["/cafe%CC%81.png"])
 	}
 
 	@Test
@@ -2191,11 +2210,13 @@ extension PublishingTests {
 		let sourceHTML = """
 		<a href="/target#caf%C3%A9">Composed</a>
 		<a href="/target#cafe%CC%81">Decomposed</a>
+		<a href="/target#%CC%81target">Leading combining mark</a>
 		<a href="/target#nai%CC%88ve">Missing spelling</a>
 		"""
 		let targetHTML = """
 		<p id="caf\u{E9}">Composed</p>
 		<p id="cafe\u{301}">Decomposed</p>
+		<p id="\u{301}target">Leading combining mark</p>
 		<p id="na\u{EF}ve">Composed only</p>
 		<button aria-controls="nai\u{308}ve">Missing spelling</button>
 		"""

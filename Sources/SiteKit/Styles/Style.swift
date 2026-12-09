@@ -551,10 +551,12 @@ extension Style {
 	}
 
 	/**
-	Styles for another element on a page that has this element, like the site header on a page with a background that continues behind it: `:root:has(&) selector`.
+	Styles for another element on a page that has this element, like the site header on a page with a background that continues behind it. The selector is nested under `:root:has(&)` so every selector in a list is limited to that page.
 	*/
 	public func onSamePage(_ selector: CSSSelector, _ content: (Self) -> Self) -> Self {
-		nested(":root:has(&) \(selector)", content)
+		onPageRoot {
+			$0.nested(selector, content)
+		}
 	}
 
 	/**

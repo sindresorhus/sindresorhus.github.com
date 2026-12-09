@@ -4,6 +4,7 @@ description: 'In Finder, Return renames a file, and Command+O opens it. Supercha
 publicationDate: 2026-11-10
 topic: 'finder-and-desktop'
 isForWindowsUsers: true
+shortcut: 'Command+▼'
 apps: [
 	'supercharge'
 ]

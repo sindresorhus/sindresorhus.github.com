@@ -101,6 +101,17 @@ struct FeedTests {
 	}
 
 	@Test
+	func `an enclosure keeps XML attribute whitespace when read by an XML parser`() throws {
+		let enclosure = try #require(Enclosure(url: site, length: 0, mimeType: "text/plain;\tcharset=utf-8"))
+		let feed = Feed(title: "A", link: site, description: "B") {
+			Item(title: "Note", enclosure: enclosure)
+		}
+
+		let document = try XMLDocument(xmlString: feed.xmlString())
+		#expect(try document.nodes(forXPath: "/rss/channel/item/enclosure/@type").first?.stringValue == enclosure.mimeType)
+	}
+
+	@Test
 	func `removes characters that XML does not allow from the content`() throws {
 		let feed = Feed(title: "A", link: site, description: "B") {
 			Item(title: "Rich", content: "<p>One\u{0}two</p>")
@@ -116,6 +127,17 @@ struct FeedTests {
 		}
 
 		#expect(try !feed.xmlString().contains("<guid"))
+	}
+
+	@Test(arguments: ["", "\u{0}", " \t\r\n"])
+	func `rejects a custom identifier that leaves the item without a usable GUID`(identifier: String) {
+		let feed = Feed(title: "A", link: site, description: "B") {
+			Item(title: "Post", link: site.appending(path: "post"), guid: .identifier(identifier))
+		}
+
+		#expect(throws: FeedValidationError.emptyItemGUID(item: "Post")) {
+			try feed.xmlString()
+		}
 	}
 
 	@Test
@@ -333,18 +355,16 @@ struct FeedTests {
 		}
 	}
 
-	@Test
-	func `RSS rejects required text that will be empty in the XML`() {
-		let forbidden = "\u{0}\u{B}"
-
+	@Test(arguments: ["\u{0}\u{B}", "\t \n", "\u{0}\u{B}\t \n", "\u{A0}"])
+	func `RSS rejects required text that will be blank in the XML`(text: String) {
 		#expect(throws: FeedValidationError.emptyChannelTitle) {
-			try Feed(title: forbidden, link: site, description: "Description", items: []).xmlString()
+			try Feed(title: text, link: site, description: "Description", items: []).xmlString()
 		}
 		#expect(throws: FeedValidationError.emptyChannelDescription) {
-			try Feed(title: "Feed", link: site, description: forbidden, items: []).xmlString()
+			try Feed(title: "Feed", link: site, description: text, items: []).xmlString()
 		}
 		#expect(throws: FeedValidationError.emptyItemTitle) {
-			try Feed(title: "Feed", link: site, description: "Description", items: [Item(title: forbidden)]).xmlString()
+			try Feed(title: "Feed", link: site, description: "Description", items: [Item(title: text)]).xmlString()
 		}
 	}
 

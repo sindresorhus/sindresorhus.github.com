@@ -66,9 +66,25 @@ struct FeedbackPage: Page {
 				} else if (product) {
 					document.documentElement.setAttribute('\#(Hooks.hasProduct.attributeName)', '');
 
+					// Store fragment metadata where the form already looks for it after a reload, and remove it from the address.
+					if (location.hash.startsWith('#\#(Parameters.metadata.rawValue)=')) {
+						const url = new URL(location.href);
+						const encodedMetadata = new URLSearchParams(url.hash.slice(1)).get('\#(Parameters.metadata.rawValue)');
+						let metadata;
+						try {
+							const bytes = Uint8Array.fromBase64(encodedMetadata.split('').reverse().join(''), {alphabet: 'base64url'});
+							metadata = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
+						} catch {
+							// The form uses browser details if the fragment is malformed.
+						}
+
+						url.hash = '';
+						history.replaceState({...history.state, metadata}, '', url);
+					}
+
 					// The email of the note for a form that did not load has the app and the details that the app sent, which the form would send. Encoded with `encodeURIComponent`, as mail apps read a `+` in a mailto link as a plus, not a space.
 					addEventListener('DOMContentLoaded', () => {
-						const metadata = parameters.get('\#(Parameters.metadata.rawValue)');
+						const metadata = parameters.get('\#(Parameters.metadata.rawValue)') ?? history.state?.metadata;
 						const body = metadata ? `&body=${encodeURIComponent(`\n\n---\n${metadata}`)}` : '';
 						document.getElementById('\#(IDs.emailLink.id)').href += `?subject=${encodeURIComponent(`Feedback for ${product}`)}${body}`;
 					});
@@ -87,11 +103,13 @@ struct FeedbackPage: Page {
 				a(.id(IDs.changeAppLink), .href(.feedback), .hidden) {
 					"Change App"
 				}
-				// The accent of the selected app, like the button and the links of the form.
+				// A chip, so it looks like a control, and not like more of the name of the app. Less tall than other chips, so the row keeps the height of the name. With the accent of the selected app, like the button and the links of the form.
 				.style {
 					$0
-						.moreLink()
+						.chip()
+						.padding(vertical: .rootEm(0.125), horizontal: .rootEm(0.75))
 						.color(.accentText)
+						.minimumTapArea()
 				}
 			}
 			// The space below the title of the other pages.
@@ -239,7 +257,7 @@ struct FeedbackPage: Page {
 
 			// Above the apps, so a visitor with another question sees the way out before the long list.
 			p {
-				"Not about an app? See "
+				"Not about an app? Use "
 				a(.href(.contact)) {
 					"the contact page"
 				}
@@ -249,16 +267,7 @@ struct FeedbackPage: Page {
 
 			// `feedback.js` hides the apps whose name and subtitle do not have the text, and Enter opens the first app. Without JavaScript, there is no filter. The field stays below the site header while the apps scroll, as they are many rows on a phone.
 			div {
-				input(
-					.id(IDs.appFilter),
-					.type(.search),
-					.placeholder("Filter apps"),
-					.autocomplete("off"),
-					.enterKeyHint(.go)
-				)
-				.autocorrectionDisabled()
-				.accessibilityLabel("Filter apps")
-				.style(FormFieldStyles.control)
+				FilterField("Filter apps", attribute: .id(IDs.appFilter))
 			}
 			.style {
 				$0
@@ -391,29 +400,26 @@ struct FeedbackPage: Page {
 
 		template(.id(IDs.appFAQTemplate)) {
 			li {
-				"See the "
-				a(.part(Parts.appFAQLink)) {
-					"app’s frequently asked questions (FAQs)"
-				}
-				" and the "
+				"Your question may already have an answer in the "
+				// `feedback.js` fills in the text, like “FAQ of Dato”.
+				a(.part(Parts.appFAQLink)) {}
+				" or the "
 				a(.href(.faq)) {
-					"general FAQs"
-				}
-				" in case your question has already been answered. If the app crashed, it would be very helpful if you could send a "
-				a(.href(.crashReportQuestion)) {
-					"crash report"
+					"general FAQ"
 				}
 				"."
 			}
 		}
 
-		// The note of each app that has one (`feedbackNote`), by the title of the app. In the HTML, not in the data, so the page has the styles of the note, like of a platform badge, and the check of the links finds its links. One item of the list of notes, also for a note with more than one paragraph, as the script clones one element.
+		// The note of each app that has one (`feedbackNote`), by the title of the app. In the HTML, not in the data, so the page has the styles of the note, like of a platform badge, and the check of the links finds its links. One item of the list of notes for each paragraph, as each is about another problem.
 		for app in apps {
 			if let note = app.feedbackNote {
 				template(.hook(Hooks.feedbackNote, value: app.title)) {
-					// The links of the note show a preview of what they go to, like the links of prose (``LinkPreview``).
-					li(.hook(LinkPreview.Hooks.linkPreviews)) {
-						note.inlineContent
+					for item in note.paragraphItems {
+						// The links of the note show a preview of what they go to, like the links of prose (``LinkPreview``).
+						li(.hook(LinkPreview.Hooks.linkPreviews)) {
+							item
+						}
 					}
 				}
 			}
@@ -441,6 +447,11 @@ extension FeedbackPage {
 	The session storage key that `feedback.js` sets to the title of the app when the form sends, so the message after the send shows the app (``FeedbackSuccess``).
 	*/
 	static let sentAppStorageKey = "feedback-sent-app"
+
+	/**
+	The session storage key that `feedback.js` sets to the email address when the form sends, so the message after the send shows where the reply goes (``FeedbackSuccess``). The script removes it when the message has shown it.
+	*/
+	static let sentEmailStorageKey = "feedback-sent-email"
 
 	/**
 	The IDs that the scripts of the page find elements by.
@@ -608,27 +619,35 @@ extension FeedbackPage {
 		var style: Style {
 			switch self {
 			case .root:
-				// The column of prose pages, so the title lines up with theirs. While the page waits for `feedback.js` to show the form of the selected app, it keeps the height of the screen, so the footer does not show and then move down.
+				// The column of prose pages, so the title lines up with theirs. From laptops, the app picker has the width of the header of the site, like the app cards, for its four columns, and the form keeps the width of prose. While the page waits for `feedback.js` to show the form of the selected app, it keeps the height of the screen, so the footer does not show and then move down.
 				Style()
 					.vstack()
 					.contentColumn(.prose)
+					.from(.laptop) {
+						$0.centeredColumn(.page)
+					}
 					.pagePadding()
 					.when(ancestorHas: Hooks.hasProduct) {
-						$0.frame(minHeight: .smallViewportHeight(100))
+						$0
+							.centeredColumn(.prose)
+							.frame(minHeight: .smallViewportHeight(100))
 					}
 					.when(ancestorHas: Hooks.productShown) {
 						$0.frame(minHeight: .auto)
 					}
 			case .appPickerTitle:
 				Style()
-					.margin(.bottom, .rootEm(1))
+					.margin(.bottom, .rootEm(0.25))
 					.textStyle(.headline)
 			case .appPickerList:
-				// Two columns until small tablets, and three from there, and fewer when a name does not fit, like with large text. Not three columns from where three of the minimum width fit, as long names, like “Simple Color Palette”, then break over lines.
+				// Two columns until small tablets, three from there, and four from laptops, and fewer when a name does not fit, like with large text. Not three columns from where three of the minimum width fit, as long names, like “Simple Color Palette”, then break over lines.
 				Style()
 					.grid(minimumColumnWidth: .rootEm(9), maximumColumns: 2, spacing: .rootEm(0.5))
 					.from(.smallTablet) {
 						$0.grid(minimumColumnWidth: .rootEm(9), maximumColumns: 3, spacing: .rootEm(0.5))
+					}
+					.from(.laptop) {
+						$0.grid(minimumColumnWidth: .rootEm(9), maximumColumns: 4, spacing: .rootEm(0.5))
 					}
 					.margin(.bottom, .rootEm(1.5))
 					// No space while the filter hides all the apps, so the text that no app matches is directly below the filter.
@@ -643,16 +662,13 @@ extension FeedbackPage {
 				Style()
 					.hstack(alignment: .center, spacing: .rootEm(0.75))
 					.padding(.rootEm(0.625))
-					.cornerRadius(.fieldRadius)
+					.fieldBox()
 					.color(.bodyText)
-					.background(.card)
 					.hoverFill(.cardHover, color: .primaryText)
 			case .appNotice:
+				// Plain text, like a subtitle of the title above it, as a box looks like one more field above the filter field.
 				Style()
 					.margin(.bottom, .rootEm(1))
-					// The side padding of the field and the app tiles below, so the text of all three starts at the same edge.
-					.padding(vertical: .rootEm(1), horizontal: .rootEm(0.625))
-					.fieldBox()
 					.color(.secondaryText)
 					.textLinks()
 			case .notes:

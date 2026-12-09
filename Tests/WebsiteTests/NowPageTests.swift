@@ -88,7 +88,7 @@ struct NowPageTests {
 		)
 		let html = try NowPage(page: page, now: try #require(content.now), content: content).renderedHTML()
 		let section = try #require(html.firstMatch(of: /<h2 id="on-this-day".*?<\/section>/.dotMatchesNewlines())).output
-		let rows = section.matches(of: /<a href="[^"]*">([^<]*)<\/a><span[^>]*>([^<]*)<\/span>/)
+		let rows = section.matches(of: /<a href="[^"]*"[^>]*>([^<]*)<\/a><span[^>]*>([^<]*)<\/span>/)
 
 		#expect(rows.map(\.output.1) == ["same-day", "Test"])
 		#expect(rows.map(\.output.2) == ["posted 5 years ago", "launched 7 years ago"])
@@ -389,10 +389,10 @@ struct NowPageTests {
 	}
 
 	/**
-	The issues and the pull requests of the year are with the other numbers of the open-source work, and npm has its own group, after it. A package of an earlier year is not counted. A new package is one in a repo of the account or of the organizations of its projects that was made this year, and it counts as updated too.
+	The issues, the pull requests, and the npm packages of the year are with the other numbers of the open-source work. A package of an earlier year is not counted. A new package is one in a repo of the account or of the organizations of its projects that was made this year, and it counts as updated too.
 	*/
 	@Test
-	func `the year has the issues closed and the pull requests merged from others, and the npm packages in their own group`() async throws {
+	func `the year has the issues closed, the pull requests merged from others, and the npm packages in one group`() async throws {
 		let page = try await MarkdownPage(markdown: "---\ntitle: 'Now'\n---\n\nText.", slug: "now")
 		var activity = RecentActivity()
 		activity.yearMaintenance = GitHub.Maintenance(closedIssueCount: 2146, mergedPullRequestCount: 303)
@@ -444,16 +444,13 @@ struct NowPageTests {
 		)
 
 		let html = try NowPage(page: page, now: try #require(content.now), content: content).renderedHTML()
-		let year = try #require(html.split(separator: #"id="year""#).last)
-		let parts = year.split(separator: "npm</h3>")
-		try #require(parts.count == 2)
-		let openSource = parts[0]
-		let npm = parts[1]
+		let openSource = try #require(html.split(separator: #"id="year""#).last)
 
+		#expect(!openSource.contains("npm</h3>"))
 		#expect(openSource.contains(">2146</span> <span class=\"\(StatCard.Styles.label.className)\">issues closed</span>"))
 		#expect(openSource.contains(">303</span> <span class=\"\(StatCard.Styles.label.className)\">pull requests merged from others</span>"))
-		#expect(npm.contains(">1</span> <span class=\"\(StatCard.Styles.label.className)\">new package</span>"))
-		#expect(npm.contains(">2</span> <span class=\"\(StatCard.Styles.label.className)\">packages updated</span>"))
+		#expect(openSource.contains(">1</span> <span class=\"\(StatCard.Styles.label.className)\">new npm package</span>"))
+		#expect(openSource.contains(">2</span> <span class=\"\(StatCard.Styles.label.className)\">npm packages updated</span>"))
 	}
 
 	/**
@@ -499,6 +496,8 @@ struct NowPageTests {
 
 	@Test(.temporaryDirectory, arguments: [
 		(feature: #"{"$type":"app.bsky.richtext.facet#link","uri":"https://example.com"}"#, link: "https://example.com" as String?),
+		(feature: #"{"$type":"app.bsky.richtext.facet#link","uri":"HTTPS://example.com/path"}"#, link: "HTTPS://example.com/path"),
+		(feature: #"{"$type":"app.bsky.richtext.facet#link","uri":"HTTP://example.com/path#part"}"#, link: "HTTP://example.com/path#part"),
 		(feature: #"{"$type":"app.bsky.richtext.facet#mention","did":"did:plc:test"}"#, link: "https://bsky.app/profile/did:plc:test"),
 		(feature: #"{"$type":"app.bsky.richtext.facet#tag","tag":"swift"}"#, link: "https://bsky.app/hashtag/swift"),
 		(feature: #"{"$type":"future#feature","uri":"https://example.com"}"#, link: nil),

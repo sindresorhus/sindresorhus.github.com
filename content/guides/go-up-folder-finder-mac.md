@@ -16,7 +16,7 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tweaks”.
 1. In the “Experimental” section, turn on “Finder: Go to enclosing folder with Esc”.
 1. Press ++Esc++ in a Finder window. Finder goes up one folder.
@@ -26,7 +26,7 @@ apps: [
 
 ## Without an app
 
-- **Keyboard:** Press ++Command+▲++. To open the folder above in a new window, press ++Control+Command+▲++. <source:https://support.apple.com/102650>
+- **Keyboard:** Press ++Command+▲++. To open the folder above in a new window, press ++Control+Command+▲++. <source:https://support.apple.com/102650> <guide:open-folder-in-new-window-mac>
 - **Menu bar:** Choose “Go › Enclosing Folder”.
 - **Path bar:** Choose “View › Show Path Bar”. The bottom of the window then shows all the folders above the current folder: double-click one to go to it.
 - **Title:** Hold ++Command++ while you click the name of the folder at the top of the window, and choose a folder in the menu.

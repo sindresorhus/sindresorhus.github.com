@@ -12,6 +12,9 @@ hasNoNetworkAccess: true
 categories: [
 	'clock-and-calendar'
 ]
+relatedApps: [
+	'dato'
+]
 nonAppStoreVersion: {
 	version: '1.3.0'
 	macOS: 26

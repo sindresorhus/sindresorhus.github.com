@@ -8,9 +8,17 @@ import SiteKit
 struct PreviewServerTests {
 	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
 	func `serves typed media types with text charset parameters at the HTTP boundary`() async throws {
-		let directory = try URL.temporaryDirectory(files: ["index.html": "Page", "style.css": "body {}", "image.jxl": "image", "feed.rss": "feed", "file.unknownextension": "bytes"])
+		let directory = try URL.temporaryDirectory(files: ["index.html": "Page", "style.CSS": "body {}", "module.mjs": "export {};", "image.jxl": "image", "feed.rss": "feed", "font.woff2": "font", "file.unknownextension": "bytes"])
 		try await running(PreviewServer(directory: directory, port: 0)) { port in
-			for (path, expected) in [("/", "text/html; charset=utf-8"), ("/style.css", "text/css; charset=utf-8"), ("/image.jxl", "image/jxl"), ("/feed.rss", "application/rss+xml"), ("/file.unknownextension", "application/octet-stream")] {
+			for (path, expected) in [
+				("/", "text/html; charset=utf-8"),
+				("/style.CSS", "text/css; charset=utf-8"),
+				("/module.mjs", "application/javascript; charset=utf-8"),
+				("/image.jxl", "image/jxl"),
+				("/feed.rss", "application/rss+xml"),
+				("/font.woff2", "font/woff2"),
+				("/file.unknownextension", "application/octet-stream"),
+			] {
 				let url = try #require(URL(string: "http://127.0.0.1:\(port)\(path)"))
 				let (_, response) = try await URLSession.shared.httpData(for: URLRequest(url: url))
 				#expect(response.value(forHTTPHeaderField: "Content-Type") == expected, "\(path)")
@@ -22,6 +30,28 @@ struct PreviewServerTests {
 		let version: String
 		let revision: String
 		let error: String?
+	}
+
+	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
+	func `a conditional range gets the complete file when the preview has no validator`() async throws {
+		let directory = try URL.temporaryDirectory(files: ["demo.mp4": "0123456789"])
+
+		try await running(PreviewServer(directory: directory, port: 0)) { port in
+			let url = try #require(URL(string: "http://127.0.0.1:\(port)/demo.mp4"))
+			var request = URLRequest(url: url)
+			request.setValue("bytes=4-7", forHTTPHeaderField: "Range")
+			let (partial, partialResponse) = try await URLSession.shared.httpData(for: request)
+			#expect(partialResponse.statusCode == 206)
+			#expect(String(decoding: partial, as: UTF8.self) == "4567")
+
+			for validator in [#""previous-file""#, "Sun, 06 Nov 1994 08:49:37 GMT"] {
+				request.setValue(validator, forHTTPHeaderField: "If-Range")
+				let (complete, response) = try await URLSession.shared.httpData(for: request)
+				#expect(response.statusCode == 200)
+				#expect(response.value(forHTTPHeaderField: "Content-Range") == nil)
+				#expect(String(decoding: complete, as: UTF8.self) == "0123456789")
+			}
+		}
 	}
 
 	/**
@@ -84,6 +114,40 @@ struct PreviewServerTests {
 				#expect(response.status == status, "\(path)")
 				#expect(response.body == body, "\(path)")
 			}
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
+	func `HEAD returns the same file headers as GET without sending a body`() async throws {
+		let directory = try URL.temporaryDirectory(files: ["index.html": "Hello", "404.html": "Missing"])
+
+		try await running(PreviewServer(directory: directory, port: 0, reloadsPages: true)) { port in
+			for (path, status) in [("/", 200), ("/absent", 404)] {
+				let url = try #require(URL(string: "http://127.0.0.1:\(port)\(path)"))
+				let (getBody, getResponse) = try await URLSession.shared.httpData(for: URLRequest(url: url))
+				var request = URLRequest(url: url)
+				request.httpMethod = "HEAD"
+				request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+				let (body, response) = try await URLSession.shared.httpData(for: request)
+				#expect(body.isEmpty)
+				#expect(response.statusCode == status)
+				#expect(response.value(forHTTPHeaderField: "Content-Length") == String(getBody.count))
+				#expect(response.value(forHTTPHeaderField: "Content-Type") == getResponse.value(forHTTPHeaderField: "Content-Type"))
+				#expect(response.value(forHTTPHeaderField: "Content-Range") == nil)
+			}
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
+	func `a disallowed method advertises the preview server methods`() async throws {
+		let directory = try URL.temporaryDirectory(files: ["index.html": "Hello"])
+
+		try await running(PreviewServer(directory: directory, port: 0)) { port in
+			var request = URLRequest(url: try #require(URL(string: "http://127.0.0.1:\(port)/")))
+			request.httpMethod = "POST"
+			let (_, response) = try await URLSession.shared.httpData(for: request)
+			#expect(response.statusCode == 405)
+			#expect(response.value(forHTTPHeaderField: "Allow") == "GET, HEAD")
 		}
 	}
 
@@ -179,6 +243,32 @@ struct PreviewServerTests {
 	}
 
 	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
+	func `a HEAD response ends at its header delimiter on the wire`() async throws {
+		let directory = try URL.temporaryDirectory(files: ["index.html": "Preview"])
+
+		try await running(PreviewServer(directory: directory, port: 0)) { port in
+			try await withNetworkConnection(to: .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(integerLiteral: port))) {
+				TCP()
+			} _: { connection in
+				try await connection.send(Data("HEAD / HTTP/1.1\r\nHost: localhost\r\n\r\n".utf8))
+
+				var response = Data()
+				while true {
+					let message = try await connection.receive(atMost: 1024)
+					response.append(message.content)
+					if message.metadata.endOfStream {
+						break
+					}
+				}
+
+				let header = try #require(response.range(of: Data("\r\n\r\n".utf8)))
+				#expect(header.upperBound == response.endIndex)
+				#expect(String(decoding: response, as: UTF8.self).contains("\r\nContent-Length: 7\r\n"))
+			}
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
 	func `waits for the end of the preview request headers`() async throws {
 		let directory = try URL.temporaryDirectory(files: ["index.html": "Preview"])
 
@@ -214,6 +304,30 @@ struct PreviewServerTests {
 				let response = try await connection.receive(exactly: statusLine.utf8.count)
 				#expect(String(decoding: response.content, as: UTF8.self) == statusLine)
 			}
+		}
+	}
+
+	@Test(.timeLimit(.minutes(1)), .temporaryDirectory)
+	func `reads binary byte ranges from a large sparse preview file`() async throws {
+		let directory = try URL.temporaryDirectory(files: ["sample.mp4": "start"])
+		let offset = 16 * 1024 * 1024
+		let tail = Data([0xFF, 0x01, 0x00])
+		let handle = try FileHandle(forWritingTo: directory.appending(path: "sample.mp4"))
+		do {
+			defer {
+				try? handle.close()
+			}
+			try handle.seek(toOffset: UInt64(offset))
+			try handle.write(contentsOf: tail)
+		}
+
+		try await running(PreviewServer(directory: directory, port: 0)) { port in
+			var request = URLRequest(url: try #require(URL(string: "http://127.0.0.1:\(port)/sample.mp4")))
+			request.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range")
+			let (data, response) = try await URLSession.shared.httpData(for: request)
+			#expect(response.statusCode == 206)
+			#expect(data == tail)
+			#expect(response.value(forHTTPHeaderField: "Content-Range") == "bytes \(offset)-\(offset + 2)/\(offset + 3)")
 		}
 	}
 

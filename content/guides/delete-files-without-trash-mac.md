@@ -4,7 +4,7 @@ description: 'Coming from Windows? Delete files and folders at once, without the
 publicationDate: 2026-11-17
 topic: 'finder-and-desktop'
 isForWindowsUsers: true
-shortcut: 'Option+Command+Delete'
+shortcut: 'Option+Command+⌫'
 apps: [
 	'supercharge'
 ]

@@ -23,7 +23,7 @@ apps: [
 
 By default, the organizer of the meeting can download the recording. If you cannot download it, ask the organizer for the file. <source:https://support.microsoft.com/en-us/teams/meetings/play-share-and-download-meeting-recordings-in-microsoft-teams>
 
-Aiko uses the Whisper model of OpenAI on your Mac, so the meeting is never uploaded. It finds the language itself. [More about transcribing audio.](guide:transcribe-audio-to-text-mac) Try Aiko free for 14 days with [the trial](/aiko#trial).
+Aiko uses the Whisper model of OpenAI on your Mac, so the meeting is never uploaded. It finds the language itself. <guide:transcribe-audio-to-text-mac> Try Aiko free for 14 days with [the trial](/aiko#trial).
 
 @Tips {
 - For a meeting that nobody recorded, [record the audio of the call](guide:record-call-audio-mac) with Recordia, and then choose “Previous Recording › Transcribe with Aiko” in its menu.

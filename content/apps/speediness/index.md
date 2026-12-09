@@ -62,7 +62,7 @@ Quickly check your internet connection speed, [ping](guide:check-ping-mac), and 
 
 ### Show the current internet speed in the menu bar {#menu-bar-output}
 
-<img src="https://github.com/sindresorhus/meta/assets/170270/a7ffaf8f-6fb0-4c90-822f-446ec5ff8960" alt="Speediness output in the menu bar" width="230" height="66">
+<img src="menu-bar-output.png" alt="Speediness output in the menu bar" width="230" height="66">
 
 You will need the [One Thing](/one-thing) app. Add the [“Internet Speed in Menu Bar” shortcut](https://www.icloud.com/shortcuts/d073ad4fd89f4c9cb110795780ed2377) and then use the [Shortery](https://apps.apple.com/app/id1594183810) app to run it at an interval, as Shortcuts automations cannot do that. I would recommend an interval higher than 10 minutes.
 

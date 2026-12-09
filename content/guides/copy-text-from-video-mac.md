@@ -22,7 +22,7 @@ apps: [
 
 To collect the text of many slides, open the settings, and below “After Capture”, choose “Show in Window”. While the window is open, the text of each new capture is added to the text in it. Then click “Copy Text” to copy all of it.
 
-Set a keyboard shortcut for “Capture” in the settings, so you do not have to go to the menu bar for each slide. The text recognition runs on your Mac, so it also works offline. [How to copy text from an image or the screen.](guide:copy-text-from-screen-mac)
+Set a keyboard shortcut for “Capture” in the settings, so you do not have to go to the menu bar for each slide. The text recognition runs on your Mac, so it also works offline. <guide:copy-text-from-screen-mac>
 
 Some streaming services block screenshots of their videos. Then the capture is black, and there is no text to copy.
 

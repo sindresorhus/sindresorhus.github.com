@@ -49,7 +49,10 @@ struct LinkRow: HTML {
 		var style: Style {
 			switch self {
 			case .note:
-				Style().color(.secondaryText)
+				// One box, so a note that does not fit after the link goes to the next line as a whole, like “for macOS 15 or later”. With enlarged text, it can still wrap.
+				Style()
+					.display(.inlineBlock)
+					.color(.secondaryText)
 			case .description:
 				// Smaller, like the descriptions of the rows of the App Timeline.
 				Style()
@@ -57,6 +60,18 @@ struct LinkRow: HTML {
 					.secondaryText()
 			}
 		}
+	}
+}
+
+extension Style {
+	/**
+	A list of link rows (``LinkRow``) in prose: without bullets, as each row is already a name with a line below it, so the rows start at the edge of the text around them, with the space between the items of a list.
+	*/
+	func linkRowList() -> Self {
+		plainList()
+			.children("li") {
+				$0.margin(vertical: .length(ProseStyles.listItemSpacing), horizontal: .zero)
+			}
 	}
 }
 

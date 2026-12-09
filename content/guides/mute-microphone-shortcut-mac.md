@@ -17,7 +17,7 @@ Shush of Mizage is a menu bar app for a mute key and push to talk. It is still o
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, click “Shortcuts”, and set a shortcut for “Mute microphone”.
 1. Press the shortcut to mute the microphone, and press it again to unmute it.
 }

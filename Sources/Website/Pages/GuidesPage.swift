@@ -212,12 +212,7 @@ struct GuideListPage<Content: HTML>: HTML {
 	var body: some HTML<HTMLTag.section> {
 		section {
 			// A visitor from a search result or a shared link can get to the other guides, like from a category page to the other apps (``AppCategoryPage``).
-			div {
-				BackLink(title: "All Guides", path: .guides)
-			}
-			.style {
-				$0.margin(.bottom, .rootEm(1.5))
-			}
+			BackLinkRow(BackLink(title: "All Guides", path: .guides))
 
 			PageHeader(title: title, intro: intro)
 

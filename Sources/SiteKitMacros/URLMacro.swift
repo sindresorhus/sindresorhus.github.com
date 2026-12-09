@@ -33,13 +33,19 @@ The argument must be a string literal without interpolation, and a path as the s
 public enum RoutePathMacro: ExpressionMacro {
 	public static func expansion(of node: some FreestandingMacroExpansionSyntax, in context: some MacroExpansionContext) throws -> ExprSyntax {
 		let (literal, text) = try node.stringLiteralArgument()
-		let components = text.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+		let slash = UInt8(ascii: "/")
+		let components = text.utf8.split(separator: slash, omittingEmptySubsequences: false).dropFirst()
+			.map { String(decoding: $0, as: UTF8.self) }
 
 		guard
-			text.hasPrefix("/"),
+			text.utf8.first == slash,
 			text == "/" || !components.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." })
 		else {
 			throw MacroExpansionErrorMessage("Not a path like “/apps/faq”: “\(text)”. A path starts with “/”, and has no “//”, “.”, or “..”, and no “/” at the end.")
+		}
+
+		guard !text.utf8.contains(0) else {
+			throw MacroExpansionErrorMessage("A route path cannot contain a NUL character.")
 		}
 
 		return "RoutePath(\(literal))"

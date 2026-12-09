@@ -15,7 +15,7 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tweaks”.
 1. In the “Keyboard” section, set “Send media keys to app” to “Spotify”. You can also choose “Music” or “Podcasts”.
 1. Press the Play key. The first time, macOS asks if Supercharge can control Spotify: allow it.

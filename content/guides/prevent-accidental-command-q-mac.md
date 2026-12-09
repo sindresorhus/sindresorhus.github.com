@@ -3,6 +3,7 @@ title: 'How to Stop Command+Q from Quitting Apps by Accident on Mac'
 description: 'Make apps ignore a single press of Command+Q with Supercharge, an alternative to QBlocker, or give the Quit command of one app another shortcut.'
 publicationDate: 2026-10-31
 topic: 'windows-apps-and-dock'
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]
@@ -17,7 +18,7 @@ QBlocker made you hold ++Command+Q++ to quit an app. Its last version is from Ma
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tweaks”.
 1. In the “Apps & Windows” section, choose one of these in “Prevent accidental quits by quitting apps with”:
 	- Press and hold ++Command+Q++.

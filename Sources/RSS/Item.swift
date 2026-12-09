@@ -117,7 +117,7 @@ extension Item {
 	Errors name the item by its title, so it can be found.
 	*/
 	func validate() throws(FeedValidationError) {
-		guard !title.removingCharactersNotAllowedInXML.isEmpty else {
+		guard !title.removingCharactersNotAllowedInXML.allSatisfy(\.isWhitespace) else {
 			throw .emptyItemTitle
 		}
 
@@ -280,6 +280,7 @@ public enum FeedValidationError: Error, Hashable, CustomStringConvertible {
 	case emptyChannelTitle
 	case emptyChannelDescription
 	case emptyItemTitle
+	case emptyItemGUID(item: String)
 
 	/**
 	A URL of the channel (`item` is `nil`) or of the named item is relative.
@@ -299,6 +300,8 @@ public enum FeedValidationError: Error, Hashable, CustomStringConvertible {
 			"The channel description must not be empty."
 		case .emptyItemTitle:
 			"The item title must not be empty."
+		case .emptyItemGUID(let item):
+			"The GUID of the item “\(item)” must not be empty."
 		case .relativeURL(let url, let item):
 			"The URL “\(url)”\(item.map { " of the item “\($0)”" } ?? " of the channel") must be absolute."
 		case .duplicateGUID(let value, let item):

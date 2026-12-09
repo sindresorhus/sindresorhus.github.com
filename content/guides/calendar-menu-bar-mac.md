@@ -28,7 +28,7 @@ screenshot: {
 
 Press the arrow keys, or swipe on the calendar, to go to another month. Press ++Space++ to go back to the current month. To open the calendar from any app, set the “Toggle calendar” keyboard shortcut in the settings. You can also show the week numbers, and choose a menu bar style with the date.
 
-Menu Bar Calendar does not show your events. For that, use [Dato](/dato): its calendar shows your events and reminders, it can show the next event in the menu bar, and it has world clocks and notifications that fill the screen before a meeting. [How to show your events in the menu bar.](guide:show-calendar-events-menu-bar-mac)
+Menu Bar Calendar does not show your events. For that, use [Dato](/dato): its calendar shows your events and reminders, it can show the next event in the menu bar, and it has world clocks and notifications that fill the screen before a meeting. <guide:show-calendar-events-menu-bar-mac>
 
 ## Without an app
 

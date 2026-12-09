@@ -36,18 +36,20 @@ struct AppCategoryPage: Page {
 		.card(OpenGraphCard(category: category, apps: category.apps(in: content), featuredApps: content.featuredApps, project: content.project))
 	}
 
+	/**
+	The short name on the chips, like “Dev Tools”, as the title of some categories does not have it, like “Apps for Developers”.
+	*/
+	var searchKeywords: [String] {
+		[category.name]
+	}
+
 	var body: some HTML {
 		section {
 			// The featured apps first, in the order of the apps page today, like the description of the page, which names them first.
 			let apps = category.apps(in: content).startingWith(content.dailyFeaturedApps)
 
-			// A visitor from a search result can get to the other apps without the menu of the header. The space below is the space below the back link of the pages about an app (``ProsePage``).
-			div {
-				BackLink(title: "All Apps", path: .apps)
-			}
-			.style {
-				$0.margin(.bottom, .rootEm(1.5))
-			}
+			// A visitor from a search result can get to the other apps without the menu of the header.
+			BackLinkRow(.allApps)
 
 			// The icons of the first apps, so the page starts with the family of apps. Screen readers skip them, as the cards below have the same apps.
 			if !apps.isEmpty {
@@ -86,13 +88,13 @@ struct AppCategoryPage: Page {
 					"No apps found."
 				}
 			} else {
-				// Right below the title of the page, so the names of the apps are level 2 headings. The title of the free and the paid apps already says the price, and the introduction of the Setapp apps says that each is a purchase too.
+				// Right below the title of the page, so the names of the apps are level 2 headings.
 				AppGrid(
 					apps: apps,
 					buildDate: content.buildDate,
 					isAtTop: true,
 					headingLevel: .h2,
-					showsPrice: ![.free, .paid, .setapp].contains(category)
+					category: category
 				)
 			}
 

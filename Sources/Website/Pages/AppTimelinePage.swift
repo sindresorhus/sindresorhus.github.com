@@ -26,6 +26,8 @@ struct AppTimelinePage: Page {
 
 	var body: some HTML {
 		section {
+			BackLinkRow(.allApps)
+
 			PageHeader(title: "App Timeline", intro: years.last.map { "\(content.listedApps.count.formatted(counting: "app")) since \($0.number), newest first." })
 
 			ol {
@@ -170,13 +172,13 @@ extension AppTimelinePage {
 			case .app:
 				// The icon is at the top, next to the title, so it stays with its app when the subtitle wraps to many lines, like with large text.
 				Style()
-					.hstack(alignment: .start, spacing: .rootEm(0.875))
+					.hstack(alignment: .start, spacing: .rootEm(0.75))
 					.margin(.horizontal, .rootEm(-0.5))
 					.padding(.rootEm(0.5))
 					// The radius of the icon plus the padding, so the corner of the fill is parallel to the corner of the icon.
 					.cornerRadius(.boxRadius)
-					// The fill of a card only under the pointer or with the focus of the keyboard, so a long list of years stays calm. The app picker of the feedback page, a short list of choices, has the fill at rest.
-					.hoverFill(.card)
+					// The tint of the app tiles and the chips, only under the pointer or with the focus of the keyboard, so a long list of years stays calm. The app picker of the feedback page, a short list of choices, has a fill at rest.
+					.hoverFill(.cardHover)
 					// An app that the keyboard focuses scrolls into view below the year, not under it, like the guides below their topic.
 					.scrollMargin(top: .rootEm(4.5))
 			case .appTitle:

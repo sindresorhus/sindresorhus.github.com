@@ -36,7 +36,7 @@ struct ContentTests {
 
 		#expect(errors.errors.count == 1)
 		#expect(errors.errors.first?.file == project.contentDirectory.appending(path: "spelling-allowlist.txt"))
-		#expect(errors.errors.first?.reason == "CRLF line endings are not supported. Use LF line endings.")
+		#expect(errors.errors.first?.reason == "CR and CRLF line endings are not supported. Use LF line endings.")
 	}
 
 	@Test
@@ -397,7 +397,9 @@ struct ContentTests {
 		let appWithAnswer = try await App(markdown: source + "\n### Shared question\n\nMy own answer.\n", project: project)
 
 		#expect(app.markdown.headings.map(\.id.rawValue) == ["faq", "feedback", "some-question", "shared", "can-you-localize-the-app-into-my-language"])
-		#expect(app.markdown.html.rawValue.contains("<li>Uncheck it.</li>"))
+		#expect(app.markdown.html.rawValue.contains("Uncheck it.</li>"))
+		// A numbered list on an app page has the look of `@Steps`.
+		#expect(app.markdown.html.rawValue.contains(#"<li id="shared-step-2">"#))
 		// The questions that the app does not pick are left out (the IDs above), and so is the text before the first question, which explains the file. The answer above is added, so this check does not pass when the build adds no shared questions.
 		#expect(!app.markdown.html.rawValue.contains("About the file."))
 		// The added answer is not in the file of the app, so its link is at its line in the shared file, where a broken link is reported once.
@@ -458,6 +460,16 @@ struct ContentTests {
 
 		#expect(app.markdown.headings.map(\.id.rawValue).contains("backup"))
 		#expect(app.markdown.html.rawValue.contains("Use the General Answer."))
+	}
+
+	@Test
+	func `the shared indicator answer links to the permission setup steps`() async throws {
+		let site = Site(content: try await .website)
+		let route = try #require(site.routes().first { $0.path == #path("/pure-paste").markdownCopy })
+		let copy = String(decoding: try await route.renderedFile(), as: UTF8.self)
+		let setupLink = Document(parsing: copy).descendants(of: Markdown.Link.self).first { $0.plainText == "follow the steps to give it access again" }
+
+		#expect(setupLink?.destination == "https://sindresorhus.com/apps/faq#device-control-access")
 	}
 
 	@Test
@@ -895,6 +907,7 @@ struct ContentTests {
 		#expect(document.problems.isEmpty)
 		#expect(document.html.rawValue.ranges(of: #"id="install-step-"#).count == 2)
 		#expect(document.html.rawValue.contains("href=\"#install-step-2\""))
+		#expect(document.html.rawValue.contains("aria-label=\"Copy link to step 2 of Install\""))
 		#expect(document.links.filter { $0.destination == "/first" }.map(\.line) == [4])
 		#expect(document.links.filter { $0.destination == "/note" }.map(\.line) == [5])
 	}
@@ -1603,6 +1616,22 @@ struct ContentTests {
 		])
 	}
 
+	@Test
+	func `a guide can have an editorial comment before its quick answer`() async throws {
+		let source = Guide.testMarkdown(body: "<!-- Editorial note. -->\n\n" + Guide.testBody)
+		_ = try await Guide(markdown: source)
+	}
+
+	@Test
+	func `a guide cannot show raw HTML before its quick answer`() async throws {
+		let source = Guide.testMarkdown(body: "<div>Visible preamble.</div>\n\n" + Guide.testBody)
+		let error = try await #require(throws: ContentErrors.self) {
+			try await Guide(markdown: source)
+		}
+
+		#expect(error.errors.map(\.reason) == ["A guide starts with the short answer: `@QuickAnswer { … }`."])
+	}
+
 	/**
 	The content leaves out the drafts, so a link to one is a broken link, and the build says that it goes to a draft, as its file exists. A page that is not a draft has no draft file.
 	*/
@@ -1917,12 +1946,14 @@ struct ContentTests {
 	@Test
 	func `a broken link is reported where it is written`() async throws {
 		let app = try await App(body: "[Missing](/missing)\n\n<a href=\"/datto\">Dato</a>")
-		let content = SiteContent.test(apps: [app])
+		let noteApp = try await App(frontmatter: "privacyNote: 'See [this](/missing).'", body: "Text.", slug: "noted")
+		let content = SiteContent.test(apps: [app, noteApp])
 
 		#expect(content.sourceLocations(ofLink: "/missing", onPage: app.path) == [.file(app.file.url, line: 8)])
 		#expect(content.sourceLocations(ofLink: "/datto", onPage: app.path) == [.file(app.file.url, line: 10)])
 		#expect(content.sourceLocations(ofLink: "/elsewhere", onPage: app.path) == [.file(app.file.url)])
 		#expect(content.sourceLocations(ofLink: "/missing", onPage: .apps) == [.page(.apps)])
+		#expect(content.sourceLocations(ofLink: "/missing", onPage: noteApp.privacyPolicyPath) == [.file(noteApp.file.url, line: noteApp.file.line(of: App.Frontmatter.CodingKeys.privacyNote))])
 	}
 
 	/**
@@ -1982,7 +2013,7 @@ struct ContentTests {
 	func `an archived app has no QR code, sharing, terms, or discounts`() async throws {
 		let app = try await App(publicationDate: "2020-01-01", frontmatter: "isArchived: true\nisPaid: true")
 		let html = AppHero(listing: AppListing(app: app), hasGuides: false).render()
-		#expect(html.contains("Show Random App"))
+		#expect(html.contains(">Random App</option>"))
 		#expect(!html.contains("Show QR Code"))
 		#expect(!html.contains("Share…"))
 		#expect(!html.contains(AppHero.qrCodeID.rawValue))
@@ -2642,6 +2673,13 @@ struct ContentTests {
 		#expect(!html.contains("No personal information"))
 		#expect(html.contains("without your name or email"))
 		#expect(page.metadata.description == "The privacy policy of the Test app. Your questions are sent to OpenAI. Crash reports in Sentry have no name, email, or IP address.")
+
+		// A link shows on the page, and the description has only its text.
+		let linkedApp = try await App(frontmatter: "privacyNote: 'ChatGPT is covered by [OpenAI’s privacy policy](https://openai.com/policies/privacy-policy/).'")
+		let linkedPage = PrivacyPolicyPage(app: linkedApp)
+
+		#expect(linkedPage.body.render().contains(#"<p>ChatGPT is covered by <a href="https://openai.com/policies/privacy-policy/">OpenAI’s privacy policy</a>.</p>"#))
+		#expect(linkedPage.metadata.description == "The privacy policy of the Test app. ChatGPT is covered by OpenAI’s privacy policy.")
 	}
 
 	@Test
@@ -2984,9 +3022,10 @@ struct ContentTests {
 		let iconURL = #URL("https://example.com/icon.png")
 		let cache = try ResponseCache(responses: [
 			"https://www.icloud.com/shortcuts/api/records/\(id)": #"{"fields":{"name":{"value":"Shortcut"},"icon":{"value":{"downloadURL":"https://example.com/icon.png","fileChecksum":"test"}}}}"#,
-			iconURL.absoluteString: "icon",
 		], directory: directory)
-		// The icon is cached by its checksum, and a non-image payload skips JPEG XL conversion.
+		// The icon is cached by its checksum.
+		let icon = try Data(contentsOf: Project.website.publicFile(#path("/dato/icon.png")))
+		try ResponseCache.writeFixture(for: URLRequest(url: iconURL), body: icon, directory: directory)
 		let iconKey = SHA256.hash(data: Data("shortcut-icon:test".utf8)).hexString
 		try directory.appending(path: "\(URLRequest(url: iconURL).responseCacheKey).json").copy(to: directory.appending(path: "\(iconKey).json"))
 		let warnings = WarningCollector()

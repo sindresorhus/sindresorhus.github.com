@@ -946,7 +946,8 @@ const calcDisplay = document.querySelector('#geocities-win-calc-display');
 const calcMemory = document.querySelector('#geocities-win-calc-memory');
 const calcStatus = document.querySelector('#geocities-win-calc-status');
 const calcFlip = document.querySelector('#geocities-win-calc-flip');
-const calc = {entry: '0', stored: undefined, operator: undefined, isFresh: true, memory: 0};
+// A pending operator can be replaced until the next operand. A result already supplies an operand, but typing a digit still replaces it.
+const calc = {entry: '0', stored: undefined, operator: undefined, entryMode: 'result', memory: 0};
 
 // Shows a number like Windows, with the point at the end of a whole number, and at most 16 digits.
 const formatNumber = number => {
@@ -962,7 +963,7 @@ const calcError = (text, status) => {
 	calc.entry = '0';
 	calc.stored = undefined;
 	calc.operator = undefined;
-	calc.isFresh = true;
+	calc.entryMode = 'result';
 	showCalc(text);
 	announce(calcStatus, status ?? text);
 };
@@ -999,7 +1000,7 @@ const compute = () => {
 	if (joke) {
 		calc.entry = '0';
 		calc.operator = undefined;
-		calc.isFresh = true;
+		calc.entryMode = 'result';
 		showCalc(joke.result);
 		announce(calcStatus, joke.status);
 		return false;
@@ -1024,9 +1025,9 @@ const compute = () => {
 
 const pressCalcKey = key => {
 	if (/^\d$/.test(key) || key === '.') {
-		if (calc.isFresh) {
+		if (calc.entryMode !== 'entering') {
 			calc.entry = '0';
-			calc.isFresh = false;
+			calc.entryMode = 'entering';
 		}
 
 		if (key === '.' && calc.entry.includes('.')) {
@@ -1043,13 +1044,13 @@ const pressCalcKey = key => {
 	}
 
 	if (['+', '-', '*', '/'].includes(key)) {
-		if (calc.operator && !calc.isFresh && !compute()) {
+		if (calc.operator && calc.entryMode !== 'operator' && !compute()) {
 			return;
 		}
 
 		calc.stored = Number(calc.entry);
 		calc.operator = key;
-		calc.isFresh = true;
+		calc.entryMode = 'operator';
 		return;
 	}
 
@@ -1059,7 +1060,7 @@ const pressCalcKey = key => {
 		case '=': {
 			if (calc.operator && compute()) {
 				calc.operator = undefined;
-				calc.isFresh = true;
+				calc.entryMode = 'result';
 			}
 
 			break;
@@ -1070,7 +1071,7 @@ const pressCalcKey = key => {
 				calcError('Invalid input for function.');
 			} else {
 				calc.entry = String(Math.sqrt(number));
-				calc.isFresh = true;
+				calc.entryMode = 'result';
 				showCalc(formatNumber(Math.sqrt(number)));
 			}
 
@@ -1082,7 +1083,7 @@ const pressCalcKey = key => {
 				calcError('Cannot divide by zero.');
 			} else {
 				calc.entry = String(1 / number);
-				calc.isFresh = true;
+				calc.entryMode = 'result';
 				showCalc(formatNumber(1 / number));
 			}
 
@@ -1103,8 +1104,9 @@ const pressCalcKey = key => {
 		}
 
 		case 'Backspace': {
-			if (!calc.isFresh) {
-				calc.entry = calc.entry.length > 1 ? calc.entry.slice(0, -1) : '0';
+			if (calc.entryMode === 'entering') {
+				const shortened = calc.entry.slice(0, -1);
+				calc.entry = !shortened || shortened === '-' ? '0' : shortened;
 				showCalc();
 			}
 
@@ -1113,6 +1115,9 @@ const pressCalcKey = key => {
 
 		case 'CE': {
 			calc.entry = '0';
+			if (calc.entryMode === 'operator') {
+				calc.entryMode = 'result';
+			}
 			showCalc();
 			break;
 		}
@@ -1129,20 +1134,17 @@ const pressCalcKey = key => {
 
 		case 'MR': {
 			calc.entry = String(calc.memory);
-			calc.isFresh = true;
+			calc.entryMode = 'result';
 			showCalc(formatNumber(calc.memory));
 			break;
 		}
 
-		case 'MS': {
-			calc.memory = number;
-			calc.isFresh = true;
-			break;
-		}
-
+		case 'MS':
 		case 'M+': {
-			calc.memory += number;
-			calc.isFresh = true;
+			calc.memory = key === 'MS' ? number : calc.memory + number;
+			if (calc.entryMode === 'entering') {
+				calc.entryMode = 'result';
+			}
 			break;
 		}
 
@@ -2124,6 +2126,10 @@ const go = address => {
 
 			// The Connect To window goes away when it connects, like in Windows, and Internet Explorer comes back to the front.
 			dialUp.onConnect = () => {
+				if (operation !== ie.operation) {
+					return;
+				}
+
 				closeWindow('dialup');
 				loadPage(address, operation);
 			};
@@ -3172,17 +3178,11 @@ function undoFreecell() {
 	}
 }
 
-let lastColumnClick = {index: -1, time: 0};
-
 for (const [index, button] of freecellColumns.entries()) {
-	button.addEventListener('click', () => {
+	button.addEventListener('click', event => {
 		const {selection} = freecell;
-		const now = performance.now();
 		// A double-click sends the last card home, or to a free cell, like in FreeCell.
-		const isDoubleClick = lastColumnClick.index === index && now - lastColumnClick.time < 400;
-		lastColumnClick = {index, time: now};
-
-		if (isDoubleClick && freecell.columns[index].length > 0) {
+		if (event.detail === 2 && freecell.columns[index].length > 0) {
 			freecell.selection = {from: 'column', index, count: 1};
 			const freeCell = freecell.cells.indexOf(undefined);
 

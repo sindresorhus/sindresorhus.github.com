@@ -75,8 +75,11 @@ const playOscillator = (output, {type, wave, frequencies, time, duration, peak})
 	}
 
 	// An arpeggio changes the note 50 times a second, like the effect 0xy of the trackers.
-	for (let index = 0; index * 0.02 < duration; index++) {
-		oscillator.frequency.setValueAtTime(frequencies[index % frequencies.length], time + (index * 0.02));
+	oscillator.frequency.setValueAtTime(frequencies[0], time);
+	if (frequencies.length > 1) {
+		for (let index = 1; index * 0.02 < duration; index++) {
+			oscillator.frequency.setValueAtTime(frequencies[index % frequencies.length], time + (index * 0.02));
+		}
 	}
 
 	envelope(gain, time, peak, duration);

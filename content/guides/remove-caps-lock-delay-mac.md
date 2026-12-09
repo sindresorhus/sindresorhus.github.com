@@ -4,6 +4,7 @@ description: 'Make Caps Lock turn on at once, without the short delay of macOS, 
 publicationDate: 2026-11-06
 topic: 'keyboard-and-trackpad'
 isForNewMacOwners: true
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]

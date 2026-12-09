@@ -32,4 +32,4 @@ The right-click items cannot show in synced folders, like iCloud Drive and Dropb
 1. Click “Remove Location Info”, and save the photo.
 }
 
-Preview removes the location from one photo at a time. In the Photos app, you can hide the location of photos: select them, and choose “Image › Location › Hide Location”. <source:https://support.apple.com/guide/personal-safety/ips0d7a5df82/web> Supercharge is faster for many photos, and also removes the other metadata. [How to remove all metadata without an app.](guide:remove-photo-metadata-mac)
+Preview removes the location from one photo at a time. In the Photos app, you can hide the location of photos: select them, and choose “Image › Location › Hide Location”. <source:https://support.apple.com/guide/personal-safety/ips0d7a5df82/web> Supercharge is faster for many photos, and also removes the other metadata. <guide:remove-photo-metadata-mac>

@@ -375,23 +375,13 @@ struct OpenGraphCard: RouteConvertible {
 					width: Self.screenshotCardIconSize,
 					height: Self.screenshotCardIconSize
 				)
-				let cornerRadius = Self.cornerRadius(ofIconSize: frame.width)
-
-				Self.drawShadow(
-					of: frame.insetBy(dx: 2, dy: 2),
-					cornerRadius: cornerRadius,
-					offset: 12,
-					blur: 36,
-					opacity: 0.15,
-					in: context
-				)
 
 				if let icon = CGImage.read(iconURL) {
-					Self.draw(
+					Self.drawIcon(
 						icon,
 						in: context,
 						frame: frame,
-						cornerRadius: cornerRadius
+						shadowOpacity: 0.15
 					)
 				}
 			}
@@ -563,30 +553,48 @@ struct OpenGraphCard: RouteConvertible {
 				width: size,
 				height: size
 			)
-			let cornerRadius = cornerRadius(ofIconSize: size)
 
 			context.withSavedState {
 				context.translateBy(x: center.x, y: center.y)
 				context.rotate(by: arc.turnInDegrees * .pi / 180)
 
-				// Like `box-shadow: 0 12px 36px`, below the icon. Shadow offsets ignore the turn too, so the shadow stays below the icon.
-				drawShadow(
-					of: frame.insetBy(dx: 2, dy: 2),
-					cornerRadius: cornerRadius,
-					offset: 12,
-					blur: 36,
-					opacity: 0.18,
-					in: context
-				)
-
-				draw(
+				// Shadow offsets ignore the turn, so the shadow stays below the icon.
+				drawIcon(
 					icon,
 					in: context,
 					frame: frame,
-					cornerRadius: cornerRadius
+					shadowOpacity: 0.18
 				)
 			}
 		}
+	}
+
+	/**
+	Draws the icon of an app with its shadow, like `box-shadow: 0 12px 36px`.
+	*/
+	private static func drawIcon(
+		_ icon: CGImage,
+		in context: CGContext,
+		frame: CGRect,
+		shadowOpacity: Double
+	) {
+		let cornerRadius = cornerRadius(ofIconSize: frame.width)
+
+		drawShadow(
+			of: frame.insetBy(dx: 2, dy: 2),
+			cornerRadius: cornerRadius,
+			offset: 12,
+			blur: 36,
+			opacity: shadowOpacity,
+			in: context
+		)
+
+		draw(
+			icon,
+			in: context,
+			frame: frame,
+			cornerRadius: cornerRadius
+		)
 	}
 
 	/**
@@ -1120,14 +1128,16 @@ extension OpenGraphCard {
 	}
 
 	/**
-	A guide has the icon of its app, as it is about a task that the app does.
+	A guide has the icon of its app, as it is about a task that the app does, or a row with the icons of all its apps, like Zone Bar, Second Clock, and Dato, which its description names.
+
+	- Parameter apps: The apps of the guide, in the order of its `apps`, at least one.
 	*/
-	init(guide: Guide, app: App, project: Project) {
+	init(guide: Guide, apps: [App], project: Project) {
 		self.init(
 			path: Self.path(ofPage: guide.path),
 			title: guide.title,
 			subtitle: guide.description,
-			artwork: .icon(of: app, project: project),
+			artwork: apps.count == 1 ? .icon(of: apps[0], project: project) : .icons(of: apps, project: project),
 			description: guide.title
 		)
 	}
@@ -1297,7 +1307,7 @@ extension SiteContent {
 
 		for resolved in guides {
 			check(
-				OpenGraphCard(guide: resolved.guide, app: resolved.app, project: project),
+				OpenGraphCard(guide: resolved.guide, apps: resolved.apps, project: project),
 				file: resolved.guide.decodedFile,
 				titleKey: Guide.Frontmatter.CodingKeys.title,
 				subtitleKey: Guide.Frontmatter.CodingKeys.description

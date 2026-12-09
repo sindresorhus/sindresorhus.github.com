@@ -26,7 +26,7 @@ The result also has the responsiveness (RPM) and the name of the Wi-Fi network. 
 @Tips {
 - To log your speed, add “Append to Text File” after the action, and run the shortcut each day with a “Time of Day” automation. On macOS 26 and later, the Shortcuts app on Mac has automations. <source:https://support.apple.com/125148>
 - To test the download and the upload one after the other, like other speed tests, turn on “Run Tests Sequentially”.
-- To test without Shortcuts, open Speediness. [How to check your internet speed.](guide:check-internet-speed-mac)
+- To test without Shortcuts, open Speediness. <guide:check-internet-speed-mac>
 }
 
 ## Without an app

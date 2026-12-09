@@ -10,7 +10,7 @@ const vertexShader = `
 `;
 
 /**
-Prepares a program that draws the fragment shader over the whole canvas with `gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)`. It compiles and links the shaders and gives the program the corners of the canvas. Returns the program so the caller can set up its uniforms and other state, like blending. Returns `undefined` when the shaders do not compile on the device, like one without high precision.
+Prepares a program that draws the fragment shader over the whole canvas with `gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)`. It compiles and links the shaders and gives the program the corners of the canvas. Returns the program so the caller can set up its uniforms and other state, like blending. Returns `undefined` when setup fails, like when the device cannot compile the shaders or allocate the vertex buffer.
 
 The GPU can lose the canvas, like after the device sleeps. This removes the program and all the state. The caller stops drawing on `webglcontextlost` and prevents the default event action to request restoration. On `webglcontextrestored`, the caller creates a new program and sets up its state before drawing again.
 */
@@ -23,23 +23,37 @@ export function createShaderProgram(gl, fragment) {
 	for (const [type, source] of [[gl.VERTEX_SHADER, vertexShader], [gl.FRAGMENT_SHADER, fragment]]) {
 		const shader = gl.createShader(type);
 		if (!shader) {
+			gl.deleteProgram(program);
 			return;
 		}
 
 		gl.shaderSource(shader, source);
 		gl.compileShader(shader);
 		gl.attachShader(program, shader);
+		// The program keeps the shader alive for linking.
+		gl.deleteShader(shader);
 	}
 
 	gl.linkProgram(program);
 
-	if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+	const buffer = gl.getProgramParameter(program, gl.LINK_STATUS) && gl.createBuffer();
+	if (!buffer) {
+		gl.deleteProgram(program);
+		return;
+	}
+
+	gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+	const corners = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
+	gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+
+	// Creating a buffer object does not allocate storage for its data.
+	if (gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) !== corners.byteLength) {
+		gl.deleteBuffer(buffer);
+		gl.deleteProgram(program);
 		return;
 	}
 
 	gl.useProgram(program);
-	gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 	const position = gl.getAttribLocation(program, 'position');
 	gl.enableVertexAttribArray(position);
 	gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);

@@ -28,7 +28,7 @@ Your Mac and its screen now stay awake while the app is open. To keep only the M
 
 @Tips {
 - The same way, you can turn Lungo on when your Mac connects to power (“Charger”), or joins a Wi-Fi network.
-- Lungo stays in the menu bar, so you see when it is on. [More ways to keep your Mac awake.](guide:keep-mac-awake)
+- Lungo stays in the menu bar, so you see when it is on. <guide:keep-mac-awake>
 }
 
 ## Without an app

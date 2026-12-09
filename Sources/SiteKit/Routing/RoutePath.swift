@@ -59,6 +59,17 @@ public struct SiteOrigin: Hashable, Sendable, CustomStringConvertible {
 		components.scheme = scheme.rawValue
 		components.host = host.lowercased()
 		components.path = ""
+		let port = components.port
+
+		// Foundation accepts ports outside the browser's unsigned 16-bit range.
+		if
+			components.rangeOfPort != nil,
+			port.flatMap(UInt16.init(exactly:)) == nil
+		{
+			throw ContentError(reason: "The site origin has an invalid port in “\(url.absoluteString)”.")
+		}
+
+		components.port = scheme.nondefaultPort(port)
 
 		guard let normalized = components.url else {
 			throw ContentError(reason: "Could not normalize the site origin “\(url.absoluteString)”.")
@@ -91,7 +102,7 @@ public struct SiteOrigin: Hashable, Sendable, CustomStringConvertible {
 	*/
 	private func matchesHostAndPort(of destination: URL, scheme destinationScheme: WebScheme) -> Bool {
 		destination.host()?.lowercased() == url.host()
-			&& destinationScheme.nondefaultPort(destination.port) == scheme.nondefaultPort(url.port)
+			&& destinationScheme.nondefaultPort(destination.port) == url.port
 	}
 
 	public var description: String {
@@ -137,6 +148,10 @@ public struct RoutePath: Hashable, Sendable, CustomStringConvertible, ValidatedV
 	private init(structure path: String, isFromContent: Bool) throws(ContentError) {
 		guard path.utf8.first == UInt8(ascii: "/") else {
 			throw ContentError(reason: "Must be a path that starts with “/”, got “\(path)”.")
+		}
+
+		guard !path.utf8.contains(0) else {
+			throw ContentError(reason: "A route path cannot contain a NUL character.")
 		}
 
 		guard !isFromContent || !path.unicodeScalars.contains(where: { " ?#%".unicodeScalars.contains($0) }) else {
@@ -195,7 +210,9 @@ public struct RoutePath: Hashable, Sendable, CustomStringConvertible, ValidatedV
 	public func replacingPathExtension(_ pathExtension: String) -> Self {
 		let name = description.slashSeparatedComponents().last ?? ""
 		precondition(!name.isEmpty, "The root has no file name to change the extension of.")
-		let nameWithoutExtension = name.dropFirst().lastIndex(of: ".").map { String(name[..<$0]) } ?? name
+		// The dot separates the extension even when a combining mark follows it.
+		let scalars = name.unicodeScalars
+		let nameWithoutExtension = scalars.dropFirst().lastIndex(of: ".").map { String(scalars[..<$0]) } ?? name
 		return parent.appending("\(nameWithoutExtension).\(pathExtension)")
 	}
 

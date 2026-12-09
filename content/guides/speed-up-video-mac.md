@@ -24,8 +24,8 @@ apps: [
 The first time you export a video with sound, Gifski says that the audio track will be ignored. Gifski opens the video formats of macOS, like MP4 and MOV.
 
 @Tips {
-- The same steps trim or crop a screen recording without a change of speed: keep the speed at 1×. [How to crop a video.](guide:crop-video-mac)
-- To make a GIF of the video, click “Convert” in place of the export. [How to convert a video to a GIF.](guide:convert-video-to-gif-mac)
+- The same steps trim or crop a screen recording without a change of speed: keep the speed at 1×. <guide:crop-video-mac>
+- To make a GIF of the video, click “Convert” in place of the export. <guide:convert-video-to-gif-mac>
 }
 
 ## Without an app

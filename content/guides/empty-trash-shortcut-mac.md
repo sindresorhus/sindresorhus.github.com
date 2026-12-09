@@ -3,14 +3,14 @@ title: 'How to Empty the Trash with a Keyboard Shortcut on Mac'
 description: 'Empty the Trash from any app with a keyboard shortcut or from the menu bar with Supercharge, or with Shift+Command+Delete in Finder.'
 publicationDate: 2026-11-22
 topic: 'finder-and-desktop'
-shortcut: 'Shift+Command+Delete'
+shortcut: 'Shift+Command+⌫'
 apps: [
 	'supercharge'
 ]
 ---
 
 @QuickAnswer {
-	In the settings of [Supercharge](/supercharge), click “Shortcuts”, and set a shortcut for “Empty trash”. Then press it in any app. [Without an app](#without-an-app), click the Finder icon in the Dock, and press ++Shift+Command+Delete++.
+	In the settings of [Supercharge](/supercharge), click “Shortcuts”, and set a shortcut for “Empty trash”. Then press it in any app. [Without an app](#without-an-app), click the Finder icon in the Dock, and press ++Shift+Command+⌫++.
 }
 
 ## With Supercharge
@@ -27,8 +27,8 @@ Supercharge empties the Trash at once, with no question. To get the question of 
 
 Finder has a keyboard shortcut for it, but it works only when Finder is the active app:
 
-- ++Shift+Command+Delete++ empties the Trash after you confirm.
-- ++Option+Shift+Command+Delete++ empties it with no question.
+- ++Shift+Command+⌫++ empties the Trash after you confirm.
+- ++Option+Shift+Command+⌫++ empties it with no question.
 
 For a shortcut that works in all apps, make a shortcut in the Shortcuts app with a “Run AppleScript” action with `tell application "Finder" to empty trash`, and give it a keyboard shortcut in its details, like in [the guide to open an app with a keyboard shortcut](guide:keyboard-shortcut-to-open-app-mac#without-an-app). The first time, macOS asks you to allow access to Finder. A script needs “Allow Running Scripts”: choose “Shortcuts › Settings”, click “Advanced”, and turn it on.
 

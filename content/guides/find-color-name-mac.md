@@ -23,7 +23,7 @@ The name is the one that macOS gives a color for VoiceOver, like “very dark bl
 1. Click the color anywhere on the screen. The name shows in the window, with the Hex value and the other formats.
 }
 
-To pick a color without opening the window first, set a keyboard shortcut for “Pick color” in the “Shortcuts” settings. [How to pick a color from the screen.](guide:pick-color-from-screen-mac)
+To pick a color without opening the window first, set a keyboard shortcut for “Pick color” in the “Shortcuts” settings. <guide:pick-color-from-screen-mac>
 
 ## Without an app
 

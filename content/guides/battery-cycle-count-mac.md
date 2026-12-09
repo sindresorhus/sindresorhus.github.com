@@ -24,7 +24,7 @@ The health is the maximum capacity of the battery, compared to when it was new. 
 
 @Tips {
 - The “Get Battery Details” action of Battery Indicator in the Shortcuts app gives the health and the condition of the battery.
-- Battery Indicator also shows the time remaining when you move the pointer over its icon in the menu bar. [How to show the battery time remaining.](guide:show-battery-time-remaining-mac)
+- Battery Indicator also shows the time remaining when you move the pointer over its icon in the menu bar. <guide:show-battery-time-remaining-mac>
 }
 
 ## Without an app

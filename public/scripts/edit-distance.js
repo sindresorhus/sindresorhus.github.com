@@ -84,16 +84,26 @@ When no item matches, `matches` is only the item whose name is closest to the qu
 */
 export function filterByWords(query, items) {
 	const words = query.split(/\s+/).map(word => searchKey(word)).filter(Boolean);
-	const hasWords = (key, starts) => words.every(word => starts ? starts.some(start => key.startsWith(word, start)) : key.includes(word));
-	const matches = items.filter(({textKey, wordStarts}) => hasWords(textKey, wordStarts));
 
-	if (matches.length === 0) {
-		const closestItem = closest(words.join(''), items, {key: ({nameKey}) => nameKey});
-		return {matches: closestItem ? [closestItem] : [], isClosest: Boolean(closestItem)};
+	if (words.length === 0) {
+		return {matches: [...items], isClosest: false};
 	}
 
-	return {
-		matches: [...matches.filter(({nameKey, wordStarts}) => hasWords(nameKey, wordStarts)), ...matches.filter(({nameKey, wordStarts}) => !hasWords(nameKey, wordStarts))],
-		isClosest: false,
-	};
+	const hasWords = (key, starts) => words.every(word => starts ? starts.some(start => key.startsWith(word, start)) : key.includes(word));
+	const nameMatches = [];
+	const descriptionMatches = [];
+
+	for (const item of items) {
+		if (hasWords(item.textKey, item.wordStarts)) {
+			const matches = hasWords(item.nameKey, item.wordStarts) ? nameMatches : descriptionMatches;
+			matches.push(item);
+		}
+	}
+
+	if (nameMatches.length > 0 || descriptionMatches.length > 0) {
+		return {matches: [...nameMatches, ...descriptionMatches], isClosest: false};
+	}
+
+	const closestItem = closest(words.join(''), items, {key: ({nameKey}) => nameKey});
+	return {matches: closestItem ? [closestItem] : [], isClosest: Boolean(closestItem)};
 }

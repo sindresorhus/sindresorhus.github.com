@@ -23,34 +23,116 @@ struct GoatCounter {
 	Limitation: GoatCounter returns at most 100 paths for a request, so a page that is not among the 100 most visited pages of the site is not in the list.
 	*/
 	func mostVisitedPaths(before date: Date) async throws -> [String] {
+		// The hits are sorted by the visits, most first.
+		try await hits(before: date).map(\.path)
+	}
+
+	/**
+	The searches without results of the site search in the 30 days before the day, most first, with the number of visitors of each, like “kubernetes” and 3. The search sends each as an event with a path like `search: kubernetes` (`SiteSearch.js`).
+
+	GoatCounter has no filter by the start of a path, so this lists all the paths, and then gets the visits of the ones of the search.
+	*/
+	fileprivate func searchesWithoutResults(before date: Date) async throws -> [(query: String, count: Int)] {
+		let pathPrefix = "search: "
+		var pathIDs = [Int]()
+		var lastID = 0
+		var hasMore = true
+
+		while hasMore {
+			let response: PathsResponse = try await self.response(
+				from: #URL("https://sindresorhus.goatcounter.com/api/v0/paths"),
+				queryItems: [
+					URLQueryItem(name: "limit", value: "200"),
+					URLQueryItem(name: "after", value: String(lastID)),
+				]
+			)
+
+			pathIDs += response.paths.filter { $0.path.hasPrefix(pathPrefix) }.map(\.id)
+			lastID = response.paths.last?.id ?? lastID
+			hasMore = response.more && !response.paths.isEmpty
+		}
+
+		var hits = [HitsResponse.Hit]()
+
+		// At most as many paths as a response can have.
+		for start in stride(from: 0, to: pathIDs.count, by: 100) {
+			hits += try await self.hits(before: date, pathIDs: Array(pathIDs[start...].prefix(100)))
+		}
+
+		return hits
+			.filter { $0.count > 0 }
+			.sorted(using: [KeyPathComparator(\.count, order: .reverse), KeyPathComparator(\.path)])
+			.map { (query: String($0.path.dropFirst(pathPrefix.count)), count: $0.count) }
+	}
+
+	/**
+	The visits of the 30 days before the day, of the paths with the IDs, or of all the paths.
+	*/
+	private func hits(before date: Date, pathIDs: [Int] = []) async throws -> [HitsResponse.Hit] {
 		var calendar = Calendar(identifier: .gregorian)
 		calendar.timeZone = .gmt
 		let end = calendar.startOfDay(for: date)
 		let start = calendar.date(byAdding: .day, value: -30, to: end) ?? end
 
-		let url = #URL("https://sindresorhus.goatcounter.com/api/v0/stats/hits").appending(
-			formQueryItems: [
-				URLQueryItem(name: "start", value: start.formatted(.iso8601)),
-				URLQueryItem(name: "end", value: end.formatted(.iso8601)),
-				URLQueryItem(name: "limit", value: "100"),
-			]
+		var queryItems = [
+			URLQueryItem(name: "start", value: start.formatted(.iso8601)),
+			URLQueryItem(name: "end", value: end.formatted(.iso8601)),
+			URLQueryItem(name: "limit", value: "100"),
+		]
+
+		if !pathIDs.isEmpty {
+			queryItems.append(URLQueryItem(name: "include_paths", value: pathIDs.map(String.init).joined(separator: ",")))
+		}
+
+		let response: HitsResponse = try await self.response(
+			from: #URL("https://sindresorhus.goatcounter.com/api/v0/stats/hits"),
+			queryItems: queryItems
 		)
 
-		var request = URLRequest(url: url, timeoutInterval: 20)
-		request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-		request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-
-		let response: Response = try await cache.decoded(from: request)
-
-		// The hits are sorted by the visits, most first.
-		return response.hits.map(\.path)
+		return response.hits
 	}
 
-	private struct Response: Decodable {
+	private func response<Value: Decodable & Sendable>(from url: URL, queryItems: [URLQueryItem]) async throws -> Value {
+		var request = URLRequest(url: url.appending(formQueryItems: queryItems), timeoutInterval: 20)
+		request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+		request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+		return try await cache.decoded(from: request)
+	}
+
+	private struct HitsResponse: Decodable {
 		struct Hit: Decodable {
 			let path: String
+			let count: Int
 		}
 
 		let hits: [Hit]
+	}
+
+	private struct PathsResponse: Decodable {
+		struct Path: Decodable {
+			let id: Int
+			let path: String
+		}
+
+		let paths: [Path]
+		let more: Bool
+	}
+}
+
+extension Site {
+	/**
+	What visitors searched the site for without results in the last 30 days, most first, for `website check`, so the owner sees which guides and which words of the search (``SiteSearch/Index/aliases``) are missing.
+
+	`nil` without the token of GoatCounter, and in CI, as the log of a public repo must not show what visitors typed.
+	*/
+	public static func searchesWithoutResults() async throws -> [(query: String, count: Int)]? {
+		guard
+			ProcessInfo.processInfo.environment["CI"] == nil,
+			let token = GoatCounter.token
+		else {
+			return nil
+		}
+
+		return try await GoatCounter(token: token).searchesWithoutResults(before: .now)
 	}
 }

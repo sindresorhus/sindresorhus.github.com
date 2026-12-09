@@ -40,10 +40,10 @@ struct AppSecondaryNavigation: ScriptedElement {
 			}
 			.style(Styles.overflow)
 
-			// With one place to get the app, “Get” links to it, also when the app has a trial. With more, it goes up to the download options.
+			// With one place to get the app, “Get” links to it, also when the app has a trial. With more, it goes to the box to get the app at the end of the page, which has all the places with the price and the facts, and where the bar stays. The hero also has the places, but the bar goes away there.
 			if app.isDownloadable {
 				// The name of the app is only for screen readers, so the link says what it gets in a list of the links of the page.
-				Link(destination: app.placesToGet.count == 1 ? app.placesToGet[0].url : .fragment(AppHero.IDs.hero.id)) {
+				Link(destination: app.placesToGet.count == 1 ? app.placesToGet[0].url : .fragment(AppCallToAction.IDs.panel.id)) {
 					"Get"
 					VisuallyHidden(" \(app.title)")
 				}
@@ -100,6 +100,10 @@ struct AppSecondaryNavigation: ScriptedElement {
 				// The focus of the keyboard shows as a fill around the icon and the name, like on the site name. The negative margin cancels the padding, so the layout does not change.
 				Style()
 					.hstack(alignment: .center, spacing: .rootEm(0.75))
+					// On phones, the name is closer to the icon, so “Simple Color Palette” fits at 390 px.
+					.below(.tablet) {
+						$0.gap(column: .rootEm(0.5))
+					}
 					.flexShrink(0)
 					.padding(vertical: .rootEm(0.25), horizontal: .rootEm(0.5))
 					.margin(vertical: .rootEm(-0.25), horizontal: .rootEm(-0.5))

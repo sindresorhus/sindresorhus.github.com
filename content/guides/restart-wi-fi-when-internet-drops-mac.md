@@ -23,12 +23,12 @@ When the Wi-Fi of a Mac stops working, turning it off and on again often fixes i
 1. In “Run shortcut on status change”, click the button, and choose the shortcut.
 }
 
-Online Check checks the real internet connection, not only the Wi-Fi, so it notices when the Wi-Fi is connected but nothing loads. [How it checks.](guide:check-internet-connection-mac)
+Online Check checks the real internet connection, not only the Wi-Fi, so it notices when the Wi-Fi is connected but nothing loads. <guide:check-internet-connection-mac>
 
 @Tips {
 - To join another Wi-Fi network when the current one is offline, use the [shortcut that connects to another Wi-Fi](https://www.icloud.com/shortcuts/bf64ec8fd3d24f80b2af845464306614), and type the name of the network in it.
 - To make your own shortcut, use an “If” action on the “Shortcut Input”: it is `false` when the Mac goes offline, and `true` when it is online again.
-- To see when and how often the internet drops, choose “History…” in the menu of Online Check. [How to see when your internet drops.](guide:internet-keeps-dropping-mac)
+- To see when and how often the internet drops, choose “History…” in the menu of Online Check. <guide:internet-keeps-dropping-mac>
 }
 
 ## Without an app

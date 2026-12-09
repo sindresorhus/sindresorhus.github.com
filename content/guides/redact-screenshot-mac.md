@@ -23,7 +23,7 @@ To redact is to hide private information, like names, email addresses, or accoun
 @Steps {
 1. Open [Black Out](/black-out), and drop the screenshot on its window. Or click “Open”, or paste an image with ++Command+V++.
 1. Drag over each part that you want to hide. Each drag makes a black box.
-1. To remove a box, click it, and press ++Delete++.
+1. To remove a box, click it, and press ++⌫++.
 1. Press ++Command+C++ to copy the redacted image, and paste it where you share it. Or click “Export” to save it as PNG, JPEG, or HEIC.
 }
 
@@ -45,6 +45,6 @@ Preview can draw a black rectangle over a part of an image:
 
 Check that the fill is fully black, and not a color with some transparency. You can also do this right after you take a screenshot: click the small image that shows in the corner of the screen, and use the shapes of Markup.
 
-Preview keeps the metadata of the image. To remove the location of a photo, choose “Tools › Show Location Info”, and click “Remove Location Info”. The other metadata, like the date, stays in the image. [How to remove all metadata.](guide:remove-photo-metadata-mac)
+Preview keeps the metadata of the image. To remove the location of a photo, choose “Tools › Show Location Info”, and click “Remove Location Info”. The other metadata, like the date, stays in the image. <guide:remove-photo-metadata-mac>
 
 A rectangle in a PDF is different: it stays a separate object, so other people can move it or delete it, and the text below it can still be selected and copied. For text in a PDF, use “Tools › Redact” in Preview, which removes the text. Or export the page as an image, and redact the image.

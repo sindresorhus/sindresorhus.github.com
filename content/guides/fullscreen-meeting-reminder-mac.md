@@ -17,7 +17,7 @@ apps: [
 @Steps {
 1. Open the settings of [Dato](/dato), and click “Events”.
 1. In the “Notifications” section, turn on “Fullscreen notification for events & reminders”. The first time, its settings open. Later, click “Customize…” to open them.
-1. Choose the calendars, and when the notification shows, like 1 minute before the event. Turn on “Show only for events with call links” if you only want it for calls.
+1. Choose the calendars, and when the notification shows, like 1 minute before the event. Turn on “Show for video call events only” if you only want it for calls.
 1. Click “Example Notification” to see what it looks like.
 }
 

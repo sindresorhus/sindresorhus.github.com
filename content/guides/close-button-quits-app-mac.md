@@ -16,7 +16,7 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tweaks”.
 1. In the “Experimental” section, turn on “Quit an app when closing its last window”.
 1. Optional: click the button below the switch to choose apps that it must not quit, like your mail app. By default, it quits all apps.

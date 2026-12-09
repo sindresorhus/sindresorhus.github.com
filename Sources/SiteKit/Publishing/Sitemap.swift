@@ -78,6 +78,8 @@ public struct Sitemap {
 	*/
 	public static let contentPath = #path("/sitemap-0.xml")
 
+	private static let namespace = "http://www.sitemaps.org/schemas/sitemap/0.9"
+
 	/**
 	The paths of the pages that a published sitemap lists (``contentPath``), like `/dato`. An image of a page, like `<image:loc>`, is not a page. An empty `urlset` is valid. Malformed XML, another kind of document, or a page without an absolute URL throws, so a failed response cannot replace a usable cached sitemap. External entities are never loaded.
 	*/
@@ -92,7 +94,8 @@ public struct Sitemap {
 
 		guard
 			let root = document.rootElement(),
-			root.localName == "urlset"
+			root.localName == "urlset",
+			root.uri == nil || root.uri == namespace
 		else {
 			throw ContentError(reason: "A sitemap must have a `urlset` root element.")
 		}
@@ -138,10 +141,10 @@ public struct Sitemap {
 
 		return [
 			.text(Self.indexPath) {
-				#"<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>\#(index)</loc></sitemap></sitemapindex>"#
+				#"<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="\#(Self.namespace)"><sitemap><loc>\#(index)</loc></sitemap></sitemapindex>"#
 			},
 			.text(Self.contentPath) {
-				#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\#(entries)</urlset>"#
+				#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="\#(Self.namespace)" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\#(entries)</urlset>"#
 			},
 		]
 	}

@@ -92,6 +92,16 @@ struct ReleaseNotesPage: Page {
 							release.notes
 						}
 						.style(Styles.releaseNotes)
+						// A rule inside the notes is only space, like above a bold label, as a line looks like the end of the release.
+						.style {
+							$0
+								.descendants("hr") {
+									$0.hidden()
+								}
+								.descendants("hr + *") {
+									$0.margin(.top, .em(1.5))
+								}
+						}
 					}
 				}
 				.style(Styles.release)
@@ -159,9 +169,9 @@ struct ReleaseNotesPage: Page {
 					.font(.extraLarge2)
 					// Digits of one width, so the dates after versions of the same length line up.
 					.monospacedDigit()
-					// Smaller in the column, so the notes, not the versions, draw the eye.
+					// In the column, its line is about as high as a line of the notes, so the version and the first note are on one line.
 					.from(.proseWithSideColumn) {
-						$0.font(size: .em(1.5), lineHeight: 1.2)
+						$0.lineHeight(1.2)
 					}
 			case .releaseNotes:
 				// Next to the version in the column, the first note starts on the line of the version. Below the version, the margin of the first note is the space between them. At the end, also the margin of the last item of a list, which is inside the notes in the grid.

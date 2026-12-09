@@ -29,7 +29,7 @@ Default Browser changes the browser without the confirmation of macOS, so the au
 @Tips {
 - The “App” trigger can set a browser when an app opens, like your work chat app.
 - Default Browser also has a Focus Filter, but Focus Filters do not work on macOS 26.5 and later, because of a bug in macOS.
-- To choose the browser for each link, not for all links, use [Velja](/velja). [How to open links in a specific browser.](guide:open-links-in-specific-browser-mac)
+- To choose the browser for each link, not for all links, use [Velja](/velja). <guide:open-links-in-specific-browser-mac>
 }
 
 ## Without an app
@@ -41,4 +41,4 @@ macOS has no setting that changes the default browser by itself, and Shortcuts h
 1. Choose the browser in “Default web browser”.
 }
 
-This is enough if you change the browser now and then. [More ways to change the default browser.](guide:change-default-browser-mac)
+This is enough if you change the browser now and then. <guide:change-default-browser-mac>

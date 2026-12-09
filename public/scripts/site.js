@@ -284,9 +284,9 @@ if (finePointer.matches) {
 
 		const contents = await contentsByLink;
 
-		// A shared shortcut is on another site.
+		// An external preview can be keyed by the authored URL, including its query and host spelling.
 		if (link.origin !== location.origin) {
-			return contents?.get(link.href);
+			return contents?.get(link.getAttribute('href') ?? link.href) ?? contents?.get(link.href);
 		}
 
 		// A link to a section shows the section, like a question, also on the page itself. Any other link to another page shows the page, like an app. A link to the page itself needs no preview.

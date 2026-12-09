@@ -19,7 +19,7 @@ apps: [
 1. Add the “Set Widget Text” action of [Any Text](/any-text). Keep “Widget 1”, and type “Week ” and the “Formatted Date” variable as the text.
 1. Run the shortcut one time, so the widget gets the number now.
 1. Make the shortcut run each day with a “Time of Day” automation, like at 0:05, and choose “Run Immediately”, so it runs without asking. <source:https://support.apple.com/guide/shortcuts/apdfbdbd7123/ios> If it does not run while the iPhone is locked, tap “Edit”, then the Info button of the shortcut, tap “Privacy”, and turn on “Allow Running When Locked”.
-1. Add the widget of “Widget 1” to the Lock Screen or the Home Screen. [How to add it.](guide:add-text-to-iphone-lock-screen)
+1. Add the widget of “Widget 1” to the Lock Screen or the Home Screen. <guide:add-text-to-iphone-lock-screen>
 }
 
 The number follows the region settings of the iPhone, like the Calendar app does. iOS can update the widget some minutes after the automation runs.

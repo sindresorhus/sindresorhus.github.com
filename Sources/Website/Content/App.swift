@@ -30,6 +30,11 @@ struct App: ContentDocument {
 	let feedbackNote: MarkdownDocument?
 
 	/**
+	The rendered `privacyNote`, for the privacy policy of the app. One paragraph of inline Markdown.
+	*/
+	let privacyNote: MarkdownDocument?
+
+	/**
 	The shared shortcuts that the page links to, in a card (``ShortcutCard``) or in a sentence, whose icons the site publishes.
 	*/
 	let shortcuts: [Shortcut]
@@ -263,22 +268,33 @@ struct App: ContentDocument {
 			problems.append(file.error(line: file.line(of: feature.directive), "The other `@\(FeatureArguments.name)` sections of the page have a `label`. Add one, like `label: \"Browser prompt\"`, or remove all labels."))
 		}
 
-		// The note is shown on the feedback page, so its links are resolved and checked like the text of the page. Its problems are reported at its key, as the lines of the SOML value are not the lines of the note.
-		var feedbackNote: MarkdownDocument?
+		// A note is shown on another page, so its links are resolved and checked like the text of the page. Its problems are reported at its key, as the lines of the SOML value are not the lines of the note.
+		func renderedNote(_ note: String?, at key: Frontmatter.CodingKeys, problem: (MarkdownDocument) -> String?) -> MarkdownDocument? {
+			guard let note else {
+				return nil
+			}
 
-		if let note = frontmatter.feedbackNote {
 			do {
-				let document = try MarkdownDocument(parsing: note, at: .feedbackNote, of: decodedFile, project: project)
+				let document = try MarkdownDocument(parsing: note, at: key, of: decodedFile, project: project)
 
-				// The note is a box on the feedback page, so a heading would be larger than the title of the page, and a whole sentence in the list of headings of a screen reader.
-				if let heading = document.headings.first {
-					problems.append(decodedFile.error(at: .feedbackNote, "`feedbackNote` cannot have headings, as it is a box on the feedback page. Write a warning as bold text: `**\(heading.text)**`."))
+				if let reason = problem(document) {
+					problems.append(decodedFile.error(at: key, reason))
 				}
 
-				feedbackNote = document
+				return document
 			} catch {
 				problems += error.errors
+				return nil
 			}
+		}
+
+		// The note is a box on the feedback page, so a heading would be larger than the title of the page, and a whole sentence in the list of headings of a screen reader.
+		let feedbackNote = renderedNote(frontmatter.feedbackNote, at: .feedbackNote) { document in
+			document.headings.first.map { "`feedbackNote` cannot have headings, as it is a box on the feedback page. Write a warning as bold text: `**\($0.text)**`." }
+		}
+
+		let privacyNote = renderedNote(frontmatter.privacyNote, at: .privacyNote) { document in
+			document.singleInlineParagraph == nil ? "`privacyNote` must be one paragraph of inline Markdown without footnotes or inline notes." : nil
 		}
 
 		if
@@ -293,6 +309,7 @@ struct App: ContentDocument {
 		}
 
 		self.feedbackNote = feedbackNote
+		self.privacyNote = privacyNote
 
 		self.media = try await MediaAsset.discover(in: Self.assetDirectory(slug: file.slug), project: project, videoPublicationDates: videoPublicationDates)
 
@@ -551,14 +568,14 @@ extension App {
 	}
 
 	/**
-	The page that sharing the app shares: the App Store page, or the app page for apps that are not on the App Store. `nil` for an archived app, which is no longer available, so its page has no sharing and no QR code.
+	The page that sharing the app shares: the app page, also for an app on the App Store, so the link shows the card that the share dialog shows, and the page has all the places to get the app. The QR code opens the App Store instead (``qrCodeURL``), as it is to install the app on an iPhone. `nil` for an archived app, which is no longer available, so its page has no sharing and no QR code.
 	*/
 	var sharedPage: SharedPage? {
 		guard !frontmatter.isArchived else {
 			return nil
 		}
 
-		return SharedPage(title: frontmatter.title, url: appStoreURL ?? path.absoluteURL)
+		return SharedPage(title: frontmatter.title, url: path.absoluteURL)
 	}
 
 	/**
@@ -675,10 +692,10 @@ extension App {
 	}
 
 	/**
-	What the app collects or sends, without the crash reports, as a sentence, for the privacy policy: the `privacyNote`, or that it collects no data, and for an app without network access (`hasNoNetworkAccess`), that it cannot connect.
+	What the app collects or sends, without the crash reports, as a sentence, for the privacy policy: the text of the `privacyNote` without its links, or that it collects no data, and for an app without network access (`hasNoNetworkAccess`), that it cannot connect.
 	*/
 	var privacyStatement: String {
-		if let privacyNote = frontmatter.privacyNote {
+		if let privacyNote = privacyNote?.introduction {
 			return privacyNote
 		}
 
@@ -959,21 +976,20 @@ extension App {
 		var appStoreStory: AppStoreStory?
 
 		/**
-		What the app sends to other services, like the text sent to an AI service. The privacy policy shows it instead of saying that no data is collected. Plain text, not Markdown.
+		What the app sends to other services, like the text sent to an AI service. The privacy policy shows it instead of saying that no data is collected. One paragraph of inline Markdown, so it can link to the policy of the service.
 		*/
-		@PlainText var privacyNote: String?
+		@NonEmpty var privacyNote: String?
 
 		/**
-		Markdown shown on the feedback page when the app is selected.
+		Markdown shown in the notes of the feedback page when the app is selected. Each paragraph is an item of the list of notes, and a list stays in the item of the paragraph above it.
 		*/
 		var feedbackNote: String?
 
-		// The title is a name, and the press quotes are the words of other people, so they are not checked.
+		// The title is a name, and the press quotes are the words of other people, so they are not checked. The notes are Markdown, so they are checked with the text of the content.
 		var proseTexts: [ProseText] {
 			[
 				(subtitle, [CodingKeys.subtitle]),
 				(description, [CodingKeys.description]),
-				(privacyNote, [CodingKeys.privacyNote]),
 				(trial?.limitations, [CodingKeys.trial, Trial.CodingKeys.limitations]),
 				(announcement?.text, [CodingKeys.announcement, Announcement.CodingKeys.text]),
 				(announcement?.link?.text, [CodingKeys.announcement, Announcement.CodingKeys.link, Announcement.Link.CodingKeys.text]),

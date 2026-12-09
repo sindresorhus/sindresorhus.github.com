@@ -90,6 +90,13 @@ struct ExternalDataDecodingTests {
 		#expect(try review.date == Date("2026-10-01T10:00:00Z", strategy: .iso8601))
 	}
 
+	@Test(arguments: ["macOS 26.1 or later", "macOS\u{00A0}26.1 or later", "macOS\t26.1 or later", "macOS\n26.1 or later"])
+	func `Gumroad requirements recognize versions separated by whitespace`(requirement: String) throws {
+		let data = try JSONSerialization.data(withJSONObject: ["price_cents": 499, "attributes": [["name": "Requires", "value": requirement]]])
+		let product = try JSONDecoder().decode(GumroadProduct.self, from: data)
+		#expect(product.requiredOSVersion == OSVersion("26.1"))
+	}
+
 	@Test(arguments: [#"{}"#, #"{"price_cents":"499"}"#, #"{"price_cents":499,"ratings":{"count":"26","average":4.8}}"#, #"{"price_cents":499,"ratings":{"count":26,"average":"4.8"}}"#])
 	func `Gumroad normalization keeps required and wrongly typed wire failures`(json: String) {
 		#expect(throws: DecodingError.self) {
@@ -129,6 +136,19 @@ struct ExternalDataDecodingTests {
 
 		#expect(info.isMacApp == isMac)
 		#expect(info.listedPlatforms == platforms)
+	}
+
+	@Test(arguments: [
+		("-1", nil as Int64?),
+		("0", Int64?(0)),
+		("19244046", Int64?(19_244_046)),
+		("9223372036854775807", Int64?.some(.max)),
+		("9223372036854775808", nil),
+		("unknown", nil),
+	])
+	func `app store byte counts must be nonnegative and fit the published value`(bytes: String, expected: Int64?) throws {
+		let app = try AppStoreInfo(json: #"{"trackId":123,"fileSizeBytes":"\#(bytes)"}"#)
+		#expect(app.fileSize == expected)
 	}
 
 	@Test

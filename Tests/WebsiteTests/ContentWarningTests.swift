@@ -8,6 +8,59 @@ import UniformTypeIdentifiers
 @testable import Website
 
 struct ContentWarningTests {
+	@Test
+	func `link warnings recognize mixed-case URL schemes and hostnames`() async throws {
+		let app = try await App(body: """
+		[Example](HTTP://Example.com/thing)
+
+		[Download](HTTPS://WWW.DROPBOX.COM/scl/fi/example/thing.zip)
+
+		[Direct download](HTTPS://WWW.DROPBOX.COM/scl/fi/example/direct.zip?dl=1)
+		""")
+		let warnings = await SiteContent.test(apps: [app]).warningTexts(of: .insecureLink, .dropboxPreviewLink)
+		#expect(warnings.count == 2)
+		#expect(warnings.contains { $0.contains("HTTP://Example.com/thing") })
+		#expect(warnings.contains { $0.contains("HTTPS://WWW.DROPBOX.COM/scl/fi/example/thing.zip") })
+	}
+
+	@Test
+	func `link warnings read complete IPv6 URLs and exempt loopback addresses`() async throws {
+		let app = try await App(body: """
+		```sh
+		curl 'http://[::1]:8000/preview'
+		curl 'http://[0:0:0:0:0:0:0:1]/preview'
+		```
+
+		[Remote](http://[2001:db8::22]/file?utm_source=example)
+
+		[Host only](http://[2001:db8::23])
+		""")
+		let warnings = await SiteContent.test(apps: [app]).warningTexts(of: .insecureLink, .trackingParameter)
+		#expect(warnings.count == 3)
+		#expect(warnings.count { $0.contains("http://[2001:db8::22]/file?utm_source=example") } == 2)
+		#expect(warnings.count { $0.contains("http://[2001:db8::23]") } == 1)
+	}
+
+	@Test
+	func `scheduled day warnings recognize padded dates and leap dates within the range`() async throws {
+		let project = Project.empty
+		let file = try MarkdownFile(contents: """
+		---
+		title: 'Sale'
+		---
+
+		@Scheduled(from: 2024-02-09, until: 2028-02-29) {
+		February 09 is in the schedule. February 29 is in a leap year.
+		February 30 and April 31 are outside the schedule.
+		}
+		""", url: project.root.appending(path: "content/pages/sale.md"))
+		let page = try MarkdownPage(file: file.decoded(), project: project, today: SiteContent.test().today)
+		let warnings = await SiteContent.test(pages: [page]).warningTexts(of: .scheduledDayOutsideDates)
+		#expect(warnings.count == 2)
+		#expect(warnings.contains { $0.contains("February 30") })
+		#expect(warnings.contains { $0.contains("April 31") })
+	}
+
 	@Test(.temporaryDirectory)
 	func `a production check warns about drafts dated before published entries`() async throws {
 		let project = try Project.testSite(files: [
@@ -468,7 +521,7 @@ struct ContentWarningTests {
 
 	@Test
 	func `Markdown that shows as text, TODO notes, and line breaks as spacers are warnings at their lines`() async throws {
-		let body = "See [Velja](/velja page) and [Dato][dato-link].\n\nThe **bold text.\n\nThe `code.\n\nText {#text}\n\n##Section\n\n`[x](y)` and **bold** are fine.\n\n<!-- TODO: Check the price. -->\n\n<br>\n\nText<br>more.\n"
+		let body = "See [Velja](/velja page) and [Dato][dato-link].\n\nThe **bold text.\n\nThe `code.\n\nText {#text}\n\n##Section\n\n`[x](y)`, ++Command+`++, and **bold** are fine.\n\n<!-- TODO: Check the price. -->\n\n<br>\n\nText<br>more.\n"
 		let app = try await App(body: body)
 		let content = SiteContent.test(apps: [app])
 		let warnings = await content.warningTexts(of: .rawMarkdown, .todo, .lineBreakSpacer)
@@ -602,6 +655,109 @@ struct ContentWarningTests {
 		let warnings = await SiteContent.test(apps: [app]).warningTexts(of: .mentionRepeatsPressQuote)
 
 		#expect(warnings.count == expectedCount)
+	}
+
+	/**
+	Each text with the warnings that it gets on an app page.
+	*/
+	@Test(arguments: [
+		("[**Why not AirDrop?**](#airdrop)", [.formattedLinkParagraph]),
+		("*[Share your use case](/feedback)*", []),
+		("- [**Tables are not preserved.**](#tables)", []),
+		("| Key | Action |\n| --- | --- |\n| ++Option++ + Swipe left | Next year |", [.plainTextModifierClick]),
+		("Press ++Option++-swipe, and C++ + Rust.", []),
+		("Press ++Return++/++Esc++ to close it.", [.shortcutSlash]),
+		("Press ++Return++ / ++Esc++ or ++Command+/++.", []),
+		("Tap `Share`, choose **“Run”**, and run the `Get Sound` action.", [.formattedControlName, .formattedControlName, .formattedControlName]),
+		("Tap “Share”, tap the `…` button, type `Paste and Match Style`, and click **only** once.", []),
+		("- **Copy**: Copies the text.", [.colonAfterBold]),
+		("- **Copy:** Copies the text.", []),
+		("1. First\n\n```js\nrun();\n```\n\n2. Second", [.splitNumberedList]),
+		("1. First\n\n\t```js\n\trun();\n\t```\n\n2. Second", []),
+		("Finder can make an alias. [Apple’s instructions for aliases.](https://support.apple.com/102618)", [.sourceSentenceLink]),
+		("Finder can make an alias ([Apple’s instructions](https://support.apple.com/102618)). <source:https://support.apple.com/102618>", []),
+		("See [the languages](https://support.apple.com/kb/HT207122).", [.oldAppleSupportLink]),
+		("It has more languages. <source:https://support.apple.com/HT207122>", [.oldAppleSupportLink]),
+		("See [the languages](https://support.apple.com/118610).", []),
+		("You may also like my [One Thing](/one-thing) app.", [.relatedAppTip]),
+		("Also check out [One Thing](/one-thing).", []),
+		("## Keyboard Shortcuts {#keyboard-shortcuts}", [.sectionHeadingSpelling]),
+		("## Keyboard shortcuts {#keyboard-shortcuts}\n\n## Run Shortcuts {#run}", []),
+		("Example use-cases, on the command-line, with an URL.", [.wrongWordForm, .wrongWordForm, .wrongWordForm]),
+		("A use case of the command-line tool, with a URL.", []),
+	] as [(String, [Warning.Kind])])
+	func `the style of the text is checked`(body: String, expectedKinds: [Warning.Kind]) async throws {
+		let app = try await App(body: body)
+		let (warnings, _) = await SiteContent.test(apps: [app]).warnings(published: PublishedSite(routeTexts: [:]), routes: [])
+		let styleKinds: Set<Warning.Kind> = [.formattedLinkParagraph, .plainTextModifierClick, .shortcutSlash, .formattedControlName, .colonAfterBold, .splitNumberedList, .sourceSentenceLink, .oldAppleSupportLink, .relatedAppTip, .sectionHeadingSpelling, .wrongWordForm]
+
+		#expect(warnings.map(\.kind).filter(styleKinds.contains) == expectedKinds)
+	}
+
+	@Test
+	func `an item out of order in a long sorted list is a warning, but not in a list with its own order`() async throws {
+		let names = (1...24).map { "Action \($0)" }
+		let unsortedNames = names.prefix(10) + ["Zoom"] + names.dropFirst(10)
+		let sorted = try await App(body: unsortedNames.map { "- \($0) ^[macOS only](platform: \"macOS\")" }.joined(separator: "\n"), slug: "sorted")
+		let ownOrder = try await App(body: names.reversed().map { "- \($0)" }.joined(separator: "\n"), slug: "own-order")
+
+		#expect(await SiteContent.test(apps: [sorted, ownOrder]).warningTexts(of: .unsortedListItem) == [
+			"content/apps/sorted.md:19: “Action 11” is after “Zoom” in a list that is in alphabetical order. Move one of them to its place.",
+		])
+	}
+
+	@Test
+	func `a list with two or more items of each kind, with and without a period, is a warning`() async throws {
+		let mixed = try await App(body: "- One.\n- Two.\n- Three\n- Four", slug: "mixed")
+		// The gray line below an item does not count, and neither does one sentence.
+		let names = try await App(body: "- One.\n- Two\n\t:: A sentence.\n- Three\n\t:: A sentence.\n- Four", slug: "names")
+
+		#expect(await SiteContent.test(apps: [mixed, names]).warningTexts(of: .mixedPeriodsInList) == [
+			"content/apps/mixed.md:8: 2 of the 4 items end with a period. End all the items with a period, or none.",
+		])
+	}
+
+	@Test
+	func `a heading of a page that is not in title case is a warning`() async throws {
+		let body = "## Price is a Support Tool\n\n## Use macOS with the “old way” {#old-way}\n\n## How does it work?\n\n#### Small heading"
+		let page = try await MarkdownPage(markdown: "---\ntitle: 'Support'\n---\n\n\(body)\n", slug: "support")
+		// The app pages write their headings in sentence case.
+		let app = try await App(body: body)
+
+		#expect(await SiteContent.test(apps: [app], pages: [page]).warningTexts(of: .headingNotInTitleCase) == [
+			"content/pages/support.md:5: Write the heading “Price is a Support Tool” in title case, like the other headings of the pages and the posts: “is” starts with a small letter.",
+		])
+	}
+
+	@Test(arguments: [("5.8.3", true), ("5.8.4", false), ("5.10.0", false)])
+	func `a trial that is older than the app in its store is a warning`(trialVersion: String, expectsWarning: Bool) async throws {
+		let app = try await App(frontmatter: "appStoreID: 123\nisPaid: true\ntrial: {url: 'https://example.com/Test-\(trialVersion)-trial-1793864419.zip'}")
+		let info = try JSONDecoder().decode(AppStoreInfo.self, from: Data(#"{"trackId": 123, "kind": "mac-software", "version": "5.8.4"}"#.utf8))
+		let content = SiteContent.test(apps: [app], appData: SiteContent.AppData(appStoreInfo: [123: info]))
+
+		#expect(await content.warningTexts(of: .oldTrial) == (expectsWarning ? ["content/apps/test.md:8: The trial is version 5.8.3, but the app is version 5.8.4. Upload a new trial."] : []))
+
+		// Without the data of the store, like when the request failed, nothing is checked.
+		#expect(await SiteContent.test(apps: [app]).warningTexts(of: .oldTrial).isEmpty)
+	}
+
+	@Test
+	func `a link to a text that its page does not have is a warning`() async {
+		let published = PublishedSite(
+			routeTexts: [
+				"actions.html": "<title>Old Name</title><template>Old Name</template><ul><li>Join <b>Wi-Fi</b></li><li>Parse CSV</li><li>Flipping</li></ul>",
+				"guide.html": #"<a href="/actions#:~:text=join%20Wi%2DFi">1</a><a href="/actions#:~:text=Parse%20CSV,-Parse%20JSON5">2</a><a href="/actions#:~:text=Old%20Name">3</a><a href="/actions#:~:text=Ping">4</a>"#,
+			]
+		)
+		let routes: [Route] = [
+			.page(#path("/actions")) { "" },
+			.page(#path("/guide")) { "" },
+		]
+
+		#expect(await SiteContent.test().warnings(published: published, routes: routes).warnings.filter { $0.kind == .missingTextFragment } == [
+			Warning(.missingTextFragment, at: .page(#path("/guide")), "The page `/actions` does not have the text “Old Name”, so the link to the text opens the top of the page. Write a text of the page, or link to an ID."),
+			Warning(.missingTextFragment, at: .page(#path("/guide")), "The page `/actions` does not have the text “Ping”, so the link to the text opens the top of the page. Write a text of the page, or link to an ID."),
+		])
 	}
 
 	@Test

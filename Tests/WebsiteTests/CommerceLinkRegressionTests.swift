@@ -7,6 +7,22 @@ import Testing
 
 struct CommerceLinkRegressionTests {
 	@Test(.temporaryDirectory)
+	func `two app pages cannot share a Gumroad product`() async throws {
+		let project = try Project.testSite(files: [
+			"content/apps/first.md": App.testMarkdown(title: "First App", frontmatter: "gumroad: {id: 'shared', price: 6}"),
+			"content/apps/second.md": App.testMarkdown(title: "Second App", frontmatter: "gumroad: {id: 'shared', price: 8}"),
+		])
+		let errors = try await #require(throws: ContentErrors.self) {
+			try await SiteContent.load(from: project, externalData: .none)
+		}
+
+		#expect(errors.errors.count == 1)
+		#expect(errors.errors.first?.line != nil)
+		#expect(errors.errors.first?.reason.contains("content/apps/first.md") == true)
+		#expect(errors.errors.first?.reason.contains("Gumroad product") == true)
+	}
+
+	@Test(.temporaryDirectory)
 	func `Gumroad sale links work when the host uses capital letters`() async throws {
 		let today = try #require(SOML.Date("2026-11-28"))
 		let project = try Project.testSite(files: ["content/apps/test/index.md": App.testMarkdown()])

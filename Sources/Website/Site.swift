@@ -189,8 +189,8 @@ extension Site {
 			pages.append(AudienceGuidesPage(audience: audience, content: content))
 		}
 
-		// A page for each topic that has guides, like a category page of the apps.
-		for group in content.guideTopicGroups {
+		// A page for each topic that has guides, like a category page of the apps. The most read guides are first, like at the end of an app page, so the page does not start with the first guides of the alphabet.
+		for group in Guide.TopicGroup.grouping(content.guidesByVisits, by: \.guide.frontmatter.topic) {
 			pages.append(GuideTopicPage(group: group, content: content))
 		}
 

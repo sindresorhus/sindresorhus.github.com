@@ -15,7 +15,7 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tweaks”.
 1. In the “Finder” section, turn on “Reopen closed tab with ++Shift+Command+T++”.
 1. Close a tab in Finder with ++Command+W++, and press ++Shift+Command+T++. The tab comes back.

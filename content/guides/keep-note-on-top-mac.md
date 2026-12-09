@@ -29,7 +29,7 @@ apps: [
 - Set a keyboard shortcut in the settings to show and hide the note from any app.
 }
 
-Scratchpad has one note in plain text. [How to take quick notes on Mac.](guide:quick-notes-mac)
+Scratchpad has one note in plain text. <guide:quick-notes-mac>
 
 ## Without an app
 

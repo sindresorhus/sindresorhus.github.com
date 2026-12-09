@@ -91,7 +91,7 @@ struct SponsorList: HTML {
 				Style()
 					.hstack(alignment: .center, justification: .center, spacing: .rootEm(0.5))
 					.frame(height: .rootEm(6))
-					.padding(vertical: .rootEm(1.25), horizontal: .rootEm(1.5))
+					.padding(.rootEm(1.25))
 					.from(.smallTablet) {
 						$0.frame(height: .rootEm(8))
 					}
@@ -120,7 +120,9 @@ struct SponsorList: HTML {
 					.textStyle(.headline)
 					.textAlign(.center)
 					.from(.smallTablet) {
-						$0.font(size: .rootEm(2.25))
+						$0
+							.font(.extraLarge4)
+							.letterSpacing(.em(-0.025))
 					}
 			case .price:
 				// A quiet note after the name of the tier, not a second title.

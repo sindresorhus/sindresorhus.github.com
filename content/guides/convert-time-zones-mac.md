@@ -15,7 +15,7 @@ apps: [
 ## With Zone Bar
 
 @Steps {
-1. Add your time zones to [Zone Bar](/zone-bar). [How to add them.](guide:show-time-zones-menu-bar-mac)
+1. Add your time zones to [Zone Bar](/zone-bar). <guide:show-time-zones-menu-bar-mac>
 1. Click a clock in the menu bar. Right-click the time zone of the time that you have, like New York for a meeting at 15:00 New York time, and choose “Go to Date & Time…”.
 1. Choose the day in the calendar, and type the time in the time field. The time is in the time zone that you right-clicked.
 1. Read the time in your other clocks.

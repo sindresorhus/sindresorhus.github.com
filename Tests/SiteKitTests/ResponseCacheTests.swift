@@ -16,6 +16,38 @@ struct ResponseCacheTests {
 
 	private struct Entry: Decodable {
 		let date: Date
+		let etag: String?
+	}
+
+	/**
+	The tags are compared weakly, like `W/"1"` with a compressed response and `"1"` with its 304, which GitHub sends.
+	*/
+	@Test(
+		.temporaryDirectory,
+		arguments: [
+			(isWeak: false, etag: #"W/"1""#, matches: true),
+			(isWeak: true, etag: #""1""#, matches: true),
+			(isWeak: false, etag: #"W/"2""#, matches: false),
+		]
+	)
+	func `a not-modified response updates only a matching stored validator`(isWeak: Bool, etag: String, matches: Bool) async throws {
+		let server = try ETagServer(.etag(bodies: [#"{"value": 1}"#], isWeak: isWeak, revalidationETag: etag))
+		let port = try await server.start()
+		defer {
+			server.stop()
+		}
+
+		let directory = try URL.temporaryDirectory()
+		let cache = ResponseCache(directory: directory, maximumAge: .zero)
+		let request = URLRequest(url: try #require(URL(string: "http://127.0.0.1:\(port)/value")))
+		#expect(try await cache.decoded(Value.self, from: request) == Value(value: 1))
+		#expect(try await cache.decoded(Value.self, from: request) == Value(value: 1))
+		#expect(server.answers == ["200", "304"])
+
+		let file = try #require(try directory.filesRecursively().first)
+		let entry = try JSONDecoder().decode(Entry.self, from: Data(contentsOf: file))
+		#expect(entry.etag == (matches ? etag : #""1""#))
+		#expect(cache.warnings.isEmpty == matches)
 	}
 
 	@Test(.temporaryDirectory)
@@ -747,11 +779,11 @@ struct ResponseCacheTests {
 /**
 A local HTTP server that answers with a JSON body and an ETag, and with `304 Not Modified` and no body when the request has the ETag in `If-None-Match`.
 
-Each `200` answer has the next of the bodies, and the last body after that. The ETag of a body is its number, like `"1"` for the first.
+Each `200` answer has the next of the bodies, and the last body after that. The ETag of a body is its number, like `"1"` for the first, or `W/"1"` with `isWeak`.
 */
 private final class ETagServer: Sendable {
 	enum Mode: Sendable {
-		case etag(bodies: [String])
+		case etag(bodies: [String], isWeak: Bool = false, revalidationETag: String? = nil)
 
 		/**
 		Every answer is `403 Forbidden`, with the headers of a rate limit that is used up until this time, like GitHub.
@@ -772,7 +804,7 @@ private final class ETagServer: Sendable {
 	}
 
 	init(_ mode: Mode = .etag(bodies: [#"{"value": 1}"#]), beforeSending: @escaping @Sendable (String) async -> Void = { _ in }) throws {
-		if case .etag(let bodies) = mode {
+		if case .etag(let bodies, _, _) = mode {
 			precondition(!bodies.isEmpty, "An ETag server needs at least one response body.")
 		}
 
@@ -797,13 +829,14 @@ private final class ETagServer: Sendable {
 					let response: String
 
 					switch self.mode {
-					case .etag(let bodies):
+					case .etag(let bodies, let isWeak, let revalidationETag):
 						let index = min(statuses.count { $0 == "200" }, bodies.count - 1)
-						let etag = "\"\(index + 1)\""
-						let isRevalidation = request.split(separator: "\r\n").contains { $0.lowercased() == "if-none-match: \(etag)" }
+						let etag = "\(isWeak ? "W/" : "")\"\(index + 1)\""
+						let isRevalidation = request.split(separator: "\r\n").contains { $0.lowercased() == "if-none-match: \(etag)".lowercased() }
 						status = isRevalidation ? "304" : "200"
 						let body = isRevalidation ? "" : bodies[index]
-						response = "HTTP/1.1 \(status) \(status == "304" ? "Not Modified" : "OK")\r\nETag: \(etag)\r\nCache-Control: private, max-age=60\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
+						let responseETag = isRevalidation ? revalidationETag ?? etag : etag
+						response = "HTTP/1.1 \(status) \(status == "304" ? "Not Modified" : "OK")\r\nETag: \(responseETag)\r\nCache-Control: private, max-age=60\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
 					case .rateLimited(let reset):
 						status = "403"
 						response = "HTTP/1.1 \(status) Forbidden\r\nx-ratelimit-remaining: 0\r\nx-ratelimit-reset: \(Int(reset.timeIntervalSince1970))\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"

@@ -21,7 +21,6 @@ enum AppCategory: String, ContentEnum, Encodable {
 	case notes
 	case files
 	case browsers
-	case noNetworkAccess = "no-internet"
 	case archived
 
 	/**
@@ -32,10 +31,10 @@ enum AppCategory: String, ContentEnum, Encodable {
 	}
 
 	/**
-	The categories that the apps page shows as chips: all that visitors browse, except the Mac apps, which are almost all the apps, so the chip would leave out almost nothing, the Apple Vision apps, which few visitors look for, and the clock and calendar apps, the AI apps, the apps for notes and to-dos, for files, and for browsers, and the apps that cannot connect, which only some visitors look for. So the chips stay short.
+	The categories that the apps page shows as chips: all that visitors browse, except the Mac apps, which are almost all the apps, so the chip would leave out almost nothing, the Apple Vision apps, which few visitors look for, and the clock and calendar apps, the AI apps, and the apps for notes and to-dos, for files, and for browsers, which only some visitors look for. So the chips stay short.
 	*/
 	static var chips: [Self] {
-		browsable.filter { ![.macOS, .visionOS, .clockAndCalendar, .ai, .notes, .files, .browsers, .noNetworkAccess].contains($0) }
+		browsable.filter { ![.macOS, .visionOS, .clockAndCalendar, .ai, .notes, .files, .browsers].contains($0) }
 	}
 
 	/**
@@ -91,18 +90,23 @@ enum AppCategory: String, ContentEnum, Encodable {
 			"Files & Finder"
 		case .browsers:
 			"Browsers & Links"
-		case .noNetworkAccess:
-			"No Internet"
 		case .archived:
 			"Archived"
 		}
 	}
 
 	/**
-	The title of the page, like “Free Apps”. The apps without network access are not “No Internet Apps”, and not “Offline Apps”, as many other apps also work offline.
+	The title of the page, like “Free Apps”. The Setapp apps and the developer tools have titles of their own, as “Setapp Apps” and “Dev Tools Apps” read badly.
 	*/
 	var title: String {
-		self == .noNetworkAccess ? "Apps Without Internet Access" : "\(name) Apps"
+		switch self {
+		case .setapp:
+			"Apps on Setapp"
+		case .developerTools:
+			"Apps for Developers"
+		default:
+			"\(name) Apps"
+		}
 	}
 
 	/**
@@ -171,8 +175,6 @@ enum AppCategory: String, ContentEnum, Encodable {
 			"for files and Finder"
 		case .browsers:
 			"for browsers and links"
-		case .noNetworkAccess:
-			"that cannot connect to the internet"
 		case .archived:
 			"that are no longer being worked on"
 		}
@@ -222,8 +224,6 @@ enum AppCategory: String, ContentEnum, Encodable {
 			"The apps of mine for files and folders. [Supercharge](/supercharge) adds cut and paste and many other features to Finder, and [Command X](/command-x) is only the cut and paste. [Folder Peek](/folder-peek) and [Super Menu](/super-menu) put folders in the menu bar, [Menu Drop](/menu-drop) sends files with AirDrop from the menu bar, [Shareful](/shareful) adds Copy, Save As, and Open In to the share menu, and [DS_Store Inspector](/ds-store-inspector) shows what is in a .DS_Store file."
 		case .browsers:
 			"The apps of mine for links, browsers, and email. [Velja](/velja) opens each link in the browser or app that you choose, [Default Browser](/default-browser) switches the default browser from the menu bar, [Mailway](/mailway) opens email links in any email app or webmail, and [Hyperduck](/hyperduck) sends links from your iPhone, iPad, or Apple Vision to your Mac."
-		case .noNetworkAccess:
-			"The apps of mine that cannot connect to the internet. They have no network permission, so the macOS app sandbox stops all their connections, and your data stays on your Mac. The privacy policy of each app shows how to check it."
 		}
 	}
 
@@ -244,7 +244,7 @@ enum AppCategory: String, ContentEnum, Encodable {
 
 			You can also find my [free apps](\(Self.free.path)).
 			"""
-		case .setapp, .macOS, .iOS, .watchOS, .visionOS, .menuBar, .archived, .shortcuts, .developerTools, .clockAndCalendar, .ai, .notes, .files, .browsers, .noNetworkAccess:
+		case .setapp, .macOS, .iOS, .watchOS, .visionOS, .menuBar, .archived, .shortcuts, .developerTools, .clockAndCalendar, .ai, .notes, .files, .browsers:
 			nil
 		}
 	}
@@ -269,9 +269,23 @@ enum AppCategory: String, ContentEnum, Encodable {
 			.watchOS
 		case .visionOS:
 			.visionOS
-		case .free, .paid, .setapp, .menuBar, .shortcuts, .developerTools, .clockAndCalendar, .ai, .notes, .files, .browsers, .noNetworkAccess, .archived:
+		case .free, .paid, .setapp, .menuBar, .shortcuts, .developerTools, .clockAndCalendar, .ai, .notes, .files, .browsers, .archived:
 			nil
 		}
+	}
+
+	/**
+	Whether the cards on the page of the category show “Paid” or “Free”. Not on the pages of the free and the paid apps, where each card would repeat the title of the page, and not on the page of the Setapp apps, which are all paid, so “Paid” does not read as a price on top of Setapp.
+	*/
+	var showsPrice: Bool {
+		![.free, .paid, .setapp].contains(self)
+	}
+
+	/**
+	Whether the card of an app with a trial shows “Free Trial” on the page of the category: only when the trial is a way to try what the page lists. Not on the page of another platform when the trial is only for the Mac, and not on the page of the Setapp apps, as the introduction gives all of them the free trial of Setapp.
+	*/
+	func showsTrial(_ trial: App.Trial) -> Bool {
+		self != .setapp && (!trial.isMacOnly || platform == nil || platform == .macOS)
 	}
 
 	/**
@@ -287,7 +301,7 @@ enum AppCategory: String, ContentEnum, Encodable {
 			["apple-watch", "watch"]
 		case .visionOS:
 			["apple-vision", "vision-pro"]
-		case .free, .paid, .setapp, .menuBar, .shortcuts, .developerTools, .clockAndCalendar, .ai, .notes, .files, .browsers, .noNetworkAccess, .archived:
+		case .free, .paid, .setapp, .menuBar, .shortcuts, .developerTools, .clockAndCalendar, .ai, .notes, .files, .browsers, .archived:
 			[]
 		}
 	}
@@ -307,8 +321,6 @@ enum AppCategory: String, ContentEnum, Encodable {
 			platform.map(app.platforms.contains) ?? false
 		case .menuBar:
 			app.isMenuBarApp
-		case .noNetworkAccess:
-			app.hasNoNetworkAccess
 		case .shortcuts, .clockAndCalendar, .ai, .notes, .files, .browsers:
 			app.categories.contains { $0.category == self }
 		// The category of the App Store, which the build fetches, so an app that is not on the App Store is not in it.

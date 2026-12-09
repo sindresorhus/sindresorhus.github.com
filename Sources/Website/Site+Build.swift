@@ -122,10 +122,12 @@ extension Site {
 			let scripts = try Scripts(publicFiles: publicFiles, elementScripts: elementScripts)
 
 			return try await Scripts.$published.withValue(scripts) {
-				try await publisher.publish(
-					routes,
-					publicFiles: scripts.publicFiles(replacingScriptsIn: publicFiles)
-				)
+				try await SiteSearch.$startGroups.withValue(SiteSearch.startGroups(for: site.content)) {
+					try await publisher.publish(
+						routes,
+						publicFiles: scripts.publicFiles(replacingScriptsIn: publicFiles)
+					)
+				}
 			}
 		}
 

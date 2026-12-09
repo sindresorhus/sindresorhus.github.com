@@ -156,7 +156,7 @@ struct ContentLoadingTests {
 		}
 	}
 
-	@Test(arguments: ["", "/content/apps", "content/apps/", "content//apps", "content/./apps", "content/../apps", "content/\0apps"])
+	@Test(arguments: ["", "/content/apps", "content/apps/", "content//apps", "content/./apps", "content/../apps", "content/\0apps", "/\u{301}apps"])
 	func `external content directories are validated before project construction`(directory: String) {
 		#expect(throws: ContentError.self) {
 			try Project.ContentDirectory(validating: directory)
@@ -586,7 +586,7 @@ struct ContentLoadingTests {
 			try MarkdownFile.formattingFrontmatter(in: source)
 		}
 
-		#expect(error.reason == "CRLF line endings are not supported. Use LF line endings.")
+		#expect(error.reason == "CR and CRLF line endings are not supported. Use LF line endings.")
 	}
 
 	@Test
@@ -777,7 +777,21 @@ struct ContentLoadingTests {
 		}
 
 		#expect(error.file == url)
-		#expect(error.reason == "CRLF line endings are not supported. Use LF line endings.")
+		#expect(error.reason == "CR and CRLF line endings are not supported. Use LF line endings.")
+	}
+
+	@Test(arguments: ["First\rSecond", "---\nlinks: {}\n---\nBody\rText"])
+	func `loading and formatting Markdown reject lone carriage returns`(source: String) throws {
+		let url = URL(filePath: "/content/test.md")
+		let error = try #require(throws: ContentError.self) {
+			try MarkdownFile(contents: source, url: url)
+		}
+
+		#expect(error.file == url)
+		#expect(error.reason.contains("Use LF line endings"))
+		#expect(throws: ContentError.self) {
+			try MarkdownFile.formattingFrontmatter(in: source)
+		}
 	}
 
 	@Test(arguments: ["---\ntitle: 'Title'\n---\nFirst\n\n<<<<<<< Updated upstream\nOne\n=======\nTwo\n>>>>>>> Stashed changes", "---\ntitle: 'Title'\n---\nFirst\n\n>>>>>>> Stashed changes"])

@@ -1,6 +1,7 @@
 import Elementary
 import Foundation
 import SiteKit
+import SOML
 
 /**
 A highlighted note at the top of the app page, like a sale.
@@ -76,7 +77,6 @@ struct AnnouncementBanner: HTML {
 							.lightDark(.primary(50).opacity(0.5), .primary(400).opacity(0.07))
 						)
 					)
-					.shadow(.small)
 					.textAlign(.center)
 					// In a row, the corners follow the round ends of the button: the padding plus half the height of a small button (2.3125rem).
 					.from(.smallTablet) {
@@ -93,7 +93,6 @@ struct AnnouncementBanner: HTML {
 					.cornerRadius(.capsule)
 					.color(.white)
 					.backgroundImage(.brandGradient)
-					.shadow(.small)
 					.hidden(below: .smallTablet)
 			case .text:
 				// On phones, the text is centered above the button, so its lines have about the same length, and the last line is not one or two words, like the date of a sale. Not from small tablets, where the text is in a row with the button, and shorter lines would leave a gap before the button.
@@ -114,6 +113,32 @@ struct AnnouncementBanner: HTML {
 	}
 }
 
+/**
+What the page of a sale shows below the name of the sale before its first day: the dates, and a button that downloads the event of the sale, so a visitor who comes early does not forget it.
+*/
+struct SaleAnnouncementNote: HTML {
+	let announcement: SaleAnnouncement
+
+	var body: some HTML {
+		p {
+			announcement.message
+		}
+
+		p {
+			a(.href(.path(announcement.calendarPath))) {
+				Icon.calendarPlus.size(.rootEm(1))
+				"Add to Calendar"
+			}
+			.style {
+				$0.chip(hasIcon: true)
+			}
+		}
+		.style {
+			$0.margin(.top, .rootEm(0.75))
+		}
+	}
+}
+
 extension AnnouncementBanner {
 	/**
 	The announcement of the frontmatter of an app.
@@ -123,11 +148,13 @@ extension AnnouncementBanner {
 	}
 
 	/**
-	The note of a sale that the app is in today, with a link to the page of the sale, like “Black Friday: Dato is on sale through November 30”. It has no price and no discount, as they are on the page of the sale. The link opens the page at the first “Dato” and marks it, which is the line of the app when the block is the first text of the page with its title, like on the discounts page.
+	The note of a sale that the app is in today, with a link to the page of the sale, like “Black Friday: Dato is on sale through November 30”, or on the last day, “… through today, November 30”, so a buyer sees that the price goes back up after today. The last day keeps its date, as the days are in UTC, and it can be another day for the visitor. It has no price and no discount, as they are on the page of the sale. The link opens the page at the first “Dato” and marks it, which is the line of the app when the block is the first text of the page with its title, like on the discounts page.
+
+	- Parameter today: The day of the build.
 	*/
-	init(sale: Sale, app: App) {
+	init(sale: Sale, app: App, today: SOML.Date) {
 		self.init(
-			text: "\(sale.name): \(app.title) is on sale through \(sale.lastDay.foundationDate.formatted(.siteDayWithoutYear))",
+			text: "\(sale.name): \(app.title) is on sale through \(sale.lastDay == today ? "today, " : "")\(sale.lastDay.foundationDate.formatted(.siteDayWithoutYear))",
 			link: LabeledLink("See the Discounts", destination: .path(sale.page, highlighting: app.title))
 		)
 	}

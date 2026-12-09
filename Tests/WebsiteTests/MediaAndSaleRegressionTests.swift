@@ -12,6 +12,34 @@ struct MediaAndSaleRegressionTests {
 		case truncatedJPEG
 	}
 
+	@Test(.temporaryDirectory, arguments: [("screenshot1.PNG", "screenshot7.png"), ("video1.MP4", "video7.mp4")])
+	func `media filenames require lowercase extensions`(filename: String, example: String) async throws {
+		let project = try Project.testSite(files: [
+			"content/apps/sample/index.md": App.testMarkdown(),
+			"content/apps/sample/\(filename)": "",
+		])
+
+		let error = try await #require(throws: ContentError.self) {
+			try await MediaAsset.discover(in: #path("/sample"), project: project, videoPublicationDates: [:])
+		}
+		#expect(error.file?.lastPathComponent == filename)
+		#expect(error.reason.contains(example))
+	}
+
+	@Test(.temporaryDirectory)
+	func `a GIF renamed as PNG cannot be published as an app screenshot`() async throws {
+		let project = try Project.testSite(files: ["content/apps/sample/index.md": App.testMarkdown()])
+		let file = project.root.appending(path: "content/apps/sample/screenshot1.png")
+		let gif = try Data(contentsOf: Project.website.root.appending(path: "public/1999/alien.gif"))
+		try gif.write(to: file)
+
+		let error = try await #require(throws: ContentError.self) {
+			try await MediaAsset.discover(in: #path("/sample"), project: project, videoPublicationDates: [:])
+		}
+		#expect(error.file?.lastPathComponent == "screenshot1.png")
+		#expect(error.reason.contains("PNG"))
+	}
+
 	@Test(.temporaryDirectory, arguments: InvalidPoster.allCases)
 	func `a video requires a readable JPEG poster`(invalidPoster: InvalidPoster) async throws {
 		let project = try Project.testSite(files: ["content/apps/sample/index.md": App.testMarkdown()])

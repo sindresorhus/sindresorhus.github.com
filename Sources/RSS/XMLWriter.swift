@@ -53,7 +53,7 @@ struct XMLWriter {
 	private static func render(_ attributes: [(String, String)]) -> String {
 		attributes
 			.map { name, value in
-				#" \#(name)="\#(value.escapedForXML)""#
+				#" \#(name)="\#(value.escapedForXML(isAttribute: true))""#
 			}
 			.joined()
 	}
@@ -61,9 +61,13 @@ struct XMLWriter {
 
 extension String {
 	/**
-	The text with `&`, `<`, `>`, `"`, and `'` escaped, and without the characters that XML 1.0 does not allow.
+	The text with `&`, `<`, `>`, `"`, and `'` escaped, and without the characters that XML 1.0 does not allow. Character references preserve whitespace that XML would normalize to spaces in an attribute.
 	*/
 	fileprivate var escapedForXML: String {
+		escapedForXML(isAttribute: false)
+	}
+
+	fileprivate func escapedForXML(isAttribute: Bool) -> String {
 		var result = ""
 		result.reserveCapacity(utf8.count)
 
@@ -80,6 +84,12 @@ extension String {
 				result += "&quot;"
 			case "'":
 				result += "&apos;"
+			case "\t" where isAttribute:
+				result += "&#9;"
+			case "\n" where isAttribute:
+				result += "&#10;"
+			case "\r" where isAttribute:
+				result += "&#13;"
 			default:
 				result.unicodeScalars.append(scalar)
 			}

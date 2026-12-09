@@ -139,11 +139,8 @@ struct GalleryPage: Page {
 					trialCard
 				}
 
-				if
-					let app = content.activeApps.first(where: { $0.frontmatter.nonAppStoreVersion != nil }),
-					let version = app.frontmatter.nonAppStoreVersion
-				{
-					version.downloadCard(isOnSeveralPlatforms: app.platforms.count > 1)
+				if let nonAppStoreCard = content.activeApps.lazy.compactMap({ $0.frontmatter.nonAppStoreCard }).first {
+					nonAppStoreCard
 				}
 			}
 
@@ -216,9 +213,7 @@ struct GalleryPage: Page {
 				)
 
 				ProjectOfTheDay(
-					title: "Package of the Day",
-					randomTitle: "Random Package",
-					listPath: .npmPackages,
+					source: .packages,
 					projects: [ProjectOfTheDay.Project(
 						name: "ky",
 						description: "Tiny and elegant HTTP client based on the Fetch API",

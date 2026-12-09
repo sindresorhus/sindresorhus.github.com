@@ -17,6 +17,9 @@ struct ProjectOfTheDay: ScriptedElement {
 		case packages
 		case repositories
 
+		/**
+		The file with the projects for the button.
+		*/
 		var path: RoutePath {
 			switch self {
 			case .packages:
@@ -26,6 +29,9 @@ struct ProjectOfTheDay: ScriptedElement {
 			}
 		}
 
+		/**
+		The title of the card.
+		*/
 		var title: String {
 			switch self {
 			case .packages:
@@ -35,6 +41,9 @@ struct ProjectOfTheDay: ScriptedElement {
 			}
 		}
 
+		/**
+		The title of the card after the button picked a project.
+		*/
 		var randomTitle: String {
 			switch self {
 			case .packages:
@@ -73,14 +82,7 @@ struct ProjectOfTheDay: ScriptedElement {
 	The daily card of one production collection, sharing the identity of its published JSON file.
 	*/
 	init?(source: Source, content: SiteContent) {
-		self.init(
-			title: source.title,
-			randomTitle: source.randomTitle,
-			listPath: source.path,
-			projects: source.projects(in: content),
-			date: content.buildDate,
-			detailIcon: source.detailIcon
-		)
+		self.init(source: source, projects: source.projects(in: content), date: content.buildDate)
 	}
 
 	/**
@@ -98,50 +100,21 @@ struct ProjectOfTheDay: ScriptedElement {
 		let url: URL
 	}
 
-	/**
-	The title of the card, like “Package of the Day”.
-	*/
-	let title: String
-
-	/**
-	The title of the card after the button picked a project, like “Random Package”.
-	*/
-	let randomTitle: String
-
-	/**
-	The file with the projects for the button.
-	*/
-	let listPath: RoutePath
-
+	let source: Source
 	let project: Project
-
-	/**
-	The icon before the number of the project, like a star (``Source/detailIcon``).
-	*/
-	let detailIcon: Icon?
 
 	/**
 	The project of the day of the projects, which changes each day of the build, like the related apps. `nil` when there are no projects.
 	*/
-	init?(
-		title: String,
-		randomTitle: String,
-		listPath: RoutePath,
-		projects: [Project],
-		date: Date,
-		detailIcon: Icon? = nil
-	) {
-		var generator = SeededRandomNumberGenerator.daily(listPath.description, on: date)
+	init?(source: Source, projects: [Project], date: Date) {
+		var generator = SeededRandomNumberGenerator.daily(source.path.description, on: date)
 
 		guard let project = projects.randomElement(using: &generator) else {
 			return nil
 		}
 
-		self.title = title
-		self.randomTitle = randomTitle
-		self.listPath = listPath
+		self.source = source
 		self.project = project
-		self.detailIcon = detailIcon
 	}
 
 	/**
@@ -153,14 +126,14 @@ struct ProjectOfTheDay: ScriptedElement {
 	}
 
 	var config: Config? {
-		Config(listPath: listPath, randomTitle: randomTitle)
+		Config(listPath: source.path, randomTitle: source.randomTitle)
 	}
 
 	var content: some HTML {
 		// The button is next to the title, above the project, so it stays in place when the next project has a longer or shorter description, and the visitor can keep clicking.
 		div {
 			p(.part(Parts.title)) {
-				title
+				source.title
 			}
 			.style {
 				$0
@@ -210,7 +183,7 @@ struct ProjectOfTheDay: ScriptedElement {
 			}
 
 			// At the bottom of the card, like the stars of the popular projects, so the details of two cards next to each other are level when one description is longer. Stars have the star and the look of the stars of the popular projects, so the stars of the page look the same. The icon is outside the part, so the script only changes the text.
-			if let detailIcon {
+			if let detailIcon = source.detailIcon {
 				p {
 					detailIcon.size(.rootEm(0.875))
 
@@ -304,7 +277,7 @@ extension ProjectOfTheDay.Project {
 
 extension SiteContent {
 	/**
-	The npm packages for ``ProjectOfTheDay``: the ones with a description, as a package without one says nothing about itself. Not the packages of the Yeoman and imagemin organizations. The repos only have the repos of my account and of the organizations of my projects (``GitHub/owners``), so they have none of theirs.
+	The npm packages for ``ProjectOfTheDay``: the ones with a description, as a package without one says nothing about itself, and at least 100 downloads a week, as the card shows my work to new visitors. Not the packages of the Yeoman and imagemin organizations. The repos only have the repos of my account and of the organizations of my projects (``GitHub/owners``), so they have none of theirs.
 
 	The npm search does not say whether a package is deprecated, so a package with an archived repo is left out instead. Only the repos of the ``GitHub/owners`` are known, so a deprecated package in the repo of another organization can still be shown.
 	*/
@@ -313,6 +286,7 @@ extension SiteContent {
 		let archivedRepositories = Set((gitHubAccount?.repositories ?? []).filter(\.isArchived).map(\.nameWithOwner))
 
 		return (npmStatistics.packages ?? [])
+			.filter { ($0.weeklyDownloads ?? 0) >= 100 }
 			.filter { package in
 				// The repository is like `yeoman/environment`.
 				guard let repository = package.repository else {
@@ -326,14 +300,15 @@ extension SiteContent {
 	}
 
 	/**
-	The repos for ``ProjectOfTheDay``: the ones with a description that are not forks or archived. The repos of npm packages are left out, as the packages have their own card, so the repos are the other projects, like Swift packages and lists. Repos for settings, like `.github`, are not projects.
+	The repos for ``ProjectOfTheDay``: the ones with a description and at least 50 stars that are not forks or archived. The repos of npm packages are left out, as the packages have their own card, so the repos are the other projects, like Swift packages and lists. Repos for settings, like `.github`, are not projects.
 	*/
 	var discoverableRepositories: [ProjectOfTheDay.Project] {
 		let packageRepositories = Set((npmStatistics.packages ?? []).compactMap(\.repository))
 
 		return (gitHubAccount?.repositories ?? [])
 			.filter {
-				!$0.isFork
+				$0.stars >= 50
+					&& !$0.isFork
 					&& !$0.isArchived
 					&& !$0.name.hasPrefix(".")
 					&& !packageRepositories.contains($0.nameWithOwner)

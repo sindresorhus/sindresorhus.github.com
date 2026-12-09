@@ -127,7 +127,7 @@ struct StoreReview: Hashable {
 								reviews += feed.reviews.filter(\.isShowable)
 								feedReviewCount = (feedReviewCount ?? 0) + feed.entryCount
 
-								guard feed.entryCount == pageSize else {
+								guard feed.rowCount >= pageSize else {
 									break
 								}
 							} catch {
@@ -166,8 +166,14 @@ struct StoreReview: Hashable {
 			return await withTaskGroup { group in
 				for (id, reviews) in reviewsByApp {
 					group.addTask {
-						// The title breaks ties, so the order does not depend on which request finished first.
-						let newestFirst = reviews.sorted(using: [KeyPathComparator(\.date, order: .reverse), KeyPathComparator(\.hidingKey, comparator: .localizedStandard)])
+						// A set has no stable order, and a title like “Great app” may be repeated at the same timestamp.
+						let newestFirst = reviews.sorted(using: [
+							KeyPathComparator(\.date, order: .reverse),
+							KeyPathComparator(\.hidingKey, comparator: .localizedStandard),
+							KeyPathComparator(\.hidingKey),
+							KeyPathComparator(\.author),
+							KeyPathComparator(\.text),
+						])
 						// A loop, as an array of a lazy filter runs the check again for its count.
 						var englishReviews = [Self]()
 
@@ -222,6 +228,35 @@ struct StoreReview: Hashable {
 The reviews feed of the App Store. Its `entry` is a list, one object for one review, or missing without reviews.
 */
 private struct ReviewFeed: Decodable {
+	private enum Row: Decodable {
+		case appMetadata
+		case review(Entry)
+
+		enum CodingKeys: String, CodingKey {
+			case appName = "im:name"
+			case rating = "im:rating"
+		}
+
+		init(from decoder: any Decoder) throws {
+			let container = try decoder.container(keyedBy: CodingKeys.self)
+
+			// Some feeds put the app's metadata before the first review.
+			if container.contains(.appName), !container.contains(.rating) {
+				self = .appMetadata
+			} else {
+				self = .review(try Entry(from: decoder))
+			}
+		}
+
+		var review: Entry? {
+			guard case .review(let review) = self else {
+				return nil
+			}
+
+			return review
+		}
+	}
+
 	/**
 	A value in the feed, which has its text in `label`.
 	*/
@@ -257,29 +292,32 @@ private struct ReviewFeed: Decodable {
 	let reviews: [StoreReview]
 
 	/**
-	The number of entries before invalid star ratings are skipped, for pagination and detecting empty feeds.
+	The number of review entries, including invalid star ratings, for detecting empty feeds.
 	*/
 	let entryCount: Int
+	let rowCount: Int
 
 	init(from decoder: any Decoder) throws {
 		let feed = try decoder.container(keyedBy: CodingKeys.self).nestedContainer(keyedBy: CodingKeys.self, forKey: .feed)
 
-		let entries: [Entry]
+		let rows: [Row]
 
 		if feed.contains(.entry) {
 			do {
-				entries = try feed.decode([Entry].self, forKey: .entry)
+				rows = try feed.decode([Row].self, forKey: .entry)
 			} catch {
-				guard let entry = try? feed.decode(Entry.self, forKey: .entry) else {
+				guard let entry = try? feed.decode(Row.self, forKey: .entry) else {
 					throw error
 				}
 
-				entries = [entry]
+				rows = [entry]
 			}
 		} else {
-			entries = []
+			rows = []
 		}
 
+		let entries = rows.compactMap(\.review)
+		self.rowCount = rows.count
 		self.entryCount = entries.count
 		self.reviews = try entries.compactMap { entry in
 			guard let rating = Int(entry.rating.label).flatMap(ReviewStars.init(rawValue:)) else {

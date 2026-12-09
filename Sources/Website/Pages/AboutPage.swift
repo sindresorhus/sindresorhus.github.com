@@ -3,21 +3,13 @@ import Foundation
 import SiteKit
 
 /**
-The about page: the text of `content/pages/about/index.md`, with the main numbers below the title, what I am working on now above the first section, all the numbers and a package and a repo of the day above the section about how I make an app, and the most popular repos above the section about support, which the build gets, so they do not go stale.
+The about page: the text of `content/pages/about/index.md`, with the main numbers below the title, what I am working on now and chips to the sections above the first section, all the numbers and a package and a repo of the day above the section about how I make an app, and the most popular repos above the section about support, which the build gets, so they do not go stale.
 
 The Markdown is rendered when the content loads, before the GitHub and npm data, so the numbers are not in the text. The large numbers are rounded down, so nightly builds only change the page when a number passes a round value. Each number that the build could not get is left out.
 */
-struct AboutPage: Page {
+struct AboutPage: DocumentPage {
 	let page: MarkdownPage
 	let content: SiteContent
-
-	var path: RoutePath {
-		page.path
-	}
-
-	var sitemapEntry: SitemapEntry {
-		page.sitemapEntry
-	}
 
 	var metadata: PageMetadata {
 		var metadata = page.metadata
@@ -40,6 +32,7 @@ struct AboutPage: Page {
 			if let parts = page.markdown.contentSeparated(beforeHeadings: Self.splitHeadingIDs) {
 				parts[0]
 				now
+				sectionLinks
 				parts[1]
 				numbers
 				projectsOfTheDay
@@ -131,7 +124,33 @@ struct AboutPage: Page {
 				$0
 					.linkCard()
 					.proseBlockMargin()
+					// Like the cards of `@Cards` on the page, so the text of each card starts where the paragraphs start.
+					.widerThanProse()
 			}
+		}
+	}
+
+	/**
+	Chips to the main sections, as the page is long, with short names in place of the titles of the sections.
+	*/
+	private var sectionLinks: some HTML {
+		ChipNavigation(
+			label: "Sections",
+			links: [
+				LabeledLink("Me", destination: .fragment(Self.nowNextHeadingID)),
+				LabeledLink("Story", destination: .fragment("how-i-learned-to-make-things")),
+				LabeledLink("Changelog", destination: .fragment("changelog")),
+				LabeledLink("Beliefs", destination: .fragment("some-things-i-believe")),
+				LabeledLink("Numbers", destination: .fragment(Self.numbersID)),
+				LabeledLink("How I Make an App", destination: .fragment(Self.numbersNextHeadingID)),
+				LabeledLink("What I Use", destination: .fragment("uses")),
+				LabeledLink("Where My Code Ended Up", destination: .fragment("where-my-code-ended-up")),
+				LabeledLink("Fun Facts", destination: .fragment("some-fun-facts")),
+			],
+			scrollsOnPhones: true
+		)
+		.style {
+			$0.textAlign(.leading)
 		}
 	}
 
@@ -154,6 +173,9 @@ struct AboutPage: Page {
 				}
 
 				StatCard(stats: group.stats)
+					.style {
+						$0.widerThanProse()
+					}
 			}
 		}
 	}
@@ -240,8 +262,8 @@ struct AboutPage: Page {
 			content.recentActivity.profile.map { Stat(count: $0.commentCount, noun: "comment", isApproximate: true) },
 			Stat(count: years.longestStreak, noun: "day", suffix: "in my longest streak"),
 			years.busiestDay.map { Stat(busiestDay: $0, format: .siteDay) },
-			// The short name, like “Fri”, as a long one, like “Wednesday”, does not fit a column on phones.
-			years.busiestWeekday.map { Stat(count: $0.count, value: Calendar.site.shortWeekdaySymbols[$0.weekday.index], label: "busiest weekday") },
+			// Limitation: on small phones, a longer name than “Friday” goes into the padding of the card, and “Wednesday”, the workday with the fewest contributions, out of it.
+			years.busiestWeekday.map { Stat(count: $0.count, value: Calendar.site.weekdaySymbols[$0.weekday.index], label: "busiest weekday") },
 		]
 
 		return [Stat(count: content.yearsOfOpenSource, noun: "year", suffix: "of open source")] + accountStats + contributionStats.compactMap(\.self)
@@ -335,6 +357,7 @@ struct AboutPage: Page {
 					$0
 						.display(.grid)
 						.gap(.cardSpacing)
+						.widerThanProse()
 						.from(.tablet) {
 							$0.gridColumns(2)
 						}
@@ -386,6 +409,7 @@ extension AboutPage {
 					.grid(minimumColumnWidth: .rootEm(16))
 					.gap(.cardSpacing)
 					.margin(top: .rootEm(1.5), horizontal: .zero, bottom: .zero)
+					.widerThanProse()
 			case .project:
 				Style()
 					.vstack(spacing: .rootEm(0.375))

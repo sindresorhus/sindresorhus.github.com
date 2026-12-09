@@ -97,9 +97,16 @@ struct AppHero: HTML {
 
 			// An archived app is no longer available, so it has no price, platforms, or privacy.
 			if !app.isArchived {
-				// The price on a line of its own, and the other facts on one line below it, so neither line is long. The facts are a list, so copied text, screen readers, and reader views get them apart, not run together.
+				// The price on a line of its own, and the other facts on one line below it, so neither line is long. “Free” is one word, so it is the first of the facts, not alone on its line. The facts are a list, so copied text, screen readers, and reader views get them apart, not run together.
+				let price = listing.priceText
+				// Not a paid app that is free to download, which says that it has an in-app purchase.
+				let isFree = !app.isPaid && listing.price?.isFree == true
+
 				div {
-					if let price = listing.priceText {
+					if
+						let price,
+						!isFree
+					{
 						p {
 							price
 						}
@@ -107,7 +114,17 @@ struct AppHero: HTML {
 
 					// Keep the list semantics in Safari, as the styles remove its bullets.
 					ul(.role(.list)) {
-						// The editors of the App Store chose the app for a story, which a buyer trusts more than the words of the developer. It is first, so on phones, where each fact is on its line, the requirement is between the two links, and their tap areas do not cover the other link.
+						if
+							let price,
+							isFree
+						{
+							li {
+								price
+							}
+							.style(Styles.fact)
+						}
+
+						// The editors of the App Store chose the app for a story, which a buyer trusts more than the words of the developer. It is before the requirement, so on phones, where each fact is on its line, the requirement is between the two links, and their tap areas do not cover the other link.
 						if let story = app.frontmatter.appStoreStory {
 							li {
 								a(.href(.url(story.url))) {
@@ -124,7 +141,7 @@ struct AppHero: HTML {
 						}
 						.style(Styles.fact)
 
-						// It looks like the text around it, so the line stays quiet, and shows that it is a link under the pointer or with the focus of the keyboard.
+						// It has the color of the text around it, so the line stays quiet, and a faint underline shows that it is a link, like the same link in the facts at the end of the page.
 						li {
 							a(.href(app.privacyPolicyPath)) {
 								app.privacySummary
@@ -142,7 +159,12 @@ struct AppHero: HTML {
 			if let sharedPage = app.sharedPage {
 				// The “Show QR Code” option of the “…” menu shows it, like on a computer, to open the App Store page on an iPhone. An app that is not on iPhone, Apple Watch, or Vision Pro gets the page of the app instead, to open it on a phone, like to send it to someone.
 				let target = if let appStoreURL = app.qrCodeURL {
-					(url: appStoreURL, label: "QR code that opens \(app.title) on the App Store", caption: "Scan with your iPhone to open \(app.title) on the App Store")
+					(
+						url: appStoreURL,
+						label: "QR code that opens \(app.title) on the App Store",
+						// The App Store of the iPhone installs an app that is only for Apple Watch on the watch.
+						caption: app.platforms == [.watchOS] ? "Scan with your iPhone to get \(app.title) for your Apple Watch" : "Scan with your iPhone to open \(app.title) on the App Store"
+					)
 				} else {
 					(url: app.path.absoluteURL, label: "QR code that opens this page", caption: "Scan with your phone to open this page")
 				}
@@ -209,11 +231,11 @@ struct AppHero: HTML {
 				.style(Styles.dialog)
 			}
 
-			// The “Free Trial” buttons of the hero and of the box to get the app open the trial card over the page, so the visitor reads the terms of the trial without a jump to the trial section, which can be far down the page. The section stays, for the links to it and the Markdown copy of the page. The dialog covers the requirement of the hero, so its card shows it (``AppListing/trialCard``).
+			// The “Free Trial” buttons of the hero and of the box to get the app open the trial card over the page, so the visitor reads the terms of the trial without a jump to the trial section, which can be far down the page. The section stays, for the links to it and the Markdown copy of the page. The dialog covers the name and the requirement of the hero, so its title names the app, and its card shows the requirement (``AppListing/trialCard``).
 			if let trialCard = listing.trialCard {
 				div {
 					p(.id(Self.trialTitleID)) {
-						"Free Trial"
+						"Try \(app.title) Free"
 					}
 					.style(Styles.trialTitle)
 
@@ -236,7 +258,7 @@ struct AppHero: HTML {
 			}
 
 			// The menu is there also without links, as it has a random app, and the QR code and sharing for apps that are not archived.
-			ChipNavigation(label: "App links", links: sectionLinks, lastChip: .menu(.appPage(app, hasGuides: hasGuides, variant: .chip)))
+			ChipNavigation(label: "App links", links: app.links, lastChip: .menu(.appPage(app, hasGuides: hasGuides, variant: .chip)))
 				.style {
 					$0.margin(.top, .rootEm(2))
 				}
@@ -253,13 +275,6 @@ struct AppHero: HTML {
 		}
 		.accessibilityLabel("Close")
 		.style(Styles.closeButton)
-	}
-
-	/**
-	The section links of the app, without the trial section, as the “Free Trial” button right above shows the trial.
-	*/
-	private var sectionLinks: [LabeledLink] {
-		app.links.filter { $0.destination != .section(.trial) }
 	}
 
 	/**
@@ -354,9 +369,6 @@ struct AppHero: HTML {
 					.from(.laptop) {
 						$0.frame(maxWidth: .em(32))
 					}
-					.from(.desktop) {
-						$0.font(size: .rootEm(1.625), lineHeight: 1.3)
-					}
 					.fontWeight(.medium)
 					.letterSpacing(.em(-0.01))
 					.color(.primaryText)
@@ -369,7 +381,7 @@ struct AppHero: HTML {
 					.margin(top: .rootEm(1), horizontal: .zero, bottom: .zero)
 					.secondaryText(.lead)
 					.from(.desktop) {
-						$0.font(size: .rootEm(1.3125))
+						$0.font(size: TextSize.extraLarge.size)
 					}
 					.textLinks()
 					// Keys and code look like in the text below, as the introduction is the first paragraph of the Markdown, outside the prose.
@@ -391,7 +403,7 @@ struct AppHero: HTML {
 				// Space for the close button at the end, and the same at the start, so the title stays centered, and a long name, like “Share System Color Picker”, does not run under the button.
 				Style()
 					.padding(.horizontal, .rootEm(1.75))
-					.fontWeight(.semibold)
+					.textStyle(.headline)
 					.color(.primaryText)
 			case .dialog:
 				Self.dialogSurface
@@ -416,8 +428,10 @@ struct AppHero: HTML {
 					}
 					.combined(with: ProseStyles.inlineCode)
 			case .trialTitle:
+				// Space for the close button at the end, so a long name does not run under it.
 				Style()
 					.margin(.zero)
+					.padding(.trailing, .rootEm(1.75))
 					.textStyle(.headline)
 					.color(.primaryText)
 			case .closeButton:
@@ -479,8 +493,10 @@ struct AppHero: HTML {
 							.justifyContent(.center)
 					}
 			case .fact:
+				// A long requirement that wraps on a narrow phone has lines of about the same length, so “or later” is not alone on the second line.
 				// Screen readers skip the dot, as its alternative text is empty (``Style/factSeparator()``).
 				Style()
+					.textWrap(.balance)
 					.from(.smallTablet) {
 						$0.notLastChild {
 							$0.after {
@@ -490,9 +506,7 @@ struct AppHero: HTML {
 					}
 			case .factLink:
 				// On touch screens, a tap area for the short link. On phones, where each fact is on its line, the links are not next to each other, so their tap areas do not cover the other link.
-				Style()
-					.quietLink()
-					.minimumTapArea()
+				Style().factLink()
 			}
 		}
 
@@ -580,22 +594,27 @@ struct AppCallToAction: HTML {
 	var body: some HTML<HTMLTag.section> {
 		// The box shows the app, so its links show no preview of it in a guide.
 		section(.id(IDs.panel), .hook(LinkPreview.Hooks.noLinkPreview)) {
-			AppIcon(decorative: app, size: 128, shadow: .medium)
-				.style(Styles.icon)
+			div {
+				AppIcon(decorative: app, size: 128, shadow: .medium)
+					.style(Styles.icon)
 
-			h2 {
-				"Get "
+				div {
+					h2 {
+						"Get "
 
-				span(.notTranslated) {
-					app.title
+						span(.notTranslated) {
+							app.title
+						}
+					}
+					.style(Styles.title)
+
+					p {
+						app.displaySubtitle
+					}
+					.style(Styles.subtitle)
 				}
 			}
-			.style(Styles.title)
-
-			p {
-				app.displaySubtitle
-			}
-			.style(Styles.subtitle)
+			.style(Styles.header)
 
 			downloadOptions
 				.style {
@@ -610,11 +629,22 @@ struct AppCallToAction: HTML {
 			}
 
 			facts
-				.style {
-					$0.margin(.top, .rootEm(3))
-				}
+				.style(Styles.facts)
 		}
 		.style(Styles.root)
+		.style(Styles.compact, when: isCompact)
+	}
+
+	/**
+	Whether the box has a small icon next to the name, like in a guide, where the box is between the steps and the built-in way, and the steps already showed the app.
+	*/
+	private var isCompact: Bool {
+		switch location {
+		case .appPage:
+			false
+		case .guide:
+			true
+		}
 	}
 
 	/**
@@ -626,10 +656,22 @@ struct AppCallToAction: HTML {
 
 	enum Styles: String, StyleSet {
 		case root
+
+		/**
+		The icon, the name, and the subtitle.
+		*/
+		case header
+
 		case icon
 		case title
 		case subtitle
 		case price
+		case facts
+
+		/**
+		The box of a guide (``isCompact``).
+		*/
+		case compact
 
 		var style: Style {
 			switch self {
@@ -656,6 +698,8 @@ struct AppCallToAction: HTML {
 							.cornerRadius(.zero)
 							.border(.horizontal, width: .zero)
 					}
+			case .header:
+				Style().vstack(alignment: .center)
 			case .icon:
 				Style()
 					.frame(size: .rootEm(5.25))
@@ -674,13 +718,47 @@ struct AppCallToAction: HTML {
 				Style()
 					.margin(.top, .rootEm(1))
 					.secondaryText()
+			case .facts:
+				Style().margin(.top, .rootEm(3))
+			case .compact:
+				// From tablets, the icon is next to the name and the subtitle, as one centered row, and the parts have less space between them, so the built-in way below the box comes up sooner. On phones, the row would leave a long subtitle little space, so the box stays the same.
+				Style()
+					.from(.tablet) {
+						$0
+							.padding(.vertical, .rootEm(2.5))
+							.nested(Self.header.selector) {
+								$0
+									.hstack(alignment: .center, spacing: .rootEm(1))
+									.margin(.bottom, .rootEm(1.25))
+									.textAlign(.leading)
+							}
+							.nested(Self.icon.selector) {
+								$0
+									.frame(size: .rootEm(4))
+									.flexShrink(0)
+							}
+							.nested(Self.title.selector) {
+								$0
+									.margin(.top, .zero)
+									.font(size: .rootEm(1.75))
+							}
+							// A subtitle that wraps fills its lines, as balanced lines would leave empty space at the end of the row, and the row would not look centered.
+							.nested(Self.subtitle.selector) {
+								$0
+									.margin(top: .rootEm(0.125), horizontal: .zero, bottom: .zero)
+									.textWrap(.pretty)
+							}
+							.nested(Self.facts.selector) {
+								$0.margin(.top, .rootEm(2))
+							}
+					}
 			}
 		}
 	}
 }
 
 /**
-The facts of an app at the end of its page, like the “Information” of the App Store: the requirement (or the platforms, for an app without a requirement), the category, when it was released (not in the hero, so the hero stays short), the privacy, Family Sharing for an app with a price on the App Store, the license of an app sold on Gumroad, which is for all the Macs of the buyer, when it was last updated, the number of free updates of a paid app with release notes, the version, the size of the download (of the Mac and the iPhone version of a universal app), and the rating, so visitors who scan find them in one place. The box of a guide shows only the facts that decide a purchase (``isCompact``). They are in the box to get the app (``AppCallToAction``), below its button, as three columns with thin lines between them, and on phones as rows with the label at the start and the value at the end. The price is in the box too, so it is not repeated. An app that cannot be downloaded yet shows them alone. An archived app is no longer available, so it has none.
+The facts of an app at the end of its page, like the “Information” of the App Store: the requirement (or the platforms, for an app without a requirement), the category, when it was released (not in the hero, so the hero stays short), the privacy, Family Sharing for an app with a price on the App Store, the license of an app sold on Gumroad, which is for all the Macs of the buyer, when it was last updated, the number of free updates of a paid app with release notes, the version, the size of the download (of the Mac and the iPhone version of a universal app), the number of downloads, the App Store story that features the app, and the rating, so visitors who scan find them in one place. The box of a guide shows only the facts that decide a purchase (``isCompact``). They are in the box to get the app (``AppCallToAction``), below its button, as three columns with thin lines between them, and on phones as rows with the label at the start and the value at the end. The price is in the box too, so it is not repeated. An app that cannot be downloaded yet shows them alone. An archived app is no longer available, so it has none.
 */
 struct AppFacts: HTML {
 	/**
@@ -731,9 +809,8 @@ struct AppFacts: HTML {
 			listing.requirement(for: supportedPlatforms).map { Fact(label: "Requires", value: $0.description) } ?? Fact(label: "Platform".pluralized(for: supportedPlatforms.count), value: supportedPlatforms.map(\.rawValue).joined(separator: ", ")),
 			isCompact ? nil : listing.appStoreInfo?.primaryGenreName.map { Fact(label: "Category", value: $0) },
 			isCompact ? nil : Fact(label: "Released", value: app.publicationDate.foundationDate.formatted(.siteMonth)),
-			// The summary of an app that sends some data says that the policy has the details, which the label already says.
-			Fact(label: "Privacy", value: app.privacyNote == nil ? app.privacySummary : "Read the policy", destination: .path(app.privacyPolicyPath)),
-			listing.hasFamilySharing ? Fact(label: "Family Sharing", value: "Yes", destination: .familySharingQuestion) : nil,
+			Fact(label: "Privacy", value: app.privacySummary, destination: .path(app.privacyPolicyPath)),
+			listing.hasFamilySharing ? Fact(label: "Family Sharing", value: "Up to 6 people", destination: .familySharingQuestion) : nil,
 			// A purchase on Gumroad is for all the Macs of the buyer, which the App Store limits to 5.
 			app.purchase.gumroad == nil ? nil : Fact(label: "License", value: "All your Macs", destination: .deviceLimitQuestion),
 			updatedFact,
@@ -741,6 +818,9 @@ struct AppFacts: HTML {
 			isCompact ? nil : listing.version.map { Fact(label: "Version", value: $0) },
 			// A visitor with little free space sees a large download, like an app with a large model, before the download.
 			isCompact || listing.sizeLines.isEmpty ? nil : Fact(label: "Size", lines: listing.sizeLines),
+			// What others think of the app comes last: the downloads and the story of the App Store, which the hero shows too, and the rating.
+			isCompact ? nil : app.downloadCount.map { Fact(label: "Downloads", value: $0.value.approximateCount) },
+			isCompact ? nil : app.frontmatter.appStoreStory.map { Fact(label: "App Store", value: "Featured by Apple", destination: .url($0.url)) },
 			ratingFact,
 		]
 
@@ -884,7 +964,7 @@ struct AppFacts: HTML {
 							.factColumns(4)
 					}
 			case .compactFourColumns:
-				// In the box of a guide, which is narrower than the box of an app page, the four facts are one row, so each column is as wide as its value and the space left is shared equally, like “No personal data collected” on one line next to “Yes”. The facts of an app page keep equal columns, as the centered last row of a grid with more rows needs them (``Style/balancedColumns(_:)``).
+				// In the box of a guide, which is narrower than the box of an app page, the four facts are one row, so each column is as wide as its value and the space left is shared equally, like “No personal data collected” on one line next to a short value. The facts of an app page keep equal columns, as the centered last row of a grid with more rows needs them (``Style/balancedColumns(_:)``).
 				Self.fourColumns.style
 					.from(.laptop) {
 						$0.gridColumns(GridTrackList.repeating(.auto, count: 8))
@@ -917,21 +997,26 @@ struct AppFacts: HTML {
 							.textAlign(.center)
 					}
 			case .link:
-				// A faint underline makes linked facts recognizable before hover.
-				Style()
-					.quietLink()
-					.underline(color: Color.currentColor.opacity(0.35), thickness: .pixels(1), offset: .pixels(3))
-					.hoverOrFocusVisible {
-						$0.underlineColor(.currentColor)
-					}
-					// A short value, like “Yes”, is a small target on a touch screen.
-					.minimumTapArea()
+				Style().factLink()
 			}
 		}
 	}
 }
 
 extension Style {
+	/**
+	The look of a link in the facts of an app, in the hero and at the end of the page: the color of the text around it, with a faint underline that makes it recognizable before hover.
+	*/
+	fileprivate func factLink() -> Self {
+		quietLink()
+			.underline(color: Color.currentColor.opacity(0.35), thickness: .pixels(1), offset: .pixels(3))
+			.hoverOrFocusVisible {
+				$0.underlineColor(.currentColor)
+			}
+			// A short value is a small target on a touch screen.
+			.minimumTapArea()
+	}
+
 	/**
 	The columns of the facts of an app, with a thin line between the columns.
 	*/

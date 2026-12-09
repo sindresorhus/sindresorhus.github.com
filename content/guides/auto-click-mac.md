@@ -15,7 +15,7 @@ apps: [
 ## With Shortcutie
 
 @Steps {
-1. Install [Shortcutie](/shortcutie), and open it once. It asks for Accessibility access, which it needs to click.
+1. Install [Shortcutie](/shortcutie), and open it once. It asks for “System & App Protection Override” access, which it needs to click.
 1. In the Shortcuts app, make a new shortcut, and add the “Repeat” action. Set the number of times, like 100.
 1. Inside the repeat, add the “Click Mouse Button” action of Shortcutie, and choose “Single Click” and “Left”.
 1. Below it, inside the repeat, add the “Wait” action, and set the time between the clicks.

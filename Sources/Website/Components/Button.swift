@@ -129,6 +129,10 @@ enum ButtonStyles: String, StyleSet {
 				.active {
 					$0.filter(.brightness(0.92))
 				}
+				// Thicker lines than the icons next to regular text, as the text of every button is semibold or bold, like SF Symbols follow the weight of their text.
+				.nested(Icon.selector) {
+					$0.strokeWidth(2.5)
+				}
 		case .primary:
 			// The accent of the page, like the color of the icon on an app page. It is dark enough for the white text. A soft light at the top, a thin light edge, and a small shadow in the accent give it some depth, like the glass of the cards.
 			Style()
@@ -187,7 +191,7 @@ enum ButtonStyles: String, StyleSet {
 		case .small:
 			Style()
 				.padding(vertical: .rootEm(0.5), horizontal: .rootEm(1.25))
-				.textStyle(.caption, weight: .bold)
+				.textStyle(.caption, weight: .semibold)
 		case .regular:
 			// A size of its own, like the other sizes, so a button in larger text, like the trial card of an app page, is as large as the other buttons.
 			Style()

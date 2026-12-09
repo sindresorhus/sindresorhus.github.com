@@ -99,6 +99,25 @@ struct RoutePathMacroTests {
 			macroSpecs: macros,
 			indentationWidth: .tab
 		)
+
+		assertMacroExpansion(
+			#"let path = #path("/\u{301}apps")"#,
+			expandedSource: #"let path = RoutePath("/\u{301}apps")"#,
+			macroSpecs: macros,
+			indentationWidth: .tab
+		)
+	}
+
+	@Test
+	func `a path containing NUL is a compile error`() {
+		let source = #"let path = #path("/a\0b")"#
+		assertMacroExpansion(
+			source,
+			expandedSource: source,
+			diagnostics: [DiagnosticSpec(message: "A route path cannot contain a NUL character.", line: 1, column: 12)],
+			macroSpecs: macros,
+			indentationWidth: .tab
+		)
 	}
 }
 

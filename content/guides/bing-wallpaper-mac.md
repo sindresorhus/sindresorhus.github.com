@@ -23,7 +23,7 @@ apps: [
 The page gets the new photo by itself every six hours, so you do not need to set a reload interval in Plash. The photo is 1920 × 1080 pixels, so it can look a little soft on a large Retina display.
 
 @Tips {
-- Add other websites too, and switch between them in the menu of Plash. [How to use a website as your wallpaper.](guide:website-wallpaper-mac)
+- Add other websites too, and switch between them in the menu of Plash. <guide:website-wallpaper-mac>
 - The page is [open source](https://github.com/sindresorhus/plash-bing-photo-of-the-day). If you know how, you can put your own copy of it on Netlify, and add that URL.
 }
 

@@ -21,10 +21,10 @@ apps: [
 1. Click the export button in the toolbar, and choose “Text”, “Text with Timestamps”, or “SRT (Subtitles)”.
 }
 
-Aiko uses the Whisper model of OpenAI on your Mac, so the meeting is never uploaded. It finds the language itself. [More about transcribing audio.](guide:transcribe-audio-to-text-mac) Try Aiko free for 14 days with [the trial](/aiko#trial).
+Aiko uses the Whisper model of OpenAI on your Mac, so the meeting is never uploaded. It finds the language itself. <guide:transcribe-audio-to-text-mac> Try Aiko free for 14 days with [the trial](/aiko#trial).
 
 ## Without an app
 
 Zoom makes an audio transcript of a cloud recording, on the Pro, Business, Education, and Enterprise plans. It does not make one for a recording that is saved on your computer. <source:https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0065911>
 
-On the Mac, Voice Memos and Notes show a transcript of the recordings that you make in them. [How to transcribe audio to text.](guide:transcribe-audio-to-text-mac)
+On the Mac, Voice Memos and Notes show a transcript of the recordings that you make in them. <guide:transcribe-audio-to-text-mac>

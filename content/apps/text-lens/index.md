@@ -42,7 +42,7 @@ Copy the text you cannot select, in images, videos, PDFs, presentations, or anyw
 
 **Features**
 
-- Extract text from anywhere on your screen with OCR, also from a paused video <guide:copy-text-from-video-mac>
+- Extract text from anywhere on your screen with OCR, also from a paused video <guide:copy-text-from-video-mac> or a scanned PDF <guide:copy-text-from-pdf-mac>
 - Scan QR codes and barcodes
 - Capture by simply clicking the menu bar icon
 - Works completely offline
@@ -53,7 +53,7 @@ Copy the text you cannot select, in images, videos, PDFs, presentations, or anyw
 - Drag and drop images onto menu bar icon to extract text
 - Preserves tables (as tab-separated values) <guide:copy-table-from-image-mac>
 - Optionally shows captured text in a window with the ability to edit
-	- Enables doing multiple captures and copy as a single text
+	:: Enables doing multiple captures and copy as a single text.
 - Privacy focused <section:privacy>
 
 #### Supported languages {#supported-languages}
@@ -179,7 +179,7 @@ Compared to the similar feature in [Supercharge](/supercharge):
 - Extract text directly from photo taken with iPhone/iPad camera
 - Drag and drop images onto menu bar icon to extract text
 - Optionally shows captured text in a window with the ability to edit
-	- Enables doing multiple captures and copy as a single text
+	:: Enables doing multiple captures and copy as a single text.
 
 ### How does this compare to TextSniper? {#textsniper}
 <!-- @faq.compares TextSniper -->
@@ -190,7 +190,7 @@ This app’s advantages:
 - Extract text from clipboard and files
 - Drag and drop images onto the menu bar icon to extract text
 - Can show captured text in a window with the ability to edit
-	- Enables doing multiple captures and copy as a single text
+	:: Enables doing multiple captures and copy as a single text.
 - Choice of menu bar icon
 - Cheaper
 

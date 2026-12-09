@@ -148,12 +148,14 @@ enum MediaAsset: Hashable {
 			let namedFiles = try files.map { file in
 				let name = file.nameWithoutExtension
 				let suffix = name.dropFirst(prefix.count)
+				let lowercaseExtension = file.pathExtension.lowercased()
 
 				guard
 					name.hasPrefix(prefix),
+					file.pathExtension == lowercaseExtension,
 					suffix.allSatisfy({ $0.isASCII && $0.isNumber })
 				else {
-					throw ContentError(file: file, reason: "Name the file like “\(prefix)7.\(file.pathExtension)”, in lowercase. The page shows each file whose name starts with “\(prefix)”, in the order of their numbers.")
+					throw ContentError(file: file, reason: "Name the file like “\(prefix)7.\(lowercaseExtension)”, in lowercase. The page shows each file whose name starts with “\(prefix)”, in the order of their numbers.")
 				}
 
 				return (file: file, suffix: suffix)
@@ -321,7 +323,7 @@ struct JPEGXLCopy: Hashable {
 		// The size and the copy are read once for each version of the image, as `website serve` loads the content for each rebuild. Limitation: a copy that is removed from the cache while `website serve` runs is not made again until it restarts.
 		guard
 			await image.cachedValue(using: .imageSize) != nil,
-			let file = try await image.cachedValue(using: .jpegXLVersion(cacheDirectory: project.root.appending(path: ".cache/jpeg-xl")))
+			let file = try await image.cachedValue(using: .jpegXLVersion(cacheDirectory: project.jpegXLCacheDirectory))
 		else {
 			return nil
 		}
@@ -338,7 +340,7 @@ struct JPEGXLCopy: Hashable {
 
 		guard
 			CGImageSource.read(image)?.metadata != nil,
-			let file = try await source.jpegXLVersion(of: image, cacheDirectory: project.root.appending(path: ".cache/jpeg-xl"))
+			let file = try await source.jpegXLVersion(of: image, cacheDirectory: project.jpegXLCacheDirectory)
 		else {
 			return nil
 		}
@@ -351,6 +353,15 @@ struct JPEGXLCopy: Hashable {
 		.file(path) { [file] in
 			try Data(contentsOf: file)
 		}
+	}
+}
+
+extension Project {
+	/**
+	Where the JPEG XL copies of the images are cached, also between builds.
+	*/
+	fileprivate var jpegXLCacheDirectory: URL {
+		root.appending(path: ".cache/jpeg-xl")
 	}
 }
 

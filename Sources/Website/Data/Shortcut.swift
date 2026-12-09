@@ -1,7 +1,9 @@
 import Elementary
 import Foundation
+import ImageIO
 import Markdown
 import SiteKit
+import UniformTypeIdentifiers
 
 /**
 A shortcut that is shared on iCloud, like `https://www.icloud.com/shortcuts/41adf21d1bea44499d5034864687d01d`, with its name and its icon from its record on iCloud. An app page shows a link to it that is alone in its paragraph or list item, or at the start of a list item, as a card with the icon and the name (``ShortcutCard``), like in the Shortcuts app, so the visitor sees what the shortcut is before the click. A link in a sentence shows the icon and the name in a preview when the pointer rests on it (``LinkPreview``), and the Markdown copy of the page has the name after the link.
@@ -14,9 +16,9 @@ struct Shortcut: Sendable {
 	*/
 	struct ID: Hashable, Sendable, CustomStringConvertible {
 		/**
-		The link of a shared shortcut, like `https://www.icloud.com/shortcuts/41adf21d1bea44499d5034864687d01d`.
+		The path of a shared shortcut, like `/shortcuts/41adf21d1bea44499d5034864687d01d`.
 		*/
-		nonisolated(unsafe) private static let linkPattern = /https:\/\/www\.icloud\.com\/shortcuts\/([0-9a-f]{32})/
+		nonisolated(unsafe) private static let pathPattern = /\/shortcuts\/([0-9a-f]{32})/
 
 		let description: String
 
@@ -24,7 +26,15 @@ struct Shortcut: Sendable {
 		The ID of the link, or `nil` for a link that is not to a shared shortcut.
 		*/
 		init?(link: String) {
-			guard let match = link.wholeMatch(of: Self.linkPattern) else {
+			guard
+				let url = URLComponents(string: link),
+				url.scheme?.lowercased() == "https",
+				["icloud.com", "www.icloud.com"].contains(url.host?.lowercased()),
+				(url.port ?? 443) == 443,
+				url.user == nil,
+				url.password == nil,
+				let match = url.percentEncodedPath.wholeMatch(of: Self.pathPattern)
+			else {
 				return nil
 			}
 
@@ -116,7 +126,19 @@ struct Shortcut: Sendable {
 			from: iconURL,
 			cacheIdentity: "shortcut-icon:\(record.fields.icon.value.fileChecksum)",
 			maximumAge: .seconds(60 * 60 * 24 * 365)
-		) { $0 }
+		) { data in
+			// A PNG ends with the IEND chunk. ImageIO can return pixels even when an image is truncated.
+			guard
+				data.suffix(8).elementsEqual([0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82]),
+				let source = CGImageSource.read(data),
+				source.contentType == .png,
+				source.firstImage != nil
+			else {
+				throw ResponseCache.ReadError("The shortcut icon is not a readable PNG.")
+			}
+
+			return data
+		}
 
 		// Use the same bytes for the PNG and the JPEG XL cache, even when another page loads this shortcut.
 		self.iconJPEGXL = try await JPEGXLCopy(ofData: icon, publishedAt: id.iconPath, project: project)

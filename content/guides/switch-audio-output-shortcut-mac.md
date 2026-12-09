@@ -20,7 +20,7 @@ apps: [
 1. Press the shortcut to go to the next output, like from the speakers to the headphones. After the last device, it starts again at the first.
 }
 
-“Cycle audio input device” does the same for microphones. [How to change the microphone.](guide:change-microphone-mac)
+“Cycle audio input device” does the same for microphones. <guide:change-microphone-mac>
 
 ## Without an app
 

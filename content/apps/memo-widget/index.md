@@ -63,7 +63,7 @@ The text size is large for short text but scales down to make the text fit. I do
 
 ### Can you add a text color setting? {#can-you-add-a-text-color-setting}
 
-Same answer as the above.
+I want to keep the app simple. If you really need it, check out [Any Text](/any-text).
 
 ### Can I edit text directly in the widget? {#can-i-edit-text-directly-in-the-widget}
 

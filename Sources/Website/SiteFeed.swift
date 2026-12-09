@@ -83,13 +83,13 @@ enum SiteFeed: CaseIterable {
 	private var channelDescription: String {
 		switch self {
 		case .blog:
-			Site.description
+			"Posts and app launches by \(Site.name)"
 		case .newApps:
-			"New apps by Sindre Sorhus"
+			"New apps by \(Site.name)"
 		case .newGuides:
-			"How-to guides for the Mac and iPhone by Sindre Sorhus"
+			"How-to guides for the Mac and iPhone by \(Site.name)"
 		case .newRepositories:
-			"Recently created GitHub repos by Sindre Sorhus"
+			"Recently created GitHub repos by \(Site.name)"
 		}
 	}
 
@@ -159,8 +159,12 @@ enum SiteFeed: CaseIterable {
 				)
 			}
 		case .newGuides:
-			// The guides are not posts, so the blog feed leaves them out, and they have this feed.
-			return content.guides.map { resolved in
+			// The guides are not posts, so the blog feed leaves them out, and they have this feed. Only the 50 newest, so a new subscriber does not get all the guides as unread items.
+			let newestGuides = content.guides
+				.sorted(using: KeyPathComparator(\.guide.frontmatter.publicationDate, order: .reverse))
+				.prefix(50)
+
+			return newestGuides.map { resolved in
 				let guide = resolved.guide
 				return Item(
 					title: guide.title,

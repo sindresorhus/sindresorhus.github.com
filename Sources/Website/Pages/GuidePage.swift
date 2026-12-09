@@ -52,7 +52,7 @@ struct GuidePage: Page {
 	}
 
 	var socialImage: SocialImage {
-		.card(OpenGraphCard(guide: guide, app: app, project: content.project))
+		.card(OpenGraphCard(guide: guide, apps: apps, project: content.project))
 	}
 
 	/**
@@ -73,15 +73,32 @@ struct GuidePage: Page {
 			modifiedOn: guide.lastModified,
 			// The banner of the app in Safari on iPhone, like on the app page, as many readers of a guide about an iPhone app are on their iPhone.
 			appStoreID: app.showsAppStoreBanner ? app.appStoreID : nil,
-			feeds: [SiteFeed.newGuides.link]
+			feeds: [SiteFeed.newGuides.link],
+			discordEmbed: discordEmbed
+		)
+	}
+
+	/**
+	The link preview of the page in Discord: the title with a link to the guide, its short answer, the icon of the first app and the screenshot of the guide, and one button to get the app, like “Get Menu Drop”, with the campaign of the box to get the app.
+	*/
+	private var discordEmbed: DiscordEmbed {
+		let placeToGet = app.downloadOptions(appStorePlacement: .guide(guide.slug)).first(where: \.isPlaceToGet)
+
+		return DiscordEmbed(
+			title: guide.title,
+			url: guide.path.absoluteURL,
+			text: guide.description,
+			icon: app.iconURL,
+			media: [screenshot?.asset.path.absoluteURL].compactMap(\.self),
+			buttons: placeToGet.map { [(title: "Get \(app.title)", url: $0.url.absoluteURL(on: app.path))] } ?? []
 		)
 	}
 
 	var body: some HTML {
-		ProsePage(title: .plain(guide.title), backTo: app) {
+		ProsePage(title: .plain(guide.title), backLink: BackLink(app: app)) {
 			byline
 
-			// The box to get the app is after the steps, and before the built-in way, which stays the last word of the guide.
+			// The box to get the app is after the steps, and before the built-in way, which stays the last way of the guide, with only the line about the assistants below it.
 			if app.isDownloadable {
 				parts.before
 
@@ -155,6 +172,11 @@ struct GuidePage: Page {
 			} else {
 				guide.markdown.content
 			}
+
+			// For a reader whose Mac does not look like the steps. A draft has no Markdown copy for the assistant to read.
+			if !guide.frontmatter.isDraft {
+				AssistantLinks(guide: guide)
+			}
 		} accessory: {
 			// The date of the last change, as a guide is only useful while its steps are right.
 			p {
@@ -169,8 +191,7 @@ struct GuidePage: Page {
 				$0
 					.textStyle(.caption)
 					.secondaryText()
-					.monospacedDigit()
-					// On one line, so it goes below the back link as a whole on a phone (``ProsePageStyles/backRow``).
+					// On one line, so it goes below the back link as a whole on a phone (``BackLinkRow``).
 					.textWrap(.nowrap)
 			}
 		}
@@ -196,7 +217,7 @@ struct GuidePage: Page {
 				}
 		}
 
-		// After the guide, like the footer, so “Without an app” stays the last word of the guide. The rows of the guides at the end of an app page.
+		// After the guide, like the footer, so “Without an app” stays the last section of the guide. The rows of the guides at the end of an app page.
 		let moreGuides = self.moreGuides
 
 		if !moreGuides.isEmpty {
@@ -235,7 +256,7 @@ struct GuidePage: Page {
 
 					for audience in Guide.Audience.allCases where audience.includes(guide.frontmatter) {
 						a(.href(.path(audience.path))) {
-							audience.linkTitle
+							audience.allGuidesTitle(count: content.guides(for: audience).count)
 						}
 						.style {
 							$0.guideEndLink()
@@ -252,14 +273,12 @@ struct GuidePage: Page {
 						.gap(row: .rootEm(1.25), column: .rootEm(2))
 				}
 			}
-			.style(AppFooterLinks.Styles.root, AppFooterLinks.Styles.guides)
-			// The space below the guide, and a little more, so the list reads as navigation after the guide, not as a part of it. From small tablets, as wide as the box to get the app in the guide, not as narrow as the guides at the end of an app page, so each title is one line on a tablet, and not as wide as the parts of an app page. The guides stay in one column until laptops.
+			.style(AppFooterLinks.Styles.root)
+			// The space below the guide, and a little more, so the list reads as navigation after the guide, not as a part of it. As wide as the box to get the app in the guide, not as wide as the parts of an app page, and always one column, unlike the guides at the end of an app page, so each title is one line from tablets.
 			.style {
 				$0
 					.margin(top: .rootEm(1), horizontal: .auto, bottom: .length(.partSpacing(rootEm: 5)))
-					.from(.smallTablet) {
-						$0.frame(maxWidth: .length(Style.ColumnWidth.prose.maximum + .boxInset * 2))
-					}
+					.frame(maxWidth: .length(Style.ColumnWidth.prose.maximum + .boxInset * 2))
 			}
 		}
 
@@ -318,7 +337,7 @@ struct GuidePage: Page {
 	}
 
 	/**
-	Up to 4 other guides of the topic of the guide, the guides about the same task first, like the other screenshot guides below “How to Find Your Screenshots on Mac”: each word of the title of another guide that the title or the description of this guide also has counts 2, and each such word of its description counts 1. The words are the words of the suggestions of the feedback page, without stopwords, and other forms of a word count too (``SuggestedQuestion/words(in:)``, ``SuggestedQuestion/isForm(_:of:)``). For the same score, the guides after this one in the list of guides come first, and then the guides from the start of the topic, so a guide that shares no words shows its neighbors. A guide that the text of this guide links to is left out, as the reader already saw the link, so the place goes to a guide that the reader does not know yet.
+	Up to 4 other guides of the topic of the guide, the guides about the same task first, like the other screenshot guides below “How to Find Your Screenshots on Mac”: each word of the title or the description of this guide that the title of another guide also has counts 2, and each that its description has counts 1, times how rare the word is among the guides of the topic, so a word of many guides, like “shortcut”, counts little. The rarity is the TF-IDF weight of the suggestions of the feedback page (`FAQSuggestions.js`). The words are the words of the suggestions of the feedback page, without stopwords, and other forms of a word count too (``SuggestedQuestion/words(in:)``, ``SuggestedQuestion/isForm(_:of:)``). For the same score, the guides after this one in the list of guides come first, and then the guides from the start of the topic, so a guide that shares no words shows its neighbors. A guide that the text of this guide links to is left out, as the reader already saw the link, so the place goes to a guide that the reader does not know yet.
 	*/
 	private var moreGuides: [Guide] {
 		let topicGuides = content.guides(of: guide.frontmatter.topic).map(\.guide)
@@ -327,21 +346,32 @@ struct GuidePage: Page {
 			return []
 		}
 
-		let words = SuggestedQuestion.words(in: "\(guide.task) \(guide.description)")
+		let words = SuggestedQuestion.words(in: "\(guide.task) \(guide.description)").uniqued(by: \.self)
 		// The links are resolved, like `/guides/find-screenshots-mac#steps` for `guide:find-screenshots-mac#steps`.
 		let linkedPaths = Set(guide.markdown.links.compactMap { (try? LinkDestination(validating: $0.destination))?.sitePath })
 
-		func sharedWordCount(_ text: String) -> Int {
-			Set(SuggestedQuestion.words(in: text)).count { word in
-				words.contains { SuggestedQuestion.isForm(word, of: $0) }
+		// The points of each other guide for each word: 2 when its title has the word, and 1 when its description has it.
+		let otherGuides = (topicGuides[(position + 1)...] + topicGuides[..<position]).map { guide in
+			let titleWords = SuggestedQuestion.words(in: guide.task)
+			let descriptionWords = SuggestedQuestion.words(in: guide.description)
+
+			let wordPoints = words.map { word in
+				(titleWords.contains { SuggestedQuestion.isForm(word, of: $0) } ? 2 : 0)
+					+ (descriptionWords.contains { SuggestedQuestion.isForm(word, of: $0) } ? 1 : 0)
 			}
+
+			return (guide: guide, wordPoints: wordPoints)
 		}
 
-		let otherGuides = Array(topicGuides[(position + 1)...] + topicGuides[..<position])
+		// This guide has each word too.
+		let wordWeights = words.indices.map { index in
+			let guideCount = otherGuides.count { $0.wordPoints[index] > 0 } + 1
+			return log(Double(topicGuides.count + 1) / Double(guideCount + 1))
+		}
 
 		return otherGuides
-			.filter { !linkedPaths.contains($0.path) }
-			.map { (guide: $0, score: sharedWordCount($0.task) * 2 + sharedWordCount($0.description)) }
+			.filter { !linkedPaths.contains($0.guide.path) }
+			.map { (guide: $0.guide, score: zip($0.wordPoints, wordWeights).map { Double($0) * $1 }.reduce(0, +)) }
 			// The sort is stable, so the same score keeps the order after this guide.
 			.sorted(using: KeyPathComparator(\.score, order: .reverse))
 			.prefix(4)
@@ -375,5 +405,8 @@ extension Style {
 			.color(.accentText)
 			.trailingArrow()
 			.minimumTapArea()
+			// A link that wraps on a phone stays centered, like the links of one line around it.
+			.textAlign(.center)
+			.textWrap(.balance)
 	}
 }

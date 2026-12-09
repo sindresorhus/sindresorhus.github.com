@@ -100,10 +100,17 @@ public struct SiteContent: Sendable {
 		)
 
 		/**
-		The drafts the preview can publish, with the content files for checks in `website serve`.
+		The drafts the preview can publish.
 		*/
 		var preview: (apps: [App], posts: [BlogPost], guides: [Guide.Resolved])? {
 			previewGuides.map { (apps, posts, $0) }
+		}
+
+		/**
+		The draft files to check in `website serve`, including guides that are still missing parts of their page.
+		*/
+		var filesToCheckInPreview: [MarkdownFile] {
+			previewGuides.map { _ in apps.map(\.file) + posts.map(\.file) + guides.map(\.file) } ?? []
 		}
 
 		/**
@@ -146,7 +153,7 @@ public struct SiteContent: Sendable {
 	private(set) var contributionYears: [ContributionYear]
 
 	/**
-	The guides that visitors read in the 30 days before the build, most visited first, from GoatCounter (``visitedGuides(_:visitedPaths:)``), for the most read guides of the guides page (``mostReadGuides``) and the order of the guides of an app (``guides(about:)``). Empty without the token of GoatCounter, or when the request failed.
+	The guides that visitors read in the 30 days before the build, most visited first, from GoatCounter (``visitedGuides(_:visitedPaths:)``), for the most read guides of the guides page (``mostReadGuides``) and the order of the guides of an app (``guides(about:)``) and on the page of a topic (``guidesByVisits``). Empty without the token of GoatCounter, or when the request failed.
 
 	Limitation: GoatCounter sends only the 100 most visited paths of the whole site, so a guide with fewer visits is not in the list.
 	*/
@@ -339,7 +346,7 @@ public struct SiteContent: Sendable {
 		let pathErrors = duplicatePathErrors(in: documents, project: project)
 		let spellingAllowlistFile = project.contentDirectory.appending(path: "spelling-allowlist.txt")
 		let spellingAllowlist = (try? String(contentsOf: spellingAllowlistFile, encoding: .utf8)) ?? ""
-		let spellingLineEndingError = spellingAllowlist.windowsLineEndingError(file: spellingAllowlistFile)
+		let spellingLineEndingError = spellingAllowlist.lineEndingError(file: spellingAllowlistFile)
 
 		// By file and line, so the mistakes of a file are in the order of its lines, also the ones between files.
 		let errors = (loadedApps.errors + loadedPosts.errors + loadedGuides.errors + loadedPages.errors + settingsErrors + openSourceErrors + references.errors + pathErrors + [spellingLineEndingError].compactMap(\.self))
@@ -438,7 +445,7 @@ public struct SiteContent: Sendable {
 	/**
 	The app identity mistakes and resolved recommendations between the documents, with the documents that loaded. A check that needs a document that did not load is left out, like a slug of an app in `unloadedAppSlugs`, which has its own mistakes.
 
-	Two apps with one App Store ID, which would share its price, rating, and reviews, or with one Setapp ID, which would share its Setapp link and rating, a name in `feedbackNames` that is a name of another app, which the feedback page would open instead, a site that has two names in the press quotes, and an app of a guide, a related app of an app (`relatedApps`), or a featured app (`featuredApps` of `content/site.soml`) that does not exist, or is not active or has no page of its own, or a related app that is the app itself. The loader reports them, so the rest of the build can assume that an App Store ID or a Setapp ID identifies one document, and that the apps of a guide, the related apps, and the featured apps exist and are made. A path that two redirects claim is still the publisher's check.
+	Two apps with one App Store ID, Setapp ID, or Gumroad product, which would share store data, a name in `feedbackNames` that is a name of another app, which the feedback page would open instead, a site that has two names in the press quotes, and an app of a guide, a related app of an app (`relatedApps`), or a featured app (`featuredApps` of `content/site.soml`) that does not exist, or is not active or has no page of its own, or a related app that is the app itself. The loader reports them, so the rest of the build can assume that a store ID identifies one document, and that the apps of a guide, the related apps, and the featured apps exist and are made. A path that two redirects claim is still the publisher's check.
 	*/
 	private static func resolveReferences(
 		apps: [App],
@@ -471,6 +478,7 @@ public struct SiteContent: Sendable {
 
 		addSharedIDErrors(of: \.appStoreID, at: .appStoreID, sharing: "price, rating, and reviews")
 		addSharedIDErrors(of: \.setappID, at: .setappID, sharing: "Setapp link and rating")
+		addSharedIDErrors(of: { $0.purchase.gumroad?.id }, at: .gumroad, sharing: "Gumroad product, rating, and reviews")
 
 		// The feedback page opens the first app that has a name, in any case (``FeedbackData/AppData/names``), so a name of two apps would open the wrong app for one of them.
 		let feedbackApps = apps.filter { !$0.isArchived }
@@ -899,13 +907,19 @@ extension SiteContent {
 	}
 
 	/**
-	The guides about the app, like for the links at the end of its page: first the guides whose first app it is, and then the guides about it and another app, as a visitor of the page of Dato wants what Dato does first. In each part, the guides that visitors read most come first, most visited first (``visitedGuides``), and then the others, in the order of the guides. Without the visits, like in a build without the token of GoatCounter, each part is in the order of the guides.
+	All the guides, the ones that visitors read most first (``visitedGuides``), and then the others, in the order of the guides. Without the visits, like in a build without the token of GoatCounter, they are in the order of the guides.
+	*/
+	var guidesByVisits: [Guide.Resolved] {
+		let visitedPaths = Set(visitedGuides.map(\.guide.path))
+		return visitedGuides + guides.filter { !visitedPaths.contains($0.guide.path) }
+	}
+
+	/**
+	The guides about the app, like for the links at the end of its page: first the guides whose first app it is, and then the guides about it and another app, as a visitor of the page of Dato wants what Dato does first. In each part, the guides that visitors read most come first (``guidesByVisits``).
 
 	Limitation: GoatCounter sends only the 100 most visited paths of the whole site, so the guides of an app that are not among them are in the order of the guides, after the visited ones.
 	*/
 	func guides(about app: App) -> [Guide] {
-		let visitedPaths = Set(visitedGuides.map(\.guide.path))
-		let guidesByVisits = visitedGuides + guides.filter { !visitedPaths.contains($0.guide.path) }
 		let appGuides = guidesByVisits.filter { $0.apps.contains { $0.slug == app.slug } }
 		return (appGuides.filter { $0.app.slug == app.slug } + appGuides.filter { $0.app.slug != app.slug }).map(\.guide)
 	}
@@ -918,7 +932,7 @@ extension SiteContent {
 	}
 
 	/**
-	The published guide topics, with the same guides for the index, topic pages, and Markdown export.
+	The published guide topics, with the same guides for the index, topic pages, and Markdown export. The page of a topic shows its most read guides first (``Site/specialPages``).
 	*/
 	var guideTopicGroups: [Guide.TopicGroup<Guide.Resolved>] {
 		Guide.TopicGroup.grouping(guides, by: \.guide.frontmatter.topic)
@@ -956,11 +970,14 @@ extension SiteContent {
 		} ?? []
 
 		// The lines of a note are not the lines of the file, so its links are at its key.
-		let feedbackNoteLocations = page == .feedback ? maintainedApps
-			.filter { $0.feedbackNote?.links.contains { $0.destination == link } == true }
-			.map { SourceLocation.file($0.file.url, line: $0.file.line(of: App.Frontmatter.CodingKeys.feedbackNote)) } : []
+		let notes = page == .feedback
+			? maintainedApps.map { (file: $0.file, note: $0.feedbackNote, key: App.Frontmatter.CodingKeys.feedbackNote) }
+			: apps.filter { $0.privacyPolicyPath == page }.map { (file: $0.file, note: $0.privacyNote, key: .privacyNote) }
+		let noteLocations = notes
+			.filter { $0.note?.links.contains { $0.destination == link } == true }
+			.map { SourceLocation.file($0.file.url, line: $0.file.line(of: $0.key)) }
 
-		let locations = documentLocations + feedbackNoteLocations
+		let locations = documentLocations + noteLocations
 
 		return locations.isEmpty ? [sourceLocation(ofPage: page)] : locations
 	}

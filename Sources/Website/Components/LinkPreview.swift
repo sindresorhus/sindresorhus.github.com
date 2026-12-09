@@ -203,7 +203,12 @@ extension LinkPreview {
 					// A same-page link, like `#refresh-interval` on the page of Dato, can show a question without requesting a page preview.
 					linkedSections.insert(.path(page, fragment: fragment))
 				case .url:
-					break
+					if
+						let id = Shortcut.ID(link: link.destination),
+						let preview = previews[id.url.absoluteString]
+					{
+						previews[link.destination] = preview
+					}
 				}
 			}
 		}

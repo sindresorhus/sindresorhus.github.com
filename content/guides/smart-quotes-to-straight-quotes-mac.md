@@ -3,6 +3,7 @@ title: 'How to Change Smart Quotes to Straight Quotes on Mac'
 description: 'Turn off smart quotes when you type in the Keyboard settings of macOS, and change the smart quotes of text that you copy to straight quotes with Pure Paste.'
 publicationDate: 2026-11-19
 topic: 'text-and-images'
+isAboutAnnoyance: true
 apps: [
 	'pure-paste'
 ]

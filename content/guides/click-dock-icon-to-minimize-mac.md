@@ -16,13 +16,13 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tweaks”.
 1. In the “Dock” section, set “When clicking an active app in the Dock” to “Minimize Windows”, “Hide App”, or “Cycle Through Windows”.
 1. Click the Dock icon of the active app.
 }
 
-With “Hide App”, a click on the icon shows the app again. With “Minimize Windows”, a click brings back one window. To bring back all of them, turn on “Unminimize all windows instead of one when clicking Dock icon” in the same section. It only works when the app has at least one window that is not minimized. “Cycle Through Windows” only goes through the windows in the current space. Some apps that are not native, like some Adobe apps, do not work with it.
+With “Hide App”, a click on the icon shows the app again. With “Minimize Windows”, a click brings back one window. To bring back all of them, turn on “Unminimize all windows instead of one when clicking Dock icon” in the same section. It only works when the app has at least one window that is not minimized. “Cycle Through Windows” only goes through the windows in the current space. Some apps that are not native, like some Adobe apps, do not work with it. <guide:switch-windows-of-same-app-mac>
 
 ## Without an app
 

@@ -21,7 +21,7 @@ apps: [
 1. To keep the list, click the “…” button in the toolbar, and choose “Export…”. The CSV file has a “Timestamp” column and an “Online” column with `true` or `false`.
 }
 
-The history is lost when you quit Online Check, so export it first. Online Check checks the real internet connection, not only the Wi-Fi, so the list also shows drops of the router or of your provider. [How it checks.](guide:check-internet-connection-mac)
+The history is lost when you quit Online Check, so export it first. Online Check checks the real internet connection, not only the Wi-Fi, so the list also shows drops of the router or of your provider. <guide:check-internet-connection-mac>
 
 @Tips {
 - Send the CSV file to your internet provider, so they see when and how often the connection drops.

@@ -4,6 +4,7 @@ description: 'Keep the screen on and unlocked while you read or present with Lun
 publicationDate: 2026-11-18
 topic: 'mac'
 isForNewMacOwners: true
+isAboutAnnoyance: true
 apps: [
 	'lungo'
 ]

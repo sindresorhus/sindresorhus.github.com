@@ -95,7 +95,10 @@ class AppMedia extends HTMLElement {
 			video.addEventListener('keydown', event => {
 				if (event.key === 'Enter' || event.key === ' ') {
 					event.preventDefault();
-					toggle(video);
+
+					if (!event.repeat) {
+						toggle(video);
+					}
 				}
 			}, {signal});
 		}
@@ -157,7 +160,7 @@ class AppMedia extends HTMLElement {
 			previousButton.disabled = currentIndex === 0;
 			nextButton.disabled = currentIndex === items.length - 1;
 
-			// A disabled button loses the focus, like “Next item” at the last item, so the focus goes to the other button instead of the start of the page.
+			// A disabled button loses the focus, like “Next screenshot” at the last item, so the focus goes to the other button instead of the start of the page.
 			if (focusedElement === previousButton && previousButton.disabled) {
 				nextButton.focus();
 			} else if (focusedElement === nextButton && nextButton.disabled) {

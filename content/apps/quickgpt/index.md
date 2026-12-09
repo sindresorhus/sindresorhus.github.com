@@ -41,7 +41,7 @@ pressQuotes: [
 		year: 2023
 	}
 ]
-privacyNote: 'ChatGPT is covered by OpenAI’s privacy policy. The app itself collects no data or personal information.'
+privacyNote: 'ChatGPT is covered by [OpenAI’s privacy policy](https://openai.com/policies/privacy-policy/). The app itself collects no data or personal information.'
 feedbackNote: 'If you are having problems with copying text, that’s a problem with ChatGPT and not the app. The same problem can be seen on [chatgpt.com](https://chatgpt.com).'
 ---
 

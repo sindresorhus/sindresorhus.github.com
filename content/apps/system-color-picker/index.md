@@ -168,7 +168,7 @@ You can find palettes on [Coolors](https://coolors.co/palettes/trending). Downlo
 
 ### How can I remove a color in a palette or swatch? {#how-can-i-remove-a-color-in-a-palette-or-swatch}
 
-Select the color and press the ++Delete++ key or drag and drop the color onto the trash icon in the Dock.
+Select the color and press the ++⌫++ key or drag and drop the color onto the trash icon in the Dock.
 
 ### How can I remove all the swatch colors at once? {#how-can-i-remove-all-the-swatch-colors-at-once}
 

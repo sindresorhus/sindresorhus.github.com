@@ -24,7 +24,7 @@ apps: [
 Velja opens private windows in Chrome, Edge, Brave, Vivaldi, Opera, Firefox, Zen, LibreWolf, and their beta versions. [See the list.](/velja#supported-browsers-for-private-browsing) The browser can open the link in a private window that is already open.
 
 @Tips {
-- To open only some links privately, like the links of one website or one app, choose the private browser in a rule. [How to make a rule.](guide:open-links-in-specific-browser-mac)
+- To open only some links privately, like the links of one website or one app, choose the private browser in a rule. <guide:open-links-in-specific-browser-mac>
 - To open one link privately, hold ++Fn++ while you click it, right-click a browser in the prompt, and choose “Open in Private Window”.
 - For Safari, Velja has no private window, but the free [Safari Private](https://github.com/sindresorhus/Safari-Private) app opens a link in a private Safari window. Install it, and choose “Safari Private” as the browser in Velja.
 }

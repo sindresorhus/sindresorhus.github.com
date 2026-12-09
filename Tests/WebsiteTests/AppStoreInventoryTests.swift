@@ -5,6 +5,36 @@ import Testing
 @testable import Website
 
 struct AppStoreInventoryTests {
+	@Test(.temporaryDirectory)
+	func `a Mac record returned by both lookups counts as one platform`() async throws {
+		let cache = try ResponseCache(responses: [
+			"https://itunes.apple.com/lookup?id=1": #"{"results":[{"kind":"software","trackId":1,"supportedDevices":["MacDesktop-MacDesktop"],"version":"1.0","fileSizeBytes":"2000000","averageUserRating":4,"userRatingCount":10}]}"#,
+			"https://itunes.apple.com/lookup?id=1&entity=desktopSoftware": #"{"results":[{"kind":"software","trackId":1,"supportedDevices":["MacDesktop-MacDesktop"],"version":"2.0","fileSizeBytes":"3000000","averageUserRating":5,"userRatingCount":20}]}"#,
+		])
+		let results = try await AppStoreInfo.lookup(ids: [1], nativeMacIDs: [1], cache: cache, warnings: WarningCollector())
+		let record = try #require(results.records[1])
+		let app = try await App(frontmatter: "appStoreID: 1")
+
+		#expect(record.version == "2.0")
+		#expect(record.rating?.count == 20)
+		#expect(record.rating?.average == 5)
+		#expect(record.iOSFileSize == nil)
+		#expect(AppListing(app: app, appStoreInfo: record).fileSizeTexts == ["3 MB"])
+	}
+
+	@Test(.temporaryDirectory)
+	func `a Mac lookup does not replace records for apps without a native Mac version`() async throws {
+		let cache = try ResponseCache(responses: [
+			"https://itunes.apple.com/lookup?id=1,2": #"{"results":[{"kind":"mac-software","trackId":1},{"kind":"software","trackId":2,"version":"1.0","supportedDevices":["iPhone-iPhone"]}]}"#,
+			"https://itunes.apple.com/lookup?id=1,2&entity=desktopSoftware": #"{"results":[{"kind":"mac-software","trackId":1,"version":"3.0"},{"kind":"software","trackId":2,"version":"2.0","supportedDevices":["MacDesktop-MacDesktop"]}]}"#,
+		])
+
+		let lookup = try await AppStoreInfo.lookup(ids: [1, 2], nativeMacIDs: [1], cache: cache, warnings: WarningCollector())
+		#expect(lookup.records[1]?.version == "3.0")
+		#expect(lookup.records[2]?.version == "1.0")
+		#expect(lookup.records[2]?.listedPlatforms == [.iOS])
+	}
+
 	@Test(.temporaryDirectory, arguments: [false, true])
 	func `an absent Mac ID is only verified when its lookup succeeds`(hasMacResponse: Bool) async throws {
 		let macRecords = hasMacResponse ? #"{"kind":"mac-software","trackId":1,"version":"2.0"}"# : ""

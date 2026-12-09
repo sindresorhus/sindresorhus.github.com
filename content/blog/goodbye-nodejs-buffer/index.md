@@ -61,17 +61,13 @@ Since `Buffer` is a subclass of `Uint8Array`, you can just treat it like a `Uint
 
 ### JavaScript
 
-```diff
+```diff-js
 -Buffer.from(string).toString('base64');
 +new TextEncoder().encode(string).toBase64();
-```
 
-```diff
 -buffer.toString('hex');
 +uint8Array.toHex();
-```
 
-```diff
  const bytes = getBytes();
 
 +const view = new DataView(bytes.buffer);
@@ -80,7 +76,7 @@ Since `Buffer` is a subclass of `Uint8Array`, you can just treat it like a `Uint
 +const value = view.getInt32(1);
 ```
 
-```diff
+```diff-js
  import crypto from 'node:crypto';
 -import {Buffer} from 'node:buffer';
 +import {isUint8Array} from 'uint8array-extras';

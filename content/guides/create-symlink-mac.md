@@ -35,6 +35,6 @@ Use the `ln -s` command in Terminal. Put the paths in quotes when they have spac
 ln -s "/Users/you/Projects/site" "/Users/you/Desktop/site"
 ```
 
-Finder can make an alias: select the item, and choose “File › Make Alias”, or press ++Control+Command+A++. An alias is another kind of link. Finder and most Mac apps open it, but Terminal and many developer tools do not follow it. For those, use a symlink. [Apple’s instructions for aliases.](https://support.apple.com/guide/mac-help/mchlp1046/mac)
+Finder can make an alias: select the item, and choose “File › Make Alias”, or press ++Control+Command+A++. An alias is another kind of link. Finder and most Mac apps open it, but Terminal and many developer tools do not follow it. For those, use a symlink. <source:https://support.apple.com/guide/mac-help/mchlp1046/mac>
 
 Terminal is fine for a link now and then. Supercharge makes the link with one click, without typing paths.

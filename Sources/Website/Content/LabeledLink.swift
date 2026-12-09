@@ -71,7 +71,7 @@ extension LabeledLink {
 	static let wallOfLove = Self("Wall of Love", destination: .path(.reviews), description: "What the press and users say")
 	static let tinyApps = Self("Tiny Apps", destination: .path(.tinyApps), description: "Smaller utilities")
 	static let olderVersions = Self("Older Versions", destination: .path(.olderVersions), description: "Apps for older macOS versions")
-	static let discounts = Self("Discounts", destination: .path(.discounts), description: "Student discounts and special offers for my apps")
+	static let discounts = Self("Discounts", destination: .path(.discounts), description: "Sales, a bundle, and offers for schools")
 	static let purchaseHelp = Self("Purchase Help", destination: .path(.faq, fragment: "purchases"), description: "Refunds, Family Sharing, gifts, and invoices")
 	static let termsOfUse = Self("Terms of Use", destination: .path(.terms), description: "Guidelines and conditions for using my apps")
 	static let privacyPolicy = Self("Privacy Policy", destination: .path(.privacy), description: "The data this website and the feedback form get, and who gets it")

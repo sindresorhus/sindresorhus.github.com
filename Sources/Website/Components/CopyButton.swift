@@ -16,6 +16,11 @@ struct CopyButton: ScriptedElement {
 		case standard
 
 		/**
+		A small gray chip, for a button in a box with other chips, like the steps to attach a crash report. After copying, it is like the standard button.
+		*/
+		case chip
+
+		/**
 		A small square button with a copy icon, on the dark bar of a code block, which shows a checkmark instead of the icon for a moment after copying. The title is only its name for screen readers.
 		*/
 		case icon
@@ -37,23 +42,13 @@ struct CopyButton: ScriptedElement {
 	var content: some HTML {
 		switch look {
 		case .standard:
-			// The title and the checkmark share one grid cell, so the button keeps its width when it shows the checkmark.
-			button(.type(.button)) {
-				span {
-					span {
-						title
-					}
-					.style(Styles.label)
-
-					// A thicker line than other icons, so the checkmark is easy to see in the small button.
-					span {
-						Icon.check.size(.rootEm(1.125), strokeWidth: 2.75)
-					}
-					.style(Styles.checkmark)
+			titleButton
+				.buttonStyle(.secondary, size: .small)
+		case .chip:
+			titleButton
+				.style {
+					$0.chip()
 				}
-				.style(Styles.labels)
-			}
-			.buttonStyle(.secondary, size: .small)
 		case .icon:
 			// The icon and the checkmark share one grid cell.
 			button(.type(.button)) {
@@ -74,6 +69,25 @@ struct CopyButton: ScriptedElement {
 				title
 			}
 			.style(GeoCitiesPage.Styles.retroButton)
+		}
+	}
+
+	private var titleButton: some HTML<HTMLTag.button> {
+		// The title and the checkmark share one grid cell, so the button keeps its width when it shows the checkmark.
+		button(.type(.button)) {
+			span {
+				span {
+					title
+				}
+				.style(Styles.label)
+
+				// A thicker line than other icons, so the checkmark is easy to see in the small button, with each look of it.
+				span {
+					Icon.check.size(.rootEm(1.125), strokeWidth: 2.5)
+				}
+				.style(Styles.checkmark)
+			}
+			.style(Styles.labels)
 		}
 	}
 

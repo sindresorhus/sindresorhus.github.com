@@ -22,7 +22,7 @@ apps: [
 1. Click “Record”. To stop, click the stop button in the menu bar, or press ++Control+Command+Esc++.
 }
 
-Do not use “Record Selected Window”, as it records only one window, without the camera. To see yourself like in a mirror, choose “Camera › Flip Horizontally”. To show the camera also over an app in full screen, open the settings, and in “Show in”, choose “Menu Bar”. [How to see yourself on the camera.](guide:see-camera-mac)
+Do not use “Record Selected Window”, as it records only one window, without the camera. To see yourself like in a mirror, choose “Camera › Flip Horizontally”. To show the camera also over an app in full screen, open the settings, and in “Show in”, choose “Menu Bar”. <guide:see-camera-mac>
 
 ## Without an app
 

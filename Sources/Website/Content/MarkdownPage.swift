@@ -232,6 +232,11 @@ extension MarkdownPage {
 		static let redirectFromKey = CodingKeys.redirectFrom
 
 		/**
+		More words that the search of the site finds the page by, like “coupon” for the discounts (``Page/searchKeywords``). Only words that are not in the title or the headings.
+		*/
+		var searchKeywords = [String]()
+
+		/**
 		The sponsors, by tier, for the supporters page. The Markdown places them with `@Sponsors`.
 		*/
 		var sponsorTiers = [SponsorTier]()

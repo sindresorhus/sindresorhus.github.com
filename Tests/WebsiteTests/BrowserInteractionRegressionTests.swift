@@ -478,7 +478,7 @@ struct BrowserInteractionRegressionTests {
 				URLSearchParams, location: new URL('https://example.com'),
 				document: {activeElement: field, addEventListener() {}},
 			});
-			element.parts = {button: {}, dialog, field, results: {addEventListener() {}, querySelectorAll: () => [link]}};
+			element.parts = {button: control(), dialog, field, empty: {hidden: true}, results: {children: [], addEventListener() {}, querySelectorAll: () => [link]}};
 			element.connectedCallback();
 			checkEnter(field, calls);
 			dialog.keydown({key: 'ArrowDown', isComposing: false, keyCode: 229});

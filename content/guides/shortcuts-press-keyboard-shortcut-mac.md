@@ -15,7 +15,7 @@ apps: [
 ## With Shortcutie
 
 @Steps {
-1. Install [Shortcutie](/shortcutie), and open it once. It asks for Accessibility access, which it needs to press keys.
+1. Install [Shortcutie](/shortcutie), and open it once. It asks for “System & App Protection Override” access, which it needs to press keys.
 1. In your shortcut, add the “Press Keyboard Shortcut” action of Shortcutie.
 1. Type the key in the field after “Character”, like `n`.
 1. Turn on the modifier keys of the shortcut: “Command”, “Option”, “Control”, or “Shift”.
@@ -39,7 +39,7 @@ The “Run AppleScript” action of Shortcuts can press keys with System Events:
 1. In your shortcut, add the “Run AppleScript” action.
 1. Replace the text in the action with `tell application "System Events" to keystroke "n" using {shift down, command down}`, with your key and modifier keys.
 1. If the shortcut cannot run the script, choose “Shortcuts › Settings”, click “Advanced”, and turn on “Allow Running Scripts”.
-1. Run the shortcut. The first time, macOS asks for Accessibility access. Allow it in “[System Settings › Privacy & Security › Accessibility](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility)”.
+1. Run the shortcut. If macOS asks for access, or the shortcut does not work, give Shortcuts access in “[System Settings › Privacy & Security › System & App Protection Override](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility)”. [More about this access.](/apps/faq#device-control-access)
 }
 
 `keystroke` types characters. For a key without a character, use `key code` with the number of the key, like `key code 36` for ++Return++. This works, but the script is harder to change than the fields of an action.

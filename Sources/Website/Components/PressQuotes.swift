@@ -397,7 +397,10 @@ struct QuoteFigure: HTML {
 					.fontWeight(.regular)
 					.color(.primaryText)
 			case .reviewTitle:
-				Style().fontWeight(.semibold)
+				// A title that wraps on a phone has lines of about the same length, so its last line is not one word.
+				Style()
+					.fontWeight(.semibold)
+					.textWrap(.balance)
 			case .reviewText:
 				// Keeps the line breaks of the review. With the gap of the quote, a paragraph is 0.625 rem below the one before it.
 				Style()
@@ -451,8 +454,7 @@ struct QuoteFigure: HTML {
 				// The name of the publication is the proof, so it stands out.
 				Style()
 					.fontFamily(.serif)
-					.font(size: .rootEm(1.1875), lineHeight: 1.3)
-					.fontWeight(.semibold)
+					.textStyle(.headline)
 					.color(.primaryText)
 			case .personName:
 				// The name of a person has the small style of the source (``source``), the style of the sources of the reviews, with a dash before it, which screen readers skip.
@@ -473,10 +475,10 @@ struct QuoteFigure: HTML {
 							.color(.accentMark)
 					}
 			case .highlight:
-				// A soft marker in the accent of the page below the lower part of the text, which keeps its color.
+				// A soft marker in the accent of the page below the lower part of the text, which keeps its color. In dark mode, a dark accent gets the lightness of the selection (``Color/darkModeHighlightAccent``), so the marker shows.
 				Style()
 					.background(.transparent)
-					.backgroundImage(.linearGradient(.toBottom, Color.transparent.at(.percent(55)), Color.lightDark(Color.pageAccent.opacity(0.28), Color.pageAccent.opacity(0.4)).at(.percent(55))))
+					.backgroundImage(.linearGradient(.toBottom, Color.transparent.at(.percent(55)), Color.lightDark(Color.pageAccent.opacity(0.28), Color.darkModeHighlightAccent.opacity(0.4)).at(.percent(55))))
 					.inherits(.color)
 			}
 		}

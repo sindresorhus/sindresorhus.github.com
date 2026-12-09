@@ -141,6 +141,13 @@ struct SuggestedQuestionTests {
 		#expect(context.exception == nil, "\(context.exception?.toString() ?? "")")
 	}
 
+	@Test(arguments: ["-", "‐", "‑"])
+	func `search indexes joined names with typographic hyphens`(hyphen: String) {
+		let entry = SiteSearch.Index.Entry(title: "Wi\(hyphen)Fi Settings", detail: nil, url: .path(.apps), keywords: ["E\(hyphen)Mail"])
+		#expect(entry.words.contains("wifi"))
+		#expect(entry.words.contains("email"))
+	}
+
 	/**
 	The search of the site has the apps, the pages, the guides, the sections, the questions, the tips, and the open-source projects with their paths, and the real script of `SiteSearch` finds them with the word rules of the related help, run with JavaScriptCore, the engine of Safari.
 	*/
@@ -196,7 +203,7 @@ struct SuggestedQuestionTests {
 		// A title that starts with the query comes first, also for a word that is too short to be a word of the index.
 		#expect(results(for: "ai", in: "Apps").first == "/ai-actions", "\(results(for: "ai", in: "Apps"))")
 		// The name of the app and another form of a word of the question, and the start of a word that the visitor is still typing.
-		#expect(results(for: "dato missing calend", in: "Questions").contains("/dato#missing-calendars"))
+		#expect(results(for: "dato missing calend", in: "Top Hit") == ["/dato#missing-calendars"])
 		#expect(results(for: "open files enter", in: "Guides").contains("/guides/open-files-with-enter-finder-mac"))
 		#expect(results(for: "zzzqqq", in: "Apps").isEmpty)
 		for query in ["-", "+", "/", "..."] {
@@ -205,8 +212,13 @@ struct SuggestedQuestionTests {
 		}
 		// A whole match in the title of a later group is the top hit, before the app that only matches by its subtitle.
 		#expect(results(for: "convert a video to a gif", in: "Top Hit") == ["/guides/convert-video-to-gif-mac"])
-		// On an app page, its own questions come first in their group.
-		#expect(results(for: "missing", in: "Questions", on: "/dato").first?.hasPrefix("/dato#") == true)
+		// On an app page, its own questions are first, in a group of their own.
+		#expect(results(for: "missing", in: "On This Page", on: "/dato").first?.hasPrefix("/dato#") == true)
+		// An alias finds what the visitor means, and a query that is only a keyboard shortcut finds the guides whose short answer has it.
+		#expect(results(for: "md5", in: "Guides").contains { $0.contains("checksum") })
+		#expect(results(for: "cmd shift 5", in: "Guides").first == "/guides/change-screenshot-location-mac")
+		// Two words find one word of the site, and the other way around.
+		#expect(results(for: "timezone", in: "Guides").contains { $0.contains("time-zones") })
 		// Without a match, the app with the closest name, for a word too short to correct.
 		#expect(results(for: "daot", in: "App with the Closest Name") == ["/dato"])
 		#expect(context.evaluateScript("""
@@ -245,19 +257,19 @@ struct SuggestedQuestionTests {
 		// The marks in the titles allow a hyphen between the letters, like the joined words.
 		#expect(context.evaluateScript("highlightPattern('wifi', ['wifi']).test('Wi-Fi') && highlightPattern('e-mail', ['email']).test('Email')")?.toBool() == true)
 		// A question of the general FAQ also matches a query that names an app.
-		#expect(results(for: "supercharge refund", in: "Questions").first == "/apps/faq#refund")
-		#expect(results(for: "DS_Store Inspector refund", in: "Questions").contains("/apps/faq#refund"))
+		#expect(results(for: "supercharge refund", in: "Top Hit") == ["/apps/faq#refund"])
+		#expect(results(for: "DS_Store Inspector refund", in: "Top Hit") == ["/apps/faq#refund"])
 		// Search can open the FAQ section itself by its acronym or its full name, in either word order and with a typo.
 		for query in ["velja faq", "faq for velja", "velja frequently asked questions", "vleja faq"] {
 			context.setObject(query, forKeyedSubscript: "query" as NSString)
 			#expect(context.evaluateScript("search(query, '/').groups[0]?.entries[0]?.url")?.toString() == "/velja#faq", "\(query)")
 		}
 
-		#expect(results(for: "faq for ai actions", in: "Sections", on: "/actions").first == "/ai-actions#faq")
+		#expect(results(for: "faq for ai actions", in: "Top Hit", on: "/actions") == ["/ai-actions#faq"])
 		context.setObject("faq", forKeyedSubscript: "query" as NSString)
 		#expect(context.evaluateScript("search(query, '/').groups[0]?.entries[0]?.url")?.toString() == "/apps/faq")
 		// “Key” matches “Keys” more closely than “Keyboard”.
-		#expect(results(for: "mac key keyboard", in: "Guides").first == "/guides/toggle-function-keys-shortcut-mac")
+		#expect(results(for: "mac key keyboard", in: "Top Hit") == ["/guides/toggle-function-keys-shortcut-mac"])
 		// A guide by the name of its Terminal command, and the older versions by the number of a macOS version.
 		#expect(results(for: "sips", in: "Guides").contains("/guides/convert-heic-to-jpg"))
 		#expect(results(for: "macos 15", in: "Sections").first == "/apps/older-versions#macos-15")

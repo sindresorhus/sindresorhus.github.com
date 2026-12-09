@@ -23,7 +23,7 @@ apps: [
 
 To make an event in Google Calendar, right-click a day, and choose “New Event”. With “Show week numbers” on, click a week number to open that week. To make an event with a click, set “Clicking calendar day” to “Creates new event”.
 
-Menu Bar Calendar does not show your events, only the month. [How to show a calendar in the menu bar.](guide:calendar-menu-bar-mac) To keep Google Calendar open on the desktop, see [how to put Google Calendar on the desktop](guide:google-calendar-on-desktop-mac).
+Menu Bar Calendar does not show your events, only the month. <guide:calendar-menu-bar-mac> To keep Google Calendar open on the desktop, see [how to put Google Calendar on the desktop](guide:google-calendar-on-desktop-mac).
 
 ## Without an app
 

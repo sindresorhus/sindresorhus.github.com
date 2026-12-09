@@ -103,11 +103,11 @@ extension Feed {
 	Checks the requirements of the RSS 2.0 specification that the type system cannot express, and that each item has its own GUID, which feed readers need to tell items apart. Errors name the item by its title.
 	*/
 	public func validate() throws(FeedValidationError) {
-		guard !title.removingCharactersNotAllowedInXML.isEmpty else {
+		guard !title.removingCharactersNotAllowedInXML.allSatisfy(\.isWhitespace) else {
 			throw .emptyChannelTitle
 		}
 
-		guard !description.removingCharactersNotAllowedInXML.isEmpty else {
+		guard !description.removingCharactersNotAllowedInXML.allSatisfy(\.isWhitespace) else {
 			throw .emptyChannelDescription
 		}
 
@@ -122,11 +122,14 @@ extension Feed {
 		for item in items {
 			try item.validate()
 
-			if
-				let guid = item.resolvedGUID?.valueInXML,
-				!guids.insert(guid).inserted
-			{
-				throw .duplicateGUID(guid, item: item.title)
+			if let guid = item.resolvedGUID?.valueInXML {
+				guard !guid.allSatisfy(\.isWhitespace) else {
+					throw .emptyItemGUID(item: item.title)
+				}
+
+				guard guids.insert(guid).inserted else {
+					throw .duplicateGUID(guid, item: item.title)
+				}
 			}
 		}
 	}

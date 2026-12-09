@@ -20,7 +20,7 @@ screenshot: {
 ## With Default Browser
 
 @Steps {
-1. Open [Default Browser](/default-browser), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Default Browser](/default-browser), and give it the access that it asks for in [“System & App Protection Override”](/apps/faq#device-control-access).
 1. Click its icon in the menu bar.
 1. Choose a browser. It is now the default browser of macOS.
 }
@@ -33,7 +33,7 @@ A dialog of macOS can show for a moment, but you do not need to click it. To cho
 - To switch automatically, like to another browser on the Wi-Fi network of your work, use the “Set Default Browser” action in a Shortcuts automation. <guide:change-default-browser-automatically-mac>
 }
 
-To open some links in one browser and other links in another, like Google Meet links in Chrome, you need rules, not a new default browser. [How to open links in a specific browser.](guide:open-links-in-specific-browser-mac)
+To open some links in one browser and other links in another, like Google Meet links in Chrome, you need rules, not a new default browser. <guide:open-links-in-specific-browser-mac>
 
 ## Without an app
 

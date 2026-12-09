@@ -27,7 +27,7 @@ When a link has more than one recipient, Mailway copies all of them, with a comm
 
 @Tips {
 - To open some links in an email app, and copy the others, add a rule in the “Rules” tab, like for the links that you click in Slack.
-- To write an email in Gmail or another webmail in place of a copy, choose it in “Primary email app”. [How to change the default email app.](guide:change-default-email-app-mac)
+- To write an email in Gmail or another webmail in place of a copy, choose it in “Primary email app”. <guide:change-default-email-app-mac>
 }
 
 ## Without an app

@@ -178,6 +178,17 @@ public enum KeyboardKey: Hashable, Sendable {
 	}
 
 	/**
+	The name of the key in words, like “Command”, or “Delete” for `⌫` (``Glyph/spokenName``). The plus key is “Plus”, as a `+` is the separator of a shortcut.
+	*/
+	fileprivate var spokenName: String {
+		guard case .glyph(let glyph) = self else {
+			return name
+		}
+
+		return glyph.spokenName
+	}
+
+	/**
 	The HTML of the key in a `<kbd>`, like `Command`. The plus key is `+`. A glyph key has its name for screen readers, which skip the glyph.
 	*/
 	var html: String {
@@ -203,6 +214,15 @@ public enum KeyboardKey: Hashable, Sendable {
 		}
 
 		return modifier
+	}
+
+	fileprivate static let functionKey = Self.named("Fn")
+
+	/**
+	Whether this key is a modifier in a shortcut. Fn is displayed as a named key but follows the modifier rules.
+	*/
+	var isShortcutModifier: Bool {
+		modifier != nil || self == Self.functionKey
 	}
 
 	/**
@@ -309,10 +329,19 @@ public enum KeyboardKey: Hashable, Sendable {
 
 extension [KeyboardKey] {
 	/**
-	The keys with the modifiers first, in the order of Apple (``KeyboardKey/Modifier``), like `Shift+Command+K` for `Command+Shift+K`.
+	The shortcut in words, with the keys in their order, like “Shift+Command+Delete” for `Shift+Command+⌫`.
+	*/
+	var spokenName: String {
+		map(\.spokenName).joined(separator: "+")
+	}
+
+	/**
+	The keys with the modifiers first, in the order of Apple (``KeyboardKey/Modifier``), like `Shift+Command+K` for `Command+Shift+K`. Fn precedes them, like in `Fn+Control+F`.
 	*/
 	var inAppleOrder: Self {
+		let functionKeys: Self = contains(KeyboardKey.functionKey) ? [KeyboardKey.functionKey] : []
 		let modifiers = compactMap(\.modifier)
-		return KeyboardKey.Modifier.allCases.filter(modifiers.contains).map(KeyboardKey.modifier) + filter { $0.modifier == nil }
+		let orderedModifiers = KeyboardKey.Modifier.allCases.filter(modifiers.contains).map(KeyboardKey.modifier)
+		return functionKeys + orderedModifiers + filter { !$0.isShortcutModifier }
 	}
 }

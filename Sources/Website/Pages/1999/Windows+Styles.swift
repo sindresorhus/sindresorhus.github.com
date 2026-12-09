@@ -713,8 +713,10 @@ extension GeoCitiesWindows {
 					}
 			case .card:
 				// A card of FreeCell, with its rank and suit in the corner. Red for hearts and diamonds, and dark while it is picked up, like in FreeCell.
+				// Clicks target the button, which stays in place when the first click replaces its cards.
 				Style()
 					.display(.block)
+					.allowsHitTesting(false)
 					.frame(width: .percent(100), height: .length(Self.cardHeight))
 					.flexShrink(0)
 					.padding(.pixels(2))

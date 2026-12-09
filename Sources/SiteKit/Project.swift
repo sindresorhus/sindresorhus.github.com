@@ -13,7 +13,7 @@ public struct Project: Sendable {
 	public let pageRoutes: [ContentDirectory: RoutePath]
 
 	public init(root: URL, pageRoutes: [ContentDirectory: RoutePath] = [:]) {
-		let directories = pageRoutes.keys.map { $0.value.split(separator: "/") }
+		let directories = pageRoutes.keys.map { $0.value.slashSeparatedComponents() }
 
 		for (index, directory) in directories.enumerated() {
 			precondition(!directories.dropFirst(index + 1).contains { directory.starts(with: $0) || $0.starts(with: directory) }, "Page route source directories must not be inside each other.")
@@ -280,7 +280,7 @@ public struct PublishedAsset: Sendable {
 	/**
 	The bytes already read for this build, for an asset whose metadata comes from that same read.
 	*/
-	public private(set) var snapshot: Data?
+	public let snapshot: Data?
 
 	/**
 	A source file and the site path at which it is published.
@@ -289,10 +289,16 @@ public struct PublishedAsset: Sendable {
 		self.init(path: path, source: source, bundleOwner: nil)
 	}
 
-	fileprivate init(path: RoutePath, source: URL, bundleOwner: Route.BundleOwner?) {
+	fileprivate init(
+		path: RoutePath,
+		source: URL,
+		bundleOwner: Route.BundleOwner?,
+		snapshot: Data? = nil
+	) {
 		self.path = path
 		self.source = source
 		self.bundleOwner = bundleOwner
+		self.snapshot = snapshot
 	}
 
 	/**
@@ -306,9 +312,12 @@ public struct PublishedAsset: Sendable {
 	Retains the asset's destination and owner with the bytes read from it.
 	*/
 	public func capturing(_ bytes: Data) -> Self {
-		var asset = self
-		asset.snapshot = bytes
-		return asset
+		Self(
+			path: path,
+			source: source,
+			bundleOwner: bundleOwner,
+			snapshot: bytes
+		)
 	}
 }
 
@@ -409,7 +418,7 @@ extension Project {
 		Validates a nonempty relative directory without empty, `.` or `..` components.
 		*/
 		public init(validating value: String) throws(ContentError) {
-			let components = value.split(separator: "/", omittingEmptySubsequences: false)
+			let components = value.slashSeparatedComponents(omittingEmptySubsequences: false)
 
 			guard
 				!value.contains("\0"),

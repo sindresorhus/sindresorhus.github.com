@@ -22,7 +22,7 @@ apps: [
 
 If Sound is not in the menu bar, open “[System Settings › Menu Bar](x-apple.systempreferences:com.apple.ControlCenter-Settings.extension)”, and set Sound to “Always Show in Menu Bar”.
 
-For a keyboard shortcut, click “Shortcuts” in the settings, and set one for “Cycle audio input device”. Each press goes to the next microphone. [“Cycle audio output device” does the same for the speakers.](guide:switch-audio-output-shortcut-mac) To turn the microphone off and on, see [how to mute the microphone with a shortcut](guide:mute-microphone-shortcut-mac).
+For a keyboard shortcut, click “Shortcuts” in the settings, and set one for “Cycle audio input device”. Each press goes to the next microphone. “Cycle audio output device” does the same for the speakers. <guide:switch-audio-output-shortcut-mac> To turn the microphone off and on, see [how to mute the microphone with a shortcut](guide:mute-microphone-shortcut-mac).
 
 ## Without an app
 

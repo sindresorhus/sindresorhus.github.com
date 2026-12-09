@@ -4,9 +4,9 @@ import Markdown
 import SiteKit
 
 /**
-The search of the whole site, in the header (``SiteHeader``): a round button with a magnifying glass, which opens a dialog with one field that finds the apps, the pages, the guides, the sections and the shortcuts of the app pages, the questions of the FAQs, the tips, the posts, and the open-source projects. Command+K or Control+K toggles the dialog. The `/` key and a link with the query in `?q=` also open it, like the search of a browser (``openSearchPath``). The button has the shortcut in its tooltip. Before the visitor types, the dialog shows the featured apps and links to the lists of the site. The results are in groups, at most 5 in each, and a group with more ends with a button that shows the others. The Down Arrow and Up Arrow keys go through the results, and Return in the field opens the first result.
+The search of the whole site, in the header (``SiteHeader``): a round button with a magnifying glass, which opens a dialog with one field that finds the apps, the pages, the guides, the sections and the shortcuts of the app pages, the questions of the FAQs, the tips, the posts, and the open-source projects. Command+K or Control+K toggles the dialog. The `/` key and a link with the query in `?q=` also open it, like the search of a browser (``openSearchPath``). The button has the shortcut in its tooltip. Before the visitor types, the dialog shows the featured apps, the most read guides, and links to the lists of the site (``startGroups``). The results are in groups, at most 5 in each, and a group with more ends with a button that shows the others. The Down Arrow and Up Arrow keys go through the results, and Return in the field opens the first result.
 
-The script loads the index (``indexPath``) when the dialog opens the first time, as it is large. An entry matches when its title has the whole query, like “ai” for Ask AI, or when each word of the query is a word of the entry, another form of it, or the start of it, as the visitor may still be typing it. The words have the rules of the related help of the feedback page (``SuggestedQuestion``), which `/scripts/words.js` shares, so “calendar menubar” finds the same questions on both pages. A result of a later group with the whole query in its title, like the title of a guide, is first, as the top hit, when the first group only matches by other words. On a page, its own results come first in their group, like the questions of the app on its page. When nothing matches, the dialog shows the app with the closest name, like Gifski for “gifksi”, and counts the search with a GoatCounter event, so the owner sees what visitors look for. Without JavaScript, the button is hidden.
+The script loads the index (``indexPath``) when the pointer or the focus gets to the button, or when the dialog opens, as it is large. It gives each entry one score for the query (`searchMatcher` in the script), from where the words of the query are, how rare they are, and what the entry is. On a page, its own sections, questions, and tips are first, in the group “On This Page”. The best result is always the first one, as the top hit when its group is not first. The query is tried with the aliases of the index (``Index/aliases``), and with a typo corrected. When nothing matches, the dialog shows the app with the closest name, like Gifski for “gifksi”, or links to the lists of the site, and counts the search with a GoatCounter event, so the owner sees what visitors look for (`website check` prints them). A row at the end asks ChatGPT or Claude. Without JavaScript, the button is hidden.
 */
 struct SiteSearch: ScriptedElement {
 	static let script = ElementScript()
@@ -38,7 +38,8 @@ struct SiteSearch: ScriptedElement {
 				input(
 					.part(Parts.field),
 					.type(.search),
-					.placeholder("Search apps and guides"),
+					// Short enough for the field on a phone with a width of 360 pixels.
+					.placeholder("Apps, guides, FAQs"),
 					.autocomplete("off"),
 					.enterKeyHint(.search),
 					.autofocus
@@ -92,15 +93,7 @@ struct SiteSearch: ScriptedElement {
 				$0.padding(.bottom, .zero)
 			}
 
-			div(.part(Parts.results)) {}
-				.style(Styles.results)
-
-			// The index loads when the dialog opens, so a slow or failed request would else leave the dialog without results and without a reason.
-			p(.part(Parts.loadError), .hidden) {
-				"The search did not load. Check your connection, and open the search again."
-			}
-			.style(Styles.message)
-
+			// Above the links to the lists of the site.
 			div(.part(Parts.empty), .hidden) {
 				p {
 					"No results for “"
@@ -117,6 +110,42 @@ struct SiteSearch: ScriptedElement {
 				}
 			}
 			.style(Styles.message)
+			.style {
+				$0.padding(.bottom, .zero)
+			}
+
+			// The index loads when the dialog opens, so on a slow connection, the dialog would else be empty while the visitor types.
+			p(.part(Parts.loading), .hidden) {
+				"Loading…"
+			}
+			.style(Styles.message)
+
+			// A slow or failed request would else leave the dialog without results and without a reason.
+			p(.part(Parts.loadError), .hidden) {
+				"The search did not load. Check your connection, and open the search again."
+			}
+			.style(Styles.message)
+
+			div(.part(Parts.scroller)) {
+				// The script keeps the start groups, and shows them again when the field is empty.
+				div(.part(Parts.results)) {
+					for group in Self.startGroups {
+						StartGroup(group: group)
+					}
+				}
+				.style(Styles.results)
+
+				// After the results, as the search finds words, and an assistant can answer a question that has them in no title. Not a result, so the arrow keys skip it. The script puts the query in the prompt of the links.
+				p(.part(Parts.assistants), .hidden) {
+					"Not what you need? Ask "
+					AssistantLinks.Assistant.chatGPT.link(prompt: "")
+					" or "
+					AssistantLinks.Assistant.claude.link(prompt: "")
+					" about my apps."
+				}
+				.style(Styles.assistants)
+			}
+			.style(Styles.scroller)
 
 			// Only for a keyboard, so not on touch screens.
 			p {
@@ -182,9 +211,14 @@ struct SiteSearch: ScriptedElement {
 							span(.part(Parts.detail)) {}
 								.style(Styles.detail)
 						}
-						.style {
-							$0.frame(minWidth: .zero)
+						.style(Styles.text)
+
+						// A result that leaves the site, like a project on GitHub. The symbol and the title of the group already say it to screen readers.
+						span(.part(Parts.externalSymbol), .hidden) {
+							"↗"
 						}
+						.accessibilityHidden()
+						.style(Styles.externalSymbol)
 					}
 					.style(Styles.row)
 				}
@@ -207,6 +241,111 @@ struct SiteSearch: ScriptedElement {
 		}
 		.dialogPopover(id: Self.dialogID, labelledBy: Self.titleID)
 		.style(Styles.dialog)
+	}
+
+	/**
+	A group of the dialog before the visitor types, with the look of the groups that the script makes from the templates.
+	*/
+	private struct StartGroup: HTML {
+		let group: Index.Group
+
+		var body: some HTML {
+			div {
+				p {
+					group.kind.title
+				}
+				.accessibilityHidden()
+				.style(Styles.groupTitle)
+
+				ul(.role(.list), .ariaLabel(group.kind.title)) {
+					for entry in group.entries {
+						li {
+							a(.href(entry.url)) {
+								if let icon = entry.icon {
+									// The dialog is closed at first, so the icons load when it opens.
+									img(
+										.src(icon),
+										.alt(""),
+										.width(32),
+										.height(32),
+										.lazyLoading
+									)
+									.style(Styles.icon)
+								} else {
+									span {
+										group.kind.symbol.icon.size(.rootEm(1.125))
+									}
+									.style(Styles.symbol)
+								}
+
+								span {
+									span {
+										entry.title
+									}
+									.style(Styles.title)
+
+									if let detail = entry.detail {
+										span {
+											detail
+										}
+										.style(Styles.detail)
+									}
+								}
+								.style(Styles.text)
+							}
+							.style(Styles.row)
+						}
+					}
+				}
+				.style(Styles.groupList)
+			}
+		}
+	}
+
+	/**
+	The groups that the dialog shows before the visitor types (``startGroups(for:)``), which only a build sets, as the header of a page has no content. They are in the HTML, so the dialog has them at once, also while the index loads.
+	*/
+	@TaskLocal static var startGroups = [Index.Group]()
+
+	/**
+	The featured apps, the most read guides, and the lists of the site. The script shows the last group, the lists, also below “No results”.
+	*/
+	static func startGroups(for content: SiteContent) -> [Index.Group] {
+		[
+			Index.Group(kind: .featuredApps, entries: content.featuredApps.map(Index.Entry.init(app:))),
+			Index.Group(
+				kind: .mostReadGuides,
+				entries: content.mostReadGuides.map { resolved in
+					Index.Entry(
+						title: resolved.guide.task,
+						detail: resolved.apps.map(\.title).formattedList(.and),
+						url: .path(resolved.guide.path),
+						icon: resolved.app.iconPath
+					)
+				}
+			),
+			Index.Group(
+				kind: .browse,
+				entries: [
+					Index.Entry(
+						title: "All Apps",
+						detail: "\(content.activeApps.count.formatted(counting: "app")) for \(AppCategory.platformList(in: content))",
+						url: .path(.apps)
+					),
+					Index.Entry(
+						title: LabeledLink.guides.title,
+						detail: LabeledLink.guides.description,
+						url: LabeledLink.guides.destination
+					),
+					Index.Entry(
+						title: "Frequently Asked Questions",
+						detail: "Refunds, Family Sharing, privacy, and bug reports",
+						url: LabeledLink.faq.destination
+					),
+				]
+			),
+		]
+		.filter { !$0.entries.isEmpty }
 	}
 
 	private static let dialogID = ElementID("site-search")
@@ -268,6 +407,11 @@ struct SiteSearch: ScriptedElement {
 
 	struct Config: Encodable {
 		let indexPath = LinkDestination.path(SiteSearch.indexPath)
+
+		/**
+		The prompt of the links to the assistants, with `{query}` where the script puts the query. The Markdown copies have the facts of all the apps, so the answer is about my apps.
+		*/
+		let assistantPrompt = "Read \(RoutePath.apps.markdownCopy.absoluteURL.absoluteString) and \(RoutePath.faq.markdownCopy.absoluteURL.absoluteString). Answer this question about the apps of \(Site.name) only from these pages: “{query}”."
 	}
 
 	/**
@@ -285,10 +429,13 @@ struct SiteSearch: ScriptedElement {
 		case dialog
 		case field
 		case status
+		case scroller
 		case results
+		case assistants
 		case correctionNote
 		case correctedQuery
 		case partialNote
+		case loading
 		case loadError
 		case empty
 		case emptyQuery
@@ -303,9 +450,17 @@ struct SiteSearch: ScriptedElement {
 		case githubSymbol
 		case title
 		case detail
+		case externalSymbol
 		case moreTemplate
 		case moreButton
 		case moreLabel
+	}
+
+	enum States: String, ElementStateSet {
+		/**
+		The best result, which Return in the field opens.
+		*/
+		case best
 	}
 
 	enum Styles: String, ElementStyleSet {
@@ -314,7 +469,9 @@ struct SiteSearch: ScriptedElement {
 		case dialog
 		case fieldRow
 		case field
+		case scroller
 		case results
+		case assistants
 		case message
 		case hint
 		case groupTitle
@@ -323,8 +480,10 @@ struct SiteSearch: ScriptedElement {
 		case moreButton
 		case icon
 		case symbol
+		case text
 		case title
 		case detail
+		case externalSymbol
 
 		/**
 		The space at the sides of the field and the hint, which the text of the results lines up with.
@@ -410,25 +569,36 @@ struct SiteSearch: ScriptedElement {
 					.searchCancelButton {
 						$0.hidden()
 					}
-			case .results:
+			case .scroller:
 				// A swipe at the end of the results does not scroll the page behind the dialog.
 				Style()
-					.vstack(spacing: .rootEm(1))
 					.overflow(.auto)
 					.overscrollBehavior(.contain)
+			case .results:
+				// Less space between the groups than it looks like, as each title has space above it too.
+				Style()
+					.vstack(spacing: .rootEm(0.25))
 					.padding(.rootEm(0.5))
 					.empty {
 						$0.hidden()
 					}
+			case .assistants:
+				Style()
+					.margin(.zero)
+					.padding(top: .rootEm(0.5), horizontal: Self.inset, bottom: .rootEm(1))
+					.textStyle(.caption)
+					.color(.secondaryText)
+					.textLinks()
 			case .message:
 				Style()
 					.vstack(spacing: .rootEm(0.25))
 					.margin(.zero)
 					.padding(vertical: .rootEm(1), horizontal: Self.inset)
 					.color(.secondaryText)
+					// A long query without spaces, like a pasted URL, stays in the dialog.
+					.overflowWrap(.anywhere)
 					.textLinks()
 			case .hint:
-				// Hidden while there are no results to choose, like before the index has loaded.
 				Style()
 					.hstack(alignment: .center, spacing: .rootEm(1.25))
 					.flexWrap()
@@ -442,14 +612,11 @@ struct SiteSearch: ScriptedElement {
 					.media(.coarsePointer) {
 						$0.hidden()
 					}
-					.nested(":is(\(Styles.results.selector)):empty ~ &") {
-						$0.hidden()
-					}
 			case .groupTitle:
 				// Like the title of the sections of an app in the menu of the header. It stays at the top of the results while the rows of its group scroll below it, with the fill of the dialog, so a row is not under it, and the title of the next group pushes it away.
 				Style()
 					.position(.sticky)
-					.top(.rootEm(-0.5))
+					.top(.zero)
 					.zIndex(1)
 					.margin(.zero)
 					.padding(top: .rootEm(0.75), horizontal: .rootEm(0.75), bottom: .rootEm(0.375))
@@ -474,6 +641,12 @@ struct SiteSearch: ScriptedElement {
 					}
 					.active {
 						$0.background(.card)
+					}
+					// Filled while the focus is in the field, so the visitor sees which result Return opens.
+					.when(States.best) {
+						$0.nested(":is(\(Styles.fieldRow.selector)):focus-within ~ :is(\(Styles.scroller.selector)) &") {
+							$0.background(.card)
+						}
 					}
 			case .moreButton:
 				// As wide as a row, with the text at the start, like the rows above it.
@@ -501,6 +674,12 @@ struct SiteSearch: ScriptedElement {
 					.cornerRadius(.percent(22.5))
 					.background(.card)
 					.color(.secondaryText)
+			case .text:
+				Style().frame(minWidth: .zero)
+			case .externalSymbol:
+				Style()
+					.margin(.leading, .auto)
+					.color(.secondaryText)
 			case .title:
 				// The words that match the query are bold (`<strong>`), so the visitor sees why a result is there.
 				Style()
@@ -511,7 +690,7 @@ struct SiteSearch: ScriptedElement {
 						$0.fontWeight(.bold)
 					}
 			case .detail:
-				// The start of an answer is longer than other details, so it shows at most two lines, and a result stays one row on a phone.
+				// The start of an answer and the short answer of a guide are longer than other details, so they show at most two lines, and a result stays one row on a phone.
 				// The words that match the query are bold too, like “menu bar” in the subtitle of Zone Bar, so the visitor sees why a result without them in its title is there.
 				Style()
 					.lineClamp(2)
@@ -529,7 +708,7 @@ struct SiteSearch: ScriptedElement {
 
 extension SiteSearch {
 	/**
-	What the search finds, at ``indexPath``: the groups of entries, in the order of the dialog, the groups that the dialog shows before the visitor types (``start``), and the word rules of ``SuggestedQuestion``, which `/scripts/words.js` uses for the query.
+	What the search finds, at ``indexPath``: the groups of entries, in the order of the dialog, the words that the search leaves out and adds (``stopwords``, ``aliases``), and the word rules of ``SuggestedQuestion``, which `/scripts/words.js` uses for the query.
 	*/
 	struct Index: Encodable {
 		/**
@@ -581,6 +760,7 @@ extension SiteSearch {
 				case posts
 				case openSource
 				case featuredApps
+				case mostReadGuides
 				case browse
 
 				var title: String {
@@ -603,6 +783,8 @@ extension SiteSearch {
 						"Open Source"
 					case .featuredApps:
 						"Featured Apps"
+					case .mostReadGuides:
+						"Most Read Guides"
 					case .browse:
 						"Browse"
 					}
@@ -665,51 +847,26 @@ extension SiteSearch {
 
 			/**
 			- Parameter keywords: More text that the entry is found by, like the name of the app of a question.
+			- Parameter shortcuts: The keyboard shortcuts that the entry is found by, like `Shift+Command+5`.
 			*/
 			init(
 				title: String,
 				detail: String?,
 				url: LinkDestination,
 				icon: RoutePath? = nil,
-				keywords: [String] = []
+				keywords: [String] = [],
+				shortcuts: [String] = []
 			) {
 				self.title = title
 				self.detail = detail
 				self.url = url
 				self.icon = icon
 				let text = ([title] + keywords).joined(separator: " ")
-				self.words = SuggestedQuestion.matchableWords(of: SuggestedQuestion.words(in: text.replacing("_", with: " ")) + Self.joinedWords(in: text))
+				self.words = SuggestedQuestion.matchableWords(of: SuggestedQuestion.words(in: text.replacing("_", with: " ")) + Self.joinedWords(in: text)) + shortcuts.map(Self.shortcutWord(of:))
 			}
 
-			/**
-			The names with a hyphen, and any word of two capital letters with the next word, as one word, like “wifi” for “Wi-Fi”, “plimit” for “p-limit”, “vscode” for “VS Code”, and “aiactions” for “AI Actions”, as a part of fewer than 3 letters is not a word (``SuggestedQuestion/WordPatterns``), so a visitor finds them in any spelling. The script joins a query word with a short part, and these names in a title, the same way.
-			*/
-			private static func joinedWords(in text: String) -> [String] {
-				text.matches(of: joinedName).map { match in
-					String(match.output.lowercased().filter { $0.isLetter || $0.isNumber })
-				}
-			}
-
-			nonisolated(unsafe) private static let joinedName = /[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+|\b[A-Z]{2}\s+[A-Za-z0-9]+/
-		}
-
-		let groups: [Group]
-
-		/**
-		The groups that the dialog shows before the visitor types: the featured apps, and the lists of the site.
-		*/
-		let start: [Group]
-
-		let stopwords = SuggestedQuestion.stopwords.sorted()
-		let wordPatterns = SuggestedQuestion.wordPatterns
-		let wordForms = SuggestedQuestion.wordForms
-
-		init(site: Site) {
-			let content = site.content
-			let apps = content.activeAppsWithPages
-
-			func appEntry(_ app: App) -> Entry {
-				Entry(
+			init(app: App) {
+				self.init(
 					title: app.title,
 					detail: app.isArchived ? "Archived · \(app.subtitle)" : app.subtitle,
 					url: .path(app.path),
@@ -718,8 +875,208 @@ extension SiteSearch {
 				)
 			}
 
+			/**
+			A keyboard shortcut as one word, like “5+command+shift” for `Shift+Command+5`: its keys in lowercase, sorted, so the order that a visitor types does not matter. The script makes the same word from a query that is only a shortcut (`shortcutWord()`).
+			*/
+			private static func shortcutWord(of shortcut: String) -> String {
+				shortcut.lowercased().split(separator: "+").sorted().joined(separator: "+")
+			}
+
+			/**
+			The names with a hyphen, and any word of two capital letters with the next word, as one word, like “wifi” for “Wi-Fi”, “plimit” for “p-limit”, “vscode” for “VS Code”, and “aiactions” for “AI Actions”, as a part of fewer than 3 letters is not a word (``SuggestedQuestion/WordPatterns``), so a visitor finds them in any spelling.
+			*/
+			private static func joinedWords(in text: String) -> [String] {
+				text.matches(of: joinedName).map { match in
+					String(match.output.lowercased().filter { $0.isLetter || $0.isNumber })
+				}
+			}
+
+			nonisolated(unsafe) private static let joinedName = /[A-Za-z0-9]+(?:[-‐‑][A-Za-z0-9]+)+|\b[A-Z]{2}\s+[A-Za-z0-9]+/
+		}
+
+		let groups: [Group]
+
+		/**
+		The words that a query is searched without, when it also has other words: the ones of the related help, and the short ones, which the related help leaves out with all the words of 1 and 2 letters. The search does not, as the “q” of “command q” says which guide it is. It also leaves out some longer words, like “maker” of “gif maker”, which would otherwise find guides with “Make” in the title.
+		*/
+		let stopwords = SuggestedQuestion.stopwords.union([
+			"a", "am", "an", "as", "at", "be", "by", "do", "go", "i", "if", "im", "in", "is", "it", "me", "my", "no", "of", "on", "or", "so", "to", "up", "us", "we",
+			// The other words for an app, and the words of a question that say little.
+			"maker", "program", "software", "tool", "tools", "utility",
+			"anything", "cant", "didnt", "doesnt", "dont", "everything", "isnt", "possible", "someone", "something", "wont", "work", "working", "works",
+		]).sorted()
+
+		/**
+		What visitors type, and the words of the site that it means, like “checksum” for “md5”. The search tries them like the word itself, also for another form of the word, like “sponsoring”. An alias of two words, like “color picker”, is found where a text has the two next to each other, and a name of two words that visitors type, like “task manager”, is here without its space.
+
+		Only the search uses them, as a message of the feedback page is a longer text, where a word like “bin” can be about something else (``SuggestedQuestion``). The searches without results that `website check` prints show which words to add.
+		*/
+		let aliases: [String: [String]] = [
+			// Other names and spellings.
+			"jpeg": ["jpg"],
+			"jpg": ["jpeg"],
+			"greyscale": ["grayscale"],
+			"grey": ["gray"],
+			"licence": ["license"],
+			"gmt": ["utc"],
+			"epoch": ["unix"],
+			"gpt": ["chatgpt"],
+			"openai": ["chatgpt"],
+			"llm": ["ai"],
+			"stt": ["transcribe"],
+			"dictation": ["transcribe"],
+			"captions": ["subtitles"],
+			"mic": ["microphone"],
+			"pic": ["photo"],
+			"movie": ["video"],
+			"clip": ["video"],
+			"url": ["link"],
+			"mail": ["email"],
+			"directory": ["folder"],
+			"faq": ["frequently asked"],
+			"frequentlyasked": ["faq"],
+			"ios": ["iphone"],
+			"computer": ["device"],
+			"macs": ["devices"],
+			"phone": ["iphone"],
+			"kalender": ["calendar"],
+			"ical": ["calendar"],
+			"appointment": ["event"],
+			"alarm": ["reminder"],
+			"cursor": ["pointer"],
+			"icon": ["item"],
+			"todolist": ["todo"],
+			"node": ["nodejs"],
+			"mp3": ["audio"],
+			"airpods": ["audio output"],
+			"headphones": ["audio output"],
+			"screencap": ["screenshot"],
+			"screengrab": ["screenshot"],
+			"ram": ["memory"],
+			"outage": ["internet"],
+			"lag": ["slow"],
+
+			// What a thing does, or is for.
+			"exif": ["metadata"],
+			"md5": ["checksum"],
+			"sha256": ["checksum"],
+			"hash": ["checksum"],
+			"ocr": ["text lens", "copy text", "unselectable"],
+			"dice": ["die"],
+			"eyedropper": ["color picker"],
+			"incognito": ["private"],
+			"dotfiles": ["hidden files"],
+			"unmount": ["eject"],
+			"caffeine": ["awake"],
+			"sleep": ["awake"],
+			"mousejiggler": ["awake"],
+			"amphetamine": ["awake"],
+			"insomnia": ["awake"],
+			"coffee": ["awake"],
+			"dim": ["awake"],
+			"dimming": ["awake"],
+			"startup": ["login"],
+			"boot": ["login"],
+			"reboot": ["restart"],
+			"close": ["quit"],
+			"wipe": ["clear"],
+			"erase": ["clear"],
+			"unzip": ["zip"],
+			"merge": ["combine"],
+			"combine": ["merge"],
+			"compress": ["smaller"],
+			"shrink": ["smaller"],
+			"censor": ["redact"],
+			"cover": ["redact"],
+			"pixelate": ["redact", "blur"],
+			"sensitive": ["redact"],
+			"personal": ["sensitive"],
+			"closertogether": ["spacing"],
+			"gap": ["spacing"],
+			"country": ["time zone"],
+			"countries": ["time zone"],
+			"backdrop": ["wallpaper"],
+			"selfie": ["camera"],
+			"paint": ["draw"],
+			"sketch": ["draw"],
+			"whiteboard": ["draw"],
+			"coin": ["random"],
+			"coinflip": ["random"],
+			"calculator": ["calculate"],
+			"pomodoro": ["break reminder"],
+			"strain": ["break reminder"],
+			"dictaphone": ["recordia"],
+			"interview": ["transcribe"],
+			"lecture": ["transcribe"],
+			"speaker": ["diarization"],
+			"speaking": ["diarization"],
+			"shell": ["terminal"],
+			"ssh": ["terminal"],
+			"utm": ["tracking"],
+
+			// The keys.
+			"cmd": ["command"],
+			"ctrl": ["control"],
+			"opt": ["option"],
+			"alt": ["option"],
+			"fn": ["function"],
+			"esc": ["escape"],
+			"del": ["delete"],
+
+			// The names of Windows.
+			"taskmanager": ["force quit"],
+			"taskbar": ["dock"],
+			"explorer": ["finder"],
+			"recyclebin": ["trash"],
+			"bin": ["trash"],
+			"snipping": ["screenshot"],
+			"printscreen": ["screenshot"],
+
+			// Buying an app, and the owner of the site.
+			"paypal": ["pay"],
+			"payment": ["pay"],
+			"cost": ["price", "expensive"],
+			"price": ["expensive"],
+			"brew": ["homebrew"],
+			"education": ["educational", "student"],
+			"coupon": ["discount"],
+			"voucher": ["discount"],
+			"receipt": ["invoice"],
+			"vat": ["invoice"],
+			"lost": ["restore"],
+			"replacement": ["alternative"],
+			"replace": ["alternative"],
+			"translate": ["localize"],
+			"featurerequest": ["report"],
+			"testflight": ["beta"],
+			"gdpr": ["privacy"],
+			"withai": ["vibe coded"],
+			"author": ["contact"],
+			"sponsor": ["donate", "supporters"],
+			"newsletter": ["rss"],
+			"job": ["hire"],
+			"twitter": ["contact"],
+			"mastodon": ["contact"],
+
+			// The versions of macOS by their names, like in the error of the App Store.
+			"tahoe": ["macos 26"],
+			"sequoia": ["macos 15"],
+			"sonoma": ["macos 14"],
+			"ventura": ["macos 13"],
+			"monterey": ["macos 12"],
+			"catalina": ["older versions"],
+			"mojave": ["older versions"],
+		]
+
+		let wordPatterns = SuggestedQuestion.wordPatterns
+		let wordForms = SuggestedQuestion.wordForms
+
+		init(site: Site) {
+			let content = site.content
+			let apps = content.activeAppsWithPages
+
 			// The archived apps are last, so they do not push the active apps out of the group.
-			let appEntries = (apps + content.archivedAppsWithPages).map(appEntry)
+			let appEntries = (apps + content.archivedAppsWithPages).map(Entry.init(app:))
 
 			// The lists of the site, the pages of `content/pages`, and the release notes of the apps, with the words that people search them by (``Page/searchKeywords``), like “black friday” for the discounts.
 			let pageEntries = (site.specialPages + site.contentPages)
@@ -754,10 +1111,18 @@ extension SiteSearch {
 				)
 			}
 
-			// The title without “How to”, like the lists of guides. The short answer (`description`) has the words that people search for, like “caffeinate” for “Keep Your Mac Awake”, and the title still ranks first. The names of the Terminal commands of the guide are words too, like “sips”, as a visitor who knows the command searches for it.
+			// The title without “How to”, like the lists of guides. The short answer (`description`) has the words that people search for, like “caffeinate” for “Keep Your Mac Awake”, and the title still ranks first. The names of the Terminal commands of the guide are words too, like “sips”, as a visitor who knows the command searches for it, and so are the keyboard shortcuts of the short answer (`@QuickAnswer`), like Shift+Command+5, but not the ones of the steps, as a guide can name Command+Space only on the way to Spotlight.
 			let guideEntries = content.guides.map { resolved -> Entry in
 				let appTitles = resolved.apps.map(\.title)
-				let commandNames = Document(parsing: resolved.guide.file.body, options: .parseBlockDirectives)
+				let document = Document(parsing: resolved.guide.file.body, options: .parseBlockDirectives)
+
+				let shortcuts = document.blockDirectives
+					.filter { $0.siteName == .quickAnswer }
+					.flatMap { $0.descendants(of: Markdown.Text.self) }
+					.flatMap { $0.string.matches(of: Substring.keyboardShortcut) }
+					.map { String($0.1) }
+
+				let commandNames = document
 					.descendants(of: Markdown.CodeBlock.self)
 					.flatMap { codeBlock in
 						// The fence uses the same language and file name syntax as the rendered block.
@@ -767,10 +1132,11 @@ extension SiteSearch {
 
 				return Entry(
 					title: resolved.guide.task,
-					detail: appTitles.formattedList(.and),
+					detail: "\(appTitles.formattedList(.and)) · \(resolved.guide.description)",
 					url: .path(resolved.guide.path),
 					icon: resolved.app.iconPath,
-					keywords: appTitles + [resolved.guide.description] + commandNames
+					keywords: appTitles + [resolved.guide.description] + commandNames,
+					shortcuts: shortcuts
 				)
 			}
 
@@ -839,7 +1205,7 @@ extension SiteSearch {
 				)
 			}
 
-			// A question that many apps have with the same answer, like the ones that the build adds and the shared questions, is there once, with the first app that has it, so it does not fill the results. A question with the own answer of an app, like “Can you localize the app?”, is there for each app. The detail has the start of the answer (the text of a link preview), so the visitor sees if it is the right question. Its words are not words of the entry, so the matches stay the same.
+			// A question that many apps have with the same answer, like the ones that the build adds and the shared questions, is there once, with the first app that has it, so it does not fill the results. A question with the own answer of an app, like “Can you localize the app?”, is there for each app. The detail has the start of the answer (the text of a link preview), so the visitor sees if it is the right question. Its words count less than the words of the question.
 			let appQuestionEntries = apps.flatMap { app in
 				app.faqQuestionPreviews().map { question in
 					(
@@ -899,18 +1265,6 @@ extension SiteSearch {
 				Group(kind: .tips, entries: tipEntries),
 				Group(kind: .posts, entries: postEntries),
 				Group(kind: .openSource, entries: openSourceEntries),
-			]
-
-			self.start = [
-				Group(kind: .featuredApps, entries: content.featuredApps.map(appEntry)),
-				Group(
-					kind: .browse,
-					entries: [
-						Entry(title: "All Apps", detail: apps.count.formatted(counting: "app"), url: .path(.apps)),
-						Entry(title: LabeledLink.guides.title, detail: LabeledLink.guides.description, url: LabeledLink.guides.destination),
-						Entry(title: "Frequently Asked Questions", detail: LabeledLink.faq.description, url: LabeledLink.faq.destination),
-					]
-				),
 			]
 		}
 	}

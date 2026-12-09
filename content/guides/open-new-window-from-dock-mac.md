@@ -16,7 +16,7 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tweaks”.
 1. In the “Dock” section, turn on “Open new window by Shift+clicking running app in Dock”.
 1. ++Shift++-click the icon of an open app in the Dock. The app comes to the front with a new window.

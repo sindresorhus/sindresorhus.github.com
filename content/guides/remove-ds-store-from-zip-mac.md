@@ -25,7 +25,7 @@ Make a shortcut one time, and then use it from the right-click menu of Finder:
 1. Choose where to save the clean zip file.
 }
 
-If the shortcut is not in “Quick Actions”, choose “Quick Actions › Customize…”, and turn it on. [Apple’s instructions for quick actions.](https://support.apple.com/guide/shortcuts-mac/apd163eb9f95/mac)
+If the shortcut is not in “Quick Actions”, choose “Quick Actions › Customize…”, and turn it on. <source:https://support.apple.com/guide/shortcuts-mac/apd163eb9f95/mac>
 
 The action removes each `.DS_Store` file and the `__MACOSX` folder, and keeps all other files as they are. It does not change the original zip file: you get a clean copy.
 

@@ -19,6 +19,7 @@ relatedApps: [
 sharedQuestions: [
 	'randomly-quits'
 	'why-cut-and-paste'
+	'menu-bar-controlling-other-apps-indicator'
 ]
 olderVersions: [
 	{
@@ -96,12 +97,12 @@ If it’s a work computer, your company may have something installed that preven
 Try uninstalling and reinstalling the app, and restart your computer.
 
 If it’s still not working, try re-granting access:
-1. Open “[System Settings › Privacy & Security › Device Control and Data Access](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension)”
+1. Open “[System Settings › Privacy & Security › System & App Protection Override](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility)”
 2. Remove Command X from the list
 3. Quit and reopen Command X
-4. Give it the access when it asks for it
+4. Give it the access. On macOS 27.3 and later, macOS does not ask for it, so [follow these steps](/apps/faq#device-control-access). Command X restarts by itself when done.
 
-*Note: “Device Control and Data Access” is “Accessibility” on macOS 26 and earlier. [More about this access.](/apps/faq#device-control-access)*
+*Note: “System & App Protection Override” is “Device Control and Data Access” on macOS 27.0 to 27.2, and “Accessibility” on macOS 26 and earlier. [More about this access.](/apps/faq#device-control-access)*
 
 The last thing you could try is to reset the permissions. Either use [App Buddy](/app-buddy), or quit the app, and run this in the Terminal app:
 
@@ -110,6 +111,10 @@ tccutil reset All com.sindresorhus.Command-X
 ```
 
 To help me figure out the issue, make sure the “Use more reliable way of handling ++Command+X++” setting is enabled, press ++Command+X++ and ++Command+V++ in Finder, choose “More › Copy Debug Info” in the Command X menu bar menu, and then [send the debug info to me](/feedback?product=Command%20X&referrer=Website-FAQ), including a short explanation of what didn’t work.
+
+### The app says it needs “System & App Protection Override” access {#system-access}
+
+Command X needs this access to change ++Command+X++ and ++Command+V++ in Finder into copy and move. On macOS 27.3 and later, macOS no longer asks for this access, so you must add the app yourself. [Follow these steps](/apps/faq#device-control-access), and choose “Override System Protections”, not specific apps.
 
 ### How does the app work? {#how-does-the-app-work}
 

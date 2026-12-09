@@ -211,9 +211,9 @@ extension String {
 	}
 
 	/**
-	A comment, a string, a number, or a word of JavaScript, for ``javaScriptCodeParts``. A string is in single, double, or back quotes, with escapes.
+	A comment, a string, a number, or a word of JavaScript, for ``javaScriptCodeParts``. A string is in single, double, or back quotes, with escapes. The name of a member has its period, like `.from`, so it is not a keyword, but the word after a spread (`...`) has none.
 	*/
-	nonisolated(unsafe) private static let javaScriptToken = #/(?<comment>//[^\n]*|/\*[\s\S]*?\*/)|(?<string>'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\[\s\S])*`)|(?<number>\d+(?:\.\d+)?)|(?<word>[A-Za-z_$][\w$]*)/#
+	nonisolated(unsafe) private static let javaScriptToken = #/(?<comment>//[^\n]*|/\*[\s\S]*?\*/)|(?<string>'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\[\s\S])*`)|(?<number>\d+(?:\.\d+)?)|\.\.\.|\.?[A-Za-z_$][\w$]*/#
 
 	/**
 	The words of JavaScript that ``javaScriptCodeParts`` colors as keywords.
@@ -263,7 +263,7 @@ extension String {
 	/**
 	The parts of JavaScript code for syntax highlighting, in order, with the kind of each part that is colored, like ``swiftCodeParts``. Together, the parts are the whole code, also the whitespace.
 
-	A small lexer colors comments, strings, numbers, and keywords, and the other code is plain. Limitations: a regex literal is plain, the interpolations of a template literal have the color of the string, and a keyword after a period, like `delete` in `map.delete(key)`, is colored as a keyword.
+	A small lexer colors comments, strings, numbers, and keywords, and the other code is plain. Limitations: a regex literal is plain, and the interpolations of a template literal have the color of the string.
 	*/
 	public var javaScriptCodeParts: [CodePart] {
 		codeParts(colored: matches(of: Self.javaScriptToken).compactMap { match -> (range: Range<Index>, token: CodeToken)? in

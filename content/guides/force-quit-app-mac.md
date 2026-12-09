@@ -19,7 +19,7 @@ Quit an app normally first, with ++Command+Q++, so it can save your changes. For
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tweaks”.
 1. In the “Dock” section, set “When middle-clicking an app in the Dock” to “Quit App”.
 1. Hold ++Option++, and middle-click the icon of the app in the Dock. The app quits at once.

@@ -137,20 +137,24 @@ if (!prefersReducedMotion) {
 	const parameters = new URLSearchParams(location.search);
 
 	// Encoded with `encodeURIComponent`, as mail apps read a `+` in a mailto link as a plus, not a space.
-	const query = ['subject', 'body']
+	const keys = ['subject', 'body'];
+	const query = keys
 		.filter(key => parameters.has(key))
 		.map(key => `${key}=${encodeURIComponent(parameters.get(key))}`)
 		.join('&');
 
-	if (query) {
-		email.href = `${email.href.split('?')[0]}?${query}`;
+	const emailQuery = query || history.state?.contactEmailQuery;
+	if (emailQuery) {
+		email.href = `${email.href.split('?')[0]}?${emailQuery}`;
 	}
 
-	const pageURL = new URL(location.href);
-	pageURL.searchParams.delete('subject');
-	pageURL.searchParams.delete('body');
+	if (query) {
+		const pageURL = new URL(location.href);
+		for (const key of keys) {
+			pageURL.searchParams.delete(key);
+		}
 
-	if (pageURL.href !== location.href) {
-		history.replaceState(history.state, '', pageURL);
+		// Keep the prefilled email with this history entry so it also works after reload.
+		history.replaceState({...history.state, contactEmailQuery: query}, '', pageURL);
 	}
 }

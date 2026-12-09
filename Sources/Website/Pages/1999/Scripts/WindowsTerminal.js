@@ -827,16 +827,11 @@ const setUpTerminal = (terminal, {call: callButton, hangUp: hangUpButton, sound:
 	}
 
 	function pickProtocol(file) {
-		println('|07Protocol: |14[Z]|07modem  |14[X]|07modem  |14[K]|07ermit');
-		const start = () => {
-			download(file);
-		};
-
-		menu([
-			{key: 'Z', label: 'Zmodem', action: start},
-			{key: 'X', label: 'Xmodem', action: start},
-			{key: 'K', label: 'Kermit', action: start},
-		]);
+		const protocols = ['Zmodem', 'Xmodem', 'Kermit'];
+		println(`|07Protocol: ${protocols.map(name => `|14[${name[0]}]|07${name.slice(1)}`).join('  ')}`);
+		menu(protocols.map(name => ({key: name[0], label: name, action: () => {
+			download(file, name);
+		}})));
 	}
 
 	const waffleRecipe = `|15WAFFLES.TXT
@@ -847,12 +842,12 @@ const setUpTerminal = (terminal, {call: callButton, hangUp: hangUpButton, sound:
 Rest 30 minutes. Serve with brunost.
 |08Do not tell Sindre where the brunost is.`;
 
-	function download(file) {
+	function download(file, protocol) {
 		const run = callRun;
 		const startedAt = Date.now();
 		// Somebody picks up the phone while a big file comes in, a few seconds in.
 		const mammaAt = file.size > 100_000 ? randomInteger(8000, 11_000) : Infinity;
-		println(`|11ZMODEM: sending |15${file.name}|11 (${formatNumber(file.size)} bytes)`);
+		println(`|11${protocol.toUpperCase()}: sending |15${file.name}|11 (${formatNumber(file.size)} bytes)`);
 		println('|08Press any key to abort.');
 		const progress = printLive('');
 

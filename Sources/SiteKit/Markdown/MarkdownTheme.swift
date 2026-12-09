@@ -23,20 +23,20 @@ public enum MarkdownAlert: String, CaseIterable, Sendable {
 	}
 
 	/**
-	The path of the GitHub Octicon of the kind.
+	The shapes of the Tabler icon of the kind, copied from Tabler, like the other icons of the site: `info-circle`, `bulb`, `message-report`, `alert-triangle`, and `alert-octagon`.
 	*/
-	var iconPath: String {
+	var iconShapes: String {
 		switch self {
 		case .note:
-			"M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"
+			#"<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 9h.01"/><path d="M11 12h1v4h1"/>"#
 		case .tip:
-			"M8 1.5c-2.363 0-4 1.69-4 3.75 0 .984.424 1.625.984 2.304l.214.253c.223.264.47.556.673.848.284.411.537.896.621 1.49a.75.75 0 0 1-1.484.211c-.04-.282-.163-.547-.37-.847a8.456 8.456 0 0 0-.542-.68c-.084-.1-.173-.205-.268-.32C3.201 7.75 2.5 6.766 2.5 5.25 2.5 2.31 4.863 0 8 0s5.5 2.31 5.5 5.25c0 1.516-.701 2.5-1.328 3.259-.095.115-.184.22-.268.319-.207.245-.383.453-.541.681-.208.3-.33.565-.37.847a.751.751 0 0 1-1.485-.212c.084-.593.337-1.078.621-1.489.203-.292.45-.584.673-.848.075-.088.147-.173.213-.253.561-.679.985-1.32.985-2.304 0-2.06-1.637-3.75-4-3.75ZM5.75 12h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5ZM6 15.25a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-2.5a.75.75 0 0 1-.75-.75Z"
+			#"<path d="M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7"/><path d="M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3"/><path d="M9.7 17l4.6 0"/>"#
 		case .important:
-			"M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v9.5A1.75 1.75 0 0 1 14.25 13H8.06l-2.573 2.573A1.458 1.458 0 0 1 3 14.543V13H1.75A1.75 1.75 0 0 1 0 11.25Zm1.75-.25a.25.25 0 0 0-.25.25v9.5c0 .138.112.25.25.25h2a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h6.5a.25.25 0 0 0 .25-.25v-9.5a.25.25 0 0 0-.25-.25Zm7 2.25v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"
+			#"<path d="M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12z"/><path d="M12 8v3"/><path d="M12 14v.01"/>"#
 		case .warning:
-			"M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"
+			#"<path d="M12 9v4"/><path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z"/><path d="M12 16h.01"/>"#
 		case .caution:
-			"M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"
+			#"<path d="M12.802 2.165l5.575 2.389c.48 .206 .863 .589 1.07 1.07l2.388 5.574c.22 .512 .22 1.092 0 1.604l-2.389 5.575c-.206 .48 -.589 .863 -1.07 1.07l-5.574 2.388c-.512 .22 -1.092 .22 -1.604 0l-5.575 -2.389a2.036 2.036 0 0 1 -1.07 -1.07l-2.388 -5.574a2.036 2.036 0 0 1 0 -1.604l2.389 -5.575c.206 -.48 .589 -.863 1.07 -1.07l5.574 -2.388a2.036 2.036 0 0 1 1.604 0z"/><path d="M12 8v4"/><path d="M12 16h.01"/>"#
 		}
 	}
 }
@@ -117,6 +117,11 @@ public enum MarkdownElement: Hashable, Sendable {
 	The icon of a link (``MarkdownDocument/Options/linkIcon``) and the first word of its text, which stay on one line, as a browser can break a line after an image, like an icon at the end of a line and the name of the app on the next line.
 	*/
 	case linkIcon
+
+	/**
+	The space between a word and a link with an icon after it, which is wider than other spaces, so the icon does not touch the word.
+	*/
+	case linkIconSpace
 
 	/**
 	A link that is a small tag, like “Guide” for `<guide:find-screenshots-mac>` after a feature (``MarkdownDocument/Options/linkTags``).
@@ -348,19 +353,22 @@ extension MarkdownTheme {
 	- Parameter title: The title, which is the title of the kind by default, like “Note”.
 	*/
 	public func alert(_ kind: MarkdownAlert, title: String? = nil, content: HTMLFragment) -> HTMLFragment {
-		HTMLFragment(rawValue: #"<div\#(classAttribute(.alert(kind))) dir="auto"><p\#(classAttribute(.alertTitle)) dir="auto"><svg\#(classAttribute(.alertIcon)) viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="\#(kind.iconPath)"></path></svg>\#((title ?? kind.title).escapedForHTML)</p>\#(content)</div>"#)
+		HTMLFragment(rawValue: #"<div\#(classAttribute(.alert(kind))) dir="auto"><p\#(classAttribute(.alertTitle)) dir="auto"><svg\#(classAttribute(.alertIcon)) viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">\#(kind.iconShapes)</svg>\#((title ?? kind.title).escapedForHTML)</p>\#(content)</div>"#)
 	}
 
 	/**
 	A keyboard shortcut as one `<kbd>` per key, with a `+` between them that screen readers skip, like GitHub. A shortcut of more than one key is in another `<kbd>`, which HTML defines as a key combination. Keys are not translated, as they are the names on the keyboard. A modifier key has the class of its modifier (``MarkdownElement/modifierKey(_:)``).
+
+	The outer `<kbd>` has the names of the keys as its tooltip (``Swift/Array/spokenName``), like “Shift+Command+Delete” for `Shift+Command+⌫`, so a reader who does not know a glyph finds its name. It is only an attribute, so it is not in a copy of the text.
 	*/
 	private func keyboardShortcutHTML(_ keys: [KeyboardKey]) -> String {
-		// A single key is not in a key combination, so the key itself is not translated.
-		let translateAttribute = keys.count > 1 ? "" : #" translate="no""#
+		let shortcutAttributes = #" title="\#(keys.spokenName.escapedForHTML)" translate="no""#
+		// A single key is not in a key combination, so the key itself is the shortcut.
+		let keyAttributes = keys.count > 1 ? "" : shortcutAttributes
 
 		let keysHTML = keys.map { key in
 			let classes = key.modifier.map { classAttribute(.modifierKey($0)) } ?? ""
-			return "<kbd\(classes)\(translateAttribute)>\(key.html)</kbd>"
+			return "<kbd\(classes)\(keyAttributes)>\(key.html)</kbd>"
 		}
 
 		guard keys.count > 1 else {
@@ -368,7 +376,14 @@ extension MarkdownTheme {
 		}
 
 		let combinedKeysHTML = keysHTML.joined(separator: #"<span\#(classAttribute(.keySeparator)) aria-hidden="true">+</span>"#)
-		return #"<kbd\#(classAttribute(.keyboardShortcut)) translate="no">\#(combinedKeysHTML)</kbd>"#
+		return #"<kbd\#(classAttribute(.keyboardShortcut))\#(shortcutAttributes)>\#(combinedKeysHTML)</kbd>"#
+	}
+
+	/**
+	A keyboard shortcut, like `Shift+Command+⌫`, with one key cap per key, like `++Shift+Command+⌫++` in Markdown, for a component that shows a shortcut. The keys are not checked, so get the shortcut from content that the build checks.
+	*/
+	public func keyboardShortcut(_ shortcut: String) -> HTMLFragment {
+		keyboardShortcut(KeyboardKey.keys(of: shortcut))
 	}
 
 	/**
@@ -477,7 +492,7 @@ extension MarkdownTheme {
 	/**
 	A link to the section, with a link icon, or a check icon after the script copied the URL (`data-copy-link`). The icons are in the styles, so a page with many headings has no copies of them. Its name has the text of the heading, so each link in a list of the links of the page has its own name.
 	*/
-	func headingAnchor(for heading: Heading) -> HTMLFragment {
+	public func headingAnchor(for heading: Heading) -> HTMLFragment {
 		HTMLFragment(rawValue: ##"<a href="\##(LinkDestination.fragment(heading.id).description.escapedForHTML)"\##(classAttribute(.headingAnchor)) data-copy-link="" aria-label="\##("Copy link to section: \(heading.text)".escapedForHTML)"></a>"##)
 	}
 

@@ -10,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	Click [Text Lens](/text-lens) in the menu bar, choose “Capture”, and drag over the QR code or the barcode. Its content, like a link, is copied. [Without an app](#without-an-app), point the camera of your iPhone at the code, as a Mac has no camera app that scans QR codes.
+	Click [Text Lens](/text-lens) in the menu bar, choose “Capture”, and drag over the QR code or the barcode. Its content, like a link, is copied. [Without an app](#without-an-app), point the camera of your iPhone at the code, or ++Control++-click a QR code on a web page in Safari.
 }
 
 ## With Text Lens
@@ -28,7 +28,9 @@ Text Lens also reads barcodes, and the text around the code in the same capture.
 
 ## Without an app
 
-A Mac has no camera app that scans QR codes, like the Camera app on your iPhone. To open a QR code that is on your Mac screen, scan it with your iPhone:
+For a QR code on a web page, ++Control++-click the code in Safari. When Safari finds a link in it, the menu can open the link.
+
+For a QR code in another app, scan the screen with your iPhone:
 
 @Steps {
 1. Open the Camera app on your iPhone.

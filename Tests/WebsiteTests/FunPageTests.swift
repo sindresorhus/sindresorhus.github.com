@@ -482,6 +482,20 @@ struct FunPageTests {
 		#expect(tiedScale.countText(of: .fourth) == nil)
 	}
 
+	@Test(arguments: [
+		(count: 0, ranks: [Int]()),
+		(count: 1, ranks: [1, 1, 1]),
+		(count: 4, ranks: [1, 2, 3]),
+		(count: 5, ranks: [2, 3, 4]),
+		(count: 6, ranks: [2, 3, 5]),
+		(count: 7, ranks: [2, 4, 6]),
+	])
+	func `contribution quartiles round ranks up to the next observation`(count: Int, ranks: [Int]) throws {
+		let days = (0...count).map { #"{"date":"2026-01-0\#($0 + 1)","contributionCount":\#($0)}"# }.joined(separator: ",")
+		let calendar = try ContributionCalendar(json: #"{"totalContributions":0,"weeks":[{"contributionDays":[\#(days)]}]}"#)
+		#expect(ContributionScale(days: calendar.days).upperBounds == ranks)
+	}
+
 	@Test
 	func `the longest streak goes on from one year to the next, and the busiest day and weekday are of all the years`() throws {
 		func year(_ year: Int, days: [(date: String, count: Int)]) throws -> ContributionYear {

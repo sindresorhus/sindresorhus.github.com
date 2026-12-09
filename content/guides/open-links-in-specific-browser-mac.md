@@ -24,7 +24,7 @@ Browserosaurus, the free open-source browser picker, is discontinued. Its reposi
 1. Open [Velja](/velja), click “Continue”, and then “Get Started”. Velja works by being the default browser, so it asks to become it.
 1. Choose the browser for most links in “Primary Browser” in the menu bar menu.
 1. Open the settings, go to “Rules”, click “Add Rule”, and give the rule a name.
-1. Choose the browser in “Open in”. For a browser with profiles, like Chrome, you can choose the profile. [How to open links in a Chrome profile.](guide:open-links-in-chrome-profile-mac)
+1. Choose the browser in “Open in”. For a browser with profiles, like Chrome, you can choose the profile. <guide:open-links-in-chrome-profile-mac>
 1. Click the plus button next to “URL Matchers”, keep “Domain”, and type the domain, like `meet.google.com`.
 1. Click “Save”.
 }

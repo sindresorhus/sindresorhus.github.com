@@ -108,10 +108,7 @@ extension ProseStyles {
 				// Opaque, so the answer does not show through it: the fill of the section, over the fill of a box around it, like a box of tips, over the page. The fill under the pointer is a layer too, as the background color is below the layers.
 				.backgroundImage(.fill(sectionFill.value), .fill(alertFill.value(default: .transparent)), .fill(.pageBackground))
 				// The edge of the section, which the opaque fill would cover, so it also has a line below the question, which keeps it apart from the answer that scrolls under it. Not inherited from the section, as Chrome gives a summary the values of the slot of its `details`, not of the `details` itself.
-				.shadow(.edge(.cardEdge), .cardTopLight)
-				.media(.moreContrast) {
-					$0.shadow(.edge(.separator))
-				}
+				.cardEdge()
 				// Where the section is as wide as the screen, the edges of the section, which the opaque fill would cover, with the line below.
 				.inFullWidthGroup {
 					$0.screenWideCardEdges()
@@ -152,15 +149,8 @@ extension ProseStyles {
 			$0
 				.content("")
 				.frame(size: .rootEm(1.25))
-				.background(.secondaryText)
-				.maskImage(Self.chevronMask)
+				.maskedIcon(Self.chevronMask, color: .secondaryText, forcedColor: .canvasText)
 				.transition(.rotationEffect, timing: .disclosure)
-				// Forced colors would paint the background, which is the chevron, in the color of the page.
-				.media(.forcedColors) {
-					$0
-						.forcedColorAdjust(.none)
-						.background(.canvasText)
-				}
 		}
 		.nested("details:open > * > &::after") {
 			$0.rotationEffect(.degrees(90))
@@ -179,8 +169,12 @@ extension ProseStyles {
 	static let collapsibleContentStyle = Style()
 		.padding(top: .rootEm(0.625), horizontal: .pageGutter, bottom: .rootEm(1.25))
 		.trimmingChildMargins()
-		// The answer is already a box, so a code block or an alert in it stays inside its padding, and does not hang into the space at the sides of the text (``Style/widerThanProse()``), which here is the edge of the answer.
-		.children("\(CodeBlock.Styles.root.selector), \(ProseStyles.alert.selector)") {
+		// The answer is already a box, so a code block, a table, or an alert in it stays inside its padding, and does not hang into the space at the sides of the text (``Style/widerThanProse()``), which here is the edge of the answer.
+		.children("\(CodeBlock.Styles.root.selector), \(ProseStyles.tableContainer.selector), \(ProseStyles.alert.selector)") {
+			$0.margin(.horizontal, .zero)
+		}
+		// Also a code block in a list or in steps.
+		.children("* \(CodeBlock.Styles.root.selector)") {
 			$0.margin(.horizontal, .zero)
 		}
 
@@ -206,16 +200,10 @@ extension ProseStyles {
 				.frame(size: .rootEm(1.25))
 				.flexShrink(0)
 				.margin(.trailing, .rootEm(-0.26))
-				.background(.currentColor)
-				.maskImage(Self.arrowMask)
-				// Forced colors would paint the background, which is the arrow, in the color of the page, so it has the color of links there.
-				.media(.forcedColors) {
-					$0
-						.forcedColorAdjust(.none)
-						.background(.linkText)
-				}
+				.maskedIcon(Self.arrowMask, color: .currentColor, forcedColor: .linkText)
 		}
-		.hoverFill(.card, color: .primaryText)
+		// The tint of the questions above it, as the gray of a card is almost the gray that the row already has.
+		.hoverFill(.cardHover, color: .primaryText)
 
 	static let anchoredHeadingStyle = Style()
 		.position(.relative)
@@ -279,6 +267,12 @@ extension ProseStyles {
 		.below(.proseWithGutters) {
 			$0.leading(.pixels(-24))
 		}
+		// Before the icon of a heading above steps, which hangs into the space at the side of the text.
+		.from(.proseWithHangingSteps) {
+			$0.directlyInside("\(ProseStyles.root.selector) > :has(> \(AppIcon.Styles.root.selector))") {
+				$0.leading(.length(-StepListStyles.indent - .pixels(28)))
+			}
+		}
 		.opacity(0)
 		.color(.secondaryText)
 		.allowsHitTesting(false)
@@ -298,14 +292,7 @@ extension ProseStyles {
 			$0
 				.content("")
 				.frame(size: .pixels(16))
-				.background(.currentColor)
-				.maskImage(.url(#path("/assets/link.svg")))
-				// Forced colors would paint the background, which is the icon, in the color of the page, so it has the color of links there.
-				.media(.forcedColors) {
-					$0
-						.forcedColorAdjust(.none)
-						.background(.linkText)
-				}
+				.maskedIcon(.url(#path("/assets/link.svg")), color: .currentColor, forcedColor: .linkText)
 		}
 		.media(.hover) {
 			$0
@@ -418,7 +405,7 @@ extension Style {
 	}
 
 	/**
-	Square corners on small screens in a group of sections, which is full width there (``ProseStyles/collapsibleSectionsStyle``), for the sections, their summaries, and the link to more questions. A section alone, like a `@Details` in a box of tips, keeps its round corners.
+	Square corners on small screens where a section is full width (``inFullWidthGroup(_:)``), for the sections, their summaries, and the link to more questions. A section in a box, like a `@Details` in a box of tips, keeps its round corners.
 	*/
 	fileprivate func squareInFullWidthGroup() -> Self {
 		inFullWidthGroup {
@@ -427,11 +414,14 @@ extension Style {
 	}
 
 	/**
-	Styles the element on small screens in a group of sections, which is full width there (``ProseStyles/collapsibleSectionsStyle``).
+	Styles the element on small screens in a group of sections (``ProseStyles/collapsibleSectionsStyle``), and in a section directly in the prose, like `@Details` (``ProseStyles/typography``), which are full width there.
 	*/
 	fileprivate func inFullWidthGroup(_ content: (Self) -> Self) -> Self {
 		below(.smallTablet) {
-			$0.inside(ProseStyles.collapsibleSections.selector, content)
+			$0
+				.inside(ProseStyles.collapsibleSections.selector, content)
+				// The section itself, and its summary.
+				.directlyInside("\(ProseStyles.root.selector), \(ProseStyles.root.selector) > details", content)
 		}
 	}
 }
@@ -447,5 +437,20 @@ extension CSSImage {
 	*/
 	fileprivate static func fill(_ color: Color) -> Self {
 		linearGradient(.toBottom, color, color)
+	}
+}
+
+extension Style {
+	/**
+	An icon as the background in the shape of the mask. Forced colors would paint the background, which is the icon, in the color of the page, so it has its own color there, like the color of links for the icon of a link.
+	*/
+	fileprivate func maskedIcon(_ mask: CSSImage, color: Color, forcedColor: Color) -> Self {
+		background(color)
+			.maskImage(mask)
+			.media(.forcedColors) {
+				$0
+					.forcedColorAdjust(.none)
+					.background(forcedColor)
+			}
 	}
 }

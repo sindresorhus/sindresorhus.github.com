@@ -37,7 +37,7 @@ struct ShareButton: ScriptedElement {
 }
 
 /**
-A page to share with the share sheet of the browser, like an app on the App Store. The elements that share it, ``ShareButton`` and ``OverflowMenu``, have it in their attributes, which their scripts read with `sharedPage(element)` of `dom.js`.
+A page to share with the share sheet of the browser, like the page of an app. The elements that share it, ``ShareButton`` and ``OverflowMenu``, have it in their attributes, which their scripts read with `sharedPage(element)` of `dom.js`.
 */
 struct SharedPage {
 	let title: String

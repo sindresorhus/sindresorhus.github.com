@@ -1,6 +1,6 @@
 ---
 title: 'The Micro-Benchmark Fallacy'
-description: 'It’s a trap.'
+description: 'Why micro-benchmarks mislead: they time a small piece of code outside a real app. Profile your app in real use instead.'
 publicationDate: 2024-08-13
 tags: [
 	'programming'

@@ -16,18 +16,16 @@ struct HTMLRenderer: MarkupWalker {
 		headingRecords.filter(\.isPublished).map(\.heading)
 	}
 
-	private var currentHeadingIndex: Int? {
-		headingRecords.lastIndex(where: \.isPublished)
-	}
+	private var currentHeadingIndex: Int?
 
 	private var currentHeading: Heading? {
 		currentHeadingIndex.map { headingRecords[$0].heading }
 	}
 
 	/**
-	The names of the block directives below the last heading, so only the first directive of each name gets the ID of the heading (``MarkdownDocument/Options/BlockDirectiveRenderer/Context/headingID``).
+	The names of the block directives by heading index, so only the first directive of each name gets the ID of the heading (``MarkdownDocument/Options/BlockDirectiveRenderer/Context/heading``).
 	*/
-	private var directiveNamesBelowHeading = Set<String>()
+	private var directiveNamesByHeading = [Int: Set<String>]()
 
 	/**
 	The numbers of the GitHub-style footnotes, by ID, in the order of their first reference. The parser reads the references (`[^id]`) and the definitions (`[^id]: Text`), like GitHub, and the renderer numbers the references, and shows each definition in a popover, which its numbered reference opens. Unreferenced definitions are dropped.
@@ -38,11 +36,6 @@ struct HTMLRenderer: MarkupWalker {
 	A reference to a footnote, like `[^note]`, with the ID. The parser turns a reference with a definition into a ``FootnoteReference``, so one in the text has no definition.
 	*/
 	nonisolated(unsafe) private static let footnoteReferencePattern = /\[\^([^\]\s]+)\]/
-
-	/**
-	The start tag of a raw collapsible section, like `<details>` or `<summary class="a">`.
-	*/
-	nonisolated(unsafe) private static let collapsibleSectionTag = /(?i)<(?:details|summary)(?=[\s>\/])/
 
 	/**
 	The popovers of the footnotes and the inline notes, which the document adds at the end, as they can have paragraphs, which a paragraph cannot contain.
@@ -482,7 +475,7 @@ struct HTMLRenderer: MarkupWalker {
 			line: line(of: heading)
 		)
 		headingRecords.append((recorded, isPublished: true))
-		directiveNamesBelowHeading = []
+		currentHeadingIndex = headingRecords.count - 1
 		return recorded
 	}
 
@@ -649,9 +642,17 @@ struct HTMLRenderer: MarkupWalker {
 			style == .extended,
 			let lines = sourceLines(of: codeBlock),
 			let firstLine = lines.first,
-			let opening = firstLine.fenceRun,
+			// The parser gives the column after a container prefix, including an opening list marker.
+			let column = codeBlock.range?.lowerBound.column
+		else {
+			return
+		}
+
+		let openingLine = String(decoding: firstLine.utf8.dropFirst(column - 1), as: UTF8.self)[...]
+		guard
+			let opening = openingLine.fenceRun,
 			// Indented code that starts with a fence has the fence as its first line of code.
-			codeBlock.code.split(separator: "\n", omittingEmptySubsequences: false).first != firstLine.blockContent
+			codeBlock.code.split(separator: "\n", omittingEmptySubsequences: false).first != openingLine.blockContent
 		else {
 			return
 		}
@@ -674,24 +675,17 @@ struct HTMLRenderer: MarkupWalker {
 	}
 
 	mutating func visitHTMLBlock(_ htmlBlock: HTMLBlock) {
+		let source = HTMLFragment(rawValue: htmlBlock.rawHTML)
+		let comments = source.comments
+
 		if style == .extended {
-			readDirectives(in: htmlBlock)
+			readDirectives(in: htmlBlock, comments: comments)
 		}
 
-		// A comment that is not closed before the next comment hides all the text between them, as Markdown ends both at the `-->` of the next one.
-		for (commentLine, otherCommentLine) in htmlBlock.rawHTML.unclosedHTMLComments {
-			let otherComment = line(of: htmlBlock).map { "the comment at line \($0.offset(by: otherCommentLine))" } ?? "the next comment"
-			reportProblem("The HTML comment is not closed before \(otherComment). End it with `-->`.", line: line(of: htmlBlock)?.offset(by: commentLine))
-		}
+		reportUnclosedComments(comments, in: htmlBlock)
 
 		// Comments are notes for the author, like drafts and heading directives, so they are not published.
-		var rawHTML = htmlBlock.rawHTML.removingHTMLComments
-
-		// An unclosed comment would hide the rest of the page in the browser, including the footer of the site.
-		if let commentStart = rawHTML.firstRange(of: "<!--") {
-			reportProblem("The HTML comment is not closed. End it with `-->`.", line: line(of: htmlBlock))
-			rawHTML = String(rawHTML[..<commentStart.lowerBound])
-		}
+		var rawHTML = source.removingComments(comments)
 
 		guard !rawHTML.allSatisfy(\.isWhitespace) else {
 			return
@@ -699,7 +693,7 @@ struct HTMLRenderer: MarkupWalker {
 
 		reportRawCollapsibleSection(in: rawHTML, line: line(of: htmlBlock))
 
-		// The `<kbd>` elements of raw HTML are split into keys too. Like the HTML, they are not parsed, so a regex finds them.
+		// The `<kbd>` elements of raw HTML are split into keys too. The tag scanner distinguishes them from literal text.
 		if style == .extended {
 			rawHTML = resolvingRawLinks(in: rawHTML, of: htmlBlock).separatingKeyboardKeys(theme: theme)
 		}
@@ -709,12 +703,32 @@ struct HTMLRenderer: MarkupWalker {
 
 		if
 			style == .extended,
-			trimmedHTML.hasPrefix("<table>") || trimmedHTML.hasPrefix("<table "),
-			trimmedHTML.hasSuffix("</table>")
+			trimmedHTML.wholeMatch(of: Self.rawTable) != nil
 		{
 			html += theme.tableContainer(label: tableLabel(), table: HTMLFragment(rawValue: rawHTML)).rawValue + "\n"
 		} else {
 			html += style == .releaseNotes ? rawHTML.escapedForHTML : rawHTML
+		}
+	}
+
+	// HTML tag names are case-insensitive, and whitespace can separate the name from attributes or the final angle bracket.
+	nonisolated(unsafe) private static let rawTable = /(?is)<table(?=[\t\n\f\r >]).*<\/table[\t\n\f\r ]*>/.matchingSemantics(.unicodeScalar)
+
+	/**
+	Reports a comment that hides the rest of the page, including the footer, or hides all the text up to the next comment's closing marker.
+	*/
+	private mutating func reportUnclosedComments(_ comments: [Substring], in block: HTMLBlock) {
+		let scalars = block.rawHTML.unicodeScalars
+		let firstLine = line(of: block)
+		for comment in comments {
+			let commentLine = firstLine?.offset(by: scalars[..<comment.startIndex].count { $0 == "\n" })
+			if !comment.unicodeScalars.suffix(3).elementsEqual("-->".unicodeScalars) {
+				reportProblem("The HTML comment is not closed. End it with `-->`.", line: commentLine)
+			} else if let next = comment.unicodeScalars.dropFirst(4).firstRange(of: "<!--".unicodeScalars) {
+				// Markdown ends both comments at the next `-->`, so the text between them is lost.
+				let otherComment = firstLine.map { "the comment at line \($0.offset(by: scalars[..<next.lowerBound].count { $0 == "\n" }))" } ?? "the next comment"
+				reportProblem("The HTML comment is not closed before \(otherComment). End it with `-->`.", line: commentLine)
+			}
 		}
 	}
 
@@ -1156,6 +1170,12 @@ struct HTMLRenderer: MarkupWalker {
 			let icon = options.linkIcon?(resolved),
 			shownLinkIcons.insert(icon).inserted || link.startsDescribedListItem
 		{
+			// The space before the link is wider, so the icon does not touch the word before it. It is not a margin of the icon, as a space goes away at the start and the end of a line, so an icon that starts a line is at the edge of the text.
+			if html.hasSuffix(" ") {
+				html.removeLast()
+				html += "<span\(theme.classAttribute(.linkIconSpace))> </span>"
+			}
+
 			contentHTML = HTMLFragment(rawValue: "<span\(theme.classAttribute(.linkIcon))>\(icon)\(firstWord)</span>\(contentHTML.rawValue.dropFirst(firstWord.count))")
 		}
 
@@ -1339,11 +1359,21 @@ struct HTMLRenderer: MarkupWalker {
 	}
 
 	mutating func visitBlockDirective(_ blockDirective: BlockDirective) {
-		// Without its `}`, a directive takes the rest of the document as its content, and the range of the parser ends at its first line.
+		let enclosingHeadingIndex = currentHeadingIndex
+		defer {
+			// A heading in the directive applies to its own blocks. The siblings below the directive still belong to the outer heading.
+			currentHeadingIndex = enclosingHeadingIndex
+		}
+
+		let source = sourceLines(of: blockDirective)
+		let hasClosingBrace = source?.last?.trimmingCharacters(in: .whitespaces).hasSuffix("}") == true
+
+		// Without its `}`, a directive takes the rest of the document as its content, and the range of the parser ends just after the opening brace.
 		if
-			let lines = sourceLines(of: blockDirective),
-			lines.first?.trimmingCharacters(in: .whitespaces).hasSuffix("{") == true,
-			lines.last?.trimmingCharacters(in: .whitespaces).hasSuffix("}") == false
+			!hasClosingBrace,
+			let upperBound = blockDirective.range?.upperBound,
+			let lastLine = source?.last,
+			lastLine.utf8.prefix(upperBound.column - 1).last == UInt8(ascii: "{")
 		{
 			reportProblem("The block directive `@\(blockDirective.name)` that starts here has no closing `}`, so the rest of the file is its content.", line: line(of: blockDirective))
 		}
@@ -1367,7 +1397,7 @@ struct HTMLRenderer: MarkupWalker {
 			return
 		}
 
-		if let mistake = blockDirective.contentMistake(for: renderer.content) {
+		if let mistake = blockDirective.contentMistake(for: renderer.content, hasClosingBrace: hasClosingBrace) {
 			reportProblem("`@\(blockDirective.name)` \(mistake)", line: line(of: blockDirective))
 			descendInto(blockDirective)
 			return
@@ -1376,7 +1406,7 @@ struct HTMLRenderer: MarkupWalker {
 		// swift-markdown removes the indentation of the first line of the content from each line, so in an indented list, a nested list becomes part of the outer list, which is one list, so the rule above does not find it. Compared with the line of the directive, so an indented directive can keep the same indentation for its content.
 		if
 			[.orderedList, .unorderedList].contains(renderer.content),
-			let directiveLine = sourceLines(of: blockDirective)?.first,
+			let directiveLine = source?.first,
 			let firstBlock = blockDirective.visibleBlockChildren.first,
 			let contentLine = sourceLines(of: firstBlock)?.first,
 			contentLine.prefix(while: \.isWhitespace).count > directiveLine.prefix(while: \.isWhitespace).count
@@ -1420,15 +1450,32 @@ struct HTMLRenderer: MarkupWalker {
 			return
 		}
 
-		let headingID = directiveNamesBelowHeading.insert(blockDirective.name).inserted ? currentHeading?.id : nil
+		let heading: Heading?
+		if
+			let enclosingHeadingIndex,
+			directiveNamesByHeading[enclosingHeadingIndex, default: []].insert(blockDirective.name).inserted
+		{
+			heading = headingRecords[enclosingHeadingIndex].heading
+		} else {
+			heading = nil
+		}
 		let iconsBeforeContent = shownLinkIcons
+
+		if renderer.hasOwnLinkIcons {
+			shownLinkIcons = []
+		}
+
 		let contentHTML = capturingHTML { $0.visitBlocks(content) }
 
 		do {
-			let directiveHTML = try render(arguments, contentHTML, .init(documentOptions: options, headingID: headingID))
+			let directiveHTML = try render(arguments, contentHTML, .init(documentOptions: options, heading: heading))
 
-			// An icon that the wrapper leaves out is not on the page, so the next link with the icon gets it.
-			shownLinkIcons = iconsBeforeContent.union(shownLinkIcons.subtracting(iconsBeforeContent).filter { directiveHTML.rawValue.contains($0.rawValue) })
+			if renderer.hasOwnLinkIcons {
+				shownLinkIcons = iconsBeforeContent
+			} else {
+				// An icon that the wrapper leaves out is not on the page, so the next link with the icon gets it.
+				shownLinkIcons = iconsBeforeContent.union(shownLinkIcons.subtracting(iconsBeforeContent).filter { directiveHTML.rawValue.contains($0.rawValue) })
+			}
 
 			// The links that the directive renders from its arguments, like the icon of `@TinyApp`, are at its line, so a broken one names it. The content has recorded its own links.
 			var childLinks = Dictionary(contentHTML.linkAttributes.map { ($0.value, 1) }, uniquingKeysWith: +)
@@ -1520,13 +1567,13 @@ struct HTMLRenderer: MarkupWalker {
 	}
 
 	/**
-	Raw `<details>` and `<summary>` do not get the look of the collapsible sections of the site, so they are a problem when the options have a `Details` block directive.
+	Raw collapsible start tags, like `<details>` or `<summary class="a">`, do not get the look of the collapsible sections of the site. Report them when the options have a `Details` block directive.
 	*/
 	private mutating func reportRawCollapsibleSection(in rawHTML: String, line: SourceLocation.Line?) {
 		guard
 			style == .extended,
 			options.blockDirectives["Details"] != nil,
-			rawHTML.contains(Self.collapsibleSectionTag)
+			HTMLFragment(rawValue: rawHTML).startTags.contains(where: { $0.name == "details" || $0.name == "summary" })
 		else {
 			return
 		}
@@ -1546,14 +1593,14 @@ struct HTMLRenderer: MarkupWalker {
 		line: SourceLocation.Line?
 	) -> HTMLFragment {
 		let keys = KeyboardKey.keys(of: shortcut)
-		let modifiers = keys.compactMap(\.modifier)
+		let modifiers = keys.filter(\.isShortcutModifier)
 		let orderedKeys = keys.inAppleOrder
-		let orderedModifiers = orderedKeys.compactMap(\.modifier)
+		let orderedModifiers = orderedKeys.filter(\.isShortcutModifier)
 
 		if let repeatedModifier = modifiers.first(where: { modifier in modifiers.count { $0 == modifier } > 1 }) {
-			reportProblem("The keyboard shortcut `\(shortcut)` has \(repeatedModifier.rawValue) twice.", line: line)
-		} else if modifiers != orderedModifiers {
-			reportProblem("The modifiers of the keyboard shortcut `\(shortcut)` must be in the order of Apple: \(orderedModifiers.map(\.rawValue).joined(separator: ", ")), like `\(orderedKeys.map(\.name).joined(separator: "+"))`.", line: line)
+			reportProblem("The keyboard shortcut `\(shortcut)` has \(repeatedModifier.name) twice.", line: line)
+		} else if keys != orderedKeys {
+			reportProblem("The modifiers of the keyboard shortcut `\(shortcut)` must be in the order of Apple: \(orderedModifiers.map(\.name).joined(separator: ", ")), like `\(orderedKeys.map(\.name).joined(separator: "+"))`.", line: line)
 		}
 
 		return theme.keyboardShortcut(keys, openingPunctuation: openingPunctuation, punctuation: punctuation)
@@ -1582,11 +1629,11 @@ struct HTMLRenderer: MarkupWalker {
 			return
 		}
 
-		guard !rawHTML.hasPrefix("<!--") else {
+		guard !rawHTML.unicodeScalars.starts(with: "<!--".unicodeScalars) else {
 			// A directive inside a line would silently do nothing, as it belongs on its own line below the heading.
 			if
 				style == .extended,
-				let comment = DirectiveComment(line: rawHTML[...])
+				let comment = DirectiveComment(comment: rawHTML[...], line: rawHTML[...])
 			{
 				reportProblem(comment.misplacedMessage, line: line(of: inlineHTML))
 			}
@@ -1724,8 +1771,8 @@ struct HTMLRenderer: MarkupWalker {
 	/**
 	Adds the values of the directive comments in the block to the heading above it. Unknown directives, invalid values, and directives that are not directly below a heading are problems.
 	*/
-	private mutating func readDirectives(in htmlBlock: HTMLBlock) {
-		let (comments, isOnlyDirectives) = htmlBlock.parsedDirectiveComments
+	private mutating func readDirectives(in htmlBlock: HTMLBlock, comments: [Substring]) {
+		let (comments, isOnlyDirectives) = htmlBlock.parsedDirectiveComments(in: comments)
 
 		guard comments.contains(where: { $0 != nil }) else {
 			return
@@ -1889,18 +1936,20 @@ extension Markdown.Heading {
 	The plain text and the trailing `{#custom-id}`, or `nil` for a heading without one.
 	*/
 	fileprivate var titleAndCustomID: (title: String, customID: CustomID?) {
-		let text = plainText(includingImageDescriptions: false)
-
 		// Only in text, like when rendering, as code like `` `{#id}` `` is shown as written.
 		guard
-			text.contains("{#"),
+			childCount > 0,
 			let lastText = child(at: childCount - 1) as? Text,
-			let match = lastText.plainString.firstMatch(of: String.customHeadingID)
+			lastText.string.contains("{#"),
+			let match = lastText.string.firstMatch(of: String.customHeadingID)
 		else {
-			return (text.trimmingCharacters(in: .whitespaces), nil)
+			return (plainText(includingImageDescriptions: false).trimmingCharacters(in: .whitespaces), nil)
 		}
 
-		let title = text.dropLast(match.0.count).trimmingCharacters(in: .whitespaces)
+		// Strip the authored ID before applying prose transformations, so keyboard syntax cannot turn an invalid ID into a valid one.
+		let prefix = children.dropLast().map { $0.plainText(includingImageDescriptions: false) }.joined()
+		let tail = Text(String(lastText.string[..<match.range.lowerBound])).plainString
+		let title = (prefix + tail).trimmingCharacters(in: .whitespaces)
 		let id = match.1
 
 		guard id.wholeMatch(of: String.customHeadingIDCharacters) != nil else {
@@ -1925,26 +1974,9 @@ extension String {
 	The HTML without `<!-- … -->` comments.
 	*/
 	public var removingHTMLComments: String {
-		contains("<!--") ? replacing(Self.htmlComment, with: "") : self
+		let fragment = HTMLFragment(rawValue: self)
+		return fragment.removingComments(fragment.comments)
 	}
-
-	/**
-	The comments that have another `<!--` in them, like `<!-- Draft` before `<!-- Note -->`, as the author forgot to close them. Each is the line of the comment and the line of the other `<!--`, as offsets from the first line of the HTML.
-	*/
-	fileprivate var unclosedHTMLComments: [(commentLine: Int, otherCommentLine: Int)] {
-		matches(of: Self.htmlComment).compactMap { comment in
-			guard let otherComment = comment.output.dropFirst(4).firstRange(of: "<!--") else {
-				return nil
-			}
-
-			return (self[..<comment.range.lowerBound].count(where: \.isNewline), self[..<otherComment.lowerBound].count(where: \.isNewline))
-		}
-	}
-
-	/**
-	An HTML comment, like `<!-- Draft -->`.
-	*/
-	nonisolated(unsafe) private static let htmlComment = /(?s)<!--.*?-->/
 
 	/**
 	A custom heading ID at the end of a heading, like ` {#install}`, with any text between the braces, so an invalid ID is found too, like `{#with gifski}`.
@@ -1999,16 +2031,22 @@ extension Link {
 
 extension String {
 	/**
-	The HTML with each `<kbd>` that contains `+` split into one `<kbd>` per key, like a shortcut in the Markdown, for raw HTML, which is not parsed. Limitation: only the escapes of ``Swift/String/decodingHTMLEscapes`` are decoded, so another entity in a key, like `&nbsp;`, is shown as written. Write the shortcut in Markdown instead, like `++Command+K++`.
+	The raw HTML with each plain `<kbd>` that contains `+` split into one `<kbd>` per key, like a shortcut in Markdown. Limitation: only the escapes of ``Swift/String/decodingHTMLEscapes`` are decoded, so another entity in a key, like `&nbsp;`, is shown as written. Write the shortcut in Markdown instead, like `++Command+K++`.
 	*/
 	fileprivate func separatingKeyboardKeys(theme: MarkdownTheme) -> String {
 		guard contains("<kbd>") else {
 			return self
 		}
 
+		let starts = Set(HTMLFragment(rawValue: self).startTags.lazy.filter { $0.name == "kbd" }.map(\.startIndex))
+
 		return replacing(Self.keyboardShortcutElement) { match in
+			guard starts.contains(match.range.lowerBound) else {
+				return String(match.0)
+			}
+
 			// The text is HTML, so its escapes are decoded first, as each key escapes its name again.
-			theme.keyboardShortcut(KeyboardKey.keys(of: String(match.1).decodingHTMLEscapes)).rawValue
+			return theme.keyboardShortcut(KeyboardKey.keys(of: String(match.1).decodingHTMLEscapes)).rawValue
 		}
 	}
 
@@ -2116,19 +2154,17 @@ extension BlockDirective {
 	/**
 	What is wrong with the content for the rule of the directive, like “must contain one numbered list, and it has 3 blocks”, or `nil` when it follows the rule. HTML comments do not count, as the page does not show them, so a directive with braces and only a comment has no content.
 	*/
-	fileprivate func contentMistake(for rule: MarkdownDocument.Options.BlockDirectiveRenderer.Content) -> String? {
+	fileprivate func contentMistake(for rule: MarkdownDocument.Options.BlockDirectiveRenderer.Content, hasClosingBrace: Bool) -> String? {
 		let blocks = visibleBlockChildren
 		let expected: String
 		let isExpected: (any BlockMarkup) -> Bool
 
 		switch rule {
 		case .blocks:
-			// An empty directive is a lost edit, like a deleted list. A directive without braces, like `@SocialLinks`, is on one line, so it is fine without content. Limitation: the parser does not keep the braces, so empty braces on the line of the directive, like `@Tips {}`, are not found, and neither are the empty braces of a directive whose arguments span lines, as its `)` can end it too.
+			// An empty directive is a lost edit, like a deleted list. A directive without braces, like `@SocialLinks`, is fine without content. The parser does not keep the braces, so read the source when it is available. Without it, a range that extends past the arguments still identifies a multiline body.
 			guard
 				blocks.isEmpty,
-				let range,
-				argumentText.segments.allSatisfy({ $0.range?.lowerBound.line == range.lowerBound.line }),
-				range.upperBound.line > range.lowerBound.line
+				hasClosingBrace || hasMultilineBody
 			else {
 				return nil
 			}
@@ -2171,6 +2207,19 @@ extension BlockDirective {
 
 		return "must contain \(expected), and it has \(kind)."
 	}
+
+	/**
+	Whether the directive's source range ends after its name and arguments.
+	*/
+	private var hasMultilineBody: Bool {
+		guard let range else {
+			return false
+		}
+
+		let lastArgumentLine = argumentText.segments.last?.range?.upperBound.line ?? range.lowerBound.line
+		return range.upperBound.line > lastArgumentLine
+			&& argumentText.segments.allSatisfy { $0.range?.lowerBound.line == range.lowerBound.line }
+	}
 }
 
 extension Substring {
@@ -2202,15 +2251,15 @@ extension Substring {
 	The text of the cells of a table row, like `["A", "B"]` for `| A | B |`, split at each `|` that is not escaped, after the `>` of a block quote.
 	*/
 	fileprivate var tableRowCells: [String] {
-		var row = blockContent.trimmingCharacters(in: .whitespaces)[...]
+		var row = blockContent.trimmingCharacters(in: .whitespaces).unicodeScalars[...]
 
-		if row.hasPrefix("|") {
+		if row.first == "|" {
 			row = row.dropFirst()
 		}
 
 		if
-			row.hasSuffix("|"),
-			!row.hasSuffix("\\|")
+			row.last == "|",
+			row.dropLast().last != "\\"
 		{
 			row = row.dropLast()
 		}
@@ -2218,17 +2267,18 @@ extension Substring {
 		var cells = [""]
 		var isEscaped = false
 
-		for character in row {
+		for scalar in row {
 			if
-				character == "|",
+				scalar == "|",
 				!isEscaped
 			{
 				cells.append("")
 			} else {
-				cells[cells.count - 1].append(character)
+				cells[cells.count - 1].unicodeScalars.append(scalar)
 			}
 
-			isEscaped = character == "\\" && !isEscaped
+			// GFM treats a pipe immediately after a backslash as part of the cell, even after another backslash.
+			isEscaped = scalar == "\\"
 		}
 
 		return cells.map { $0.trimmingCharacters(in: .whitespaces) }

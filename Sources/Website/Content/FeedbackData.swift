@@ -77,6 +77,11 @@ struct FeedbackData: Encodable {
 	let sentAppStorageKey = FeedbackPage.sentAppStorageKey
 
 	/**
+	The session storage key of the email address of the sent message (``FeedbackPage/sentEmailStorageKey``).
+	*/
+	let sentEmailStorageKey = FeedbackPage.sentEmailStorageKey
+
+	/**
 	The custom property of the accent of a page (``Color/accent``), which `feedback.js` sets to the ``AppData/accent`` of the app.
 	*/
 	let accentProperty = Color.accent.name.description

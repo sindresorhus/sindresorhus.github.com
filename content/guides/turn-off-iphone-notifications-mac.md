@@ -4,6 +4,7 @@ description: 'Stop the notifications of your iPhone on your Mac in System Settin
 publicationDate: 2026-11-18
 topic: 'mac'
 isForNewMacOwners: true
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]

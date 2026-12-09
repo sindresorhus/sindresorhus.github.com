@@ -24,7 +24,7 @@ Menu Drop sends a link as a link. AirDrop cannot send text alone, so Menu Drop s
 
 @Tips {
 - To send the clipboard with one key press, set a keyboard shortcut for “Share from clipboard” in the settings.
-- You can also drag selected text or a link to the icon in the menu bar. [How to add AirDrop to the menu bar.](guide:add-airdrop-to-menu-bar-mac)
+- You can also drag selected text or a link to the icon in the menu bar. <guide:add-airdrop-to-menu-bar-mac>
 }
 
 ## Without an app

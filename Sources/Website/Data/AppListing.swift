@@ -273,7 +273,7 @@ struct AppListing {
 	*/
 	var versionReleases: [VersionRelease] {
 		let release = app.releaseNotes.flatMap { releaseNotes in
-			releases.sorted(using: KeyPathComparator(\.publishedAt, order: .reverse)).first.map {
+			releases.max(using: KeyPathComparator(\.publishedAt)).map {
 				VersionRelease(
 					app: app,
 					version: $0.version,
@@ -327,16 +327,19 @@ struct AppListing {
 	}
 
 	/**
-	The size of the download (``fileSize``) as text, like “6 MB” or “2.87 GB”, in whole megabytes below a gigabyte. A universal app has the known sizes of its versions, as they are often far apart, like “2.87 GB on Mac” and “1.84 GB on iPhone and iPad” for Aiko, with the Mac first, as most visitors use a Mac. Empty when no sizes are known.
+	The size of the download (``fileSize``) as text, like “6 MB” or “2.87 GB”, in whole megabytes when the rounding gives 1 to 999 MB. A universal app has the known sizes of its versions, as they are often far apart, like “2.87 GB on Mac” and “1.84 GB on iPhone and iPad” for Aiko, with the Mac first, as most visitors use a Mac. Empty when no sizes are known.
 	*/
 	var fileSizeTexts: [String] {
 		func text(_ size: Int64) -> String {
-			// From 999.5 MB, which would round to “1000 MB”.
-			guard size >= 999_500_000 else {
-				return "\((Double(size) / 1_000_000).formatted(.number.grouping(.never).locale(.site).precision(.fractionLength(0)))) MB"
+			// Let the file format choose the unit where rounding would give 0 MB or 1000 MB.
+			guard
+				size > 500_000,
+				size < 999_500_000
+			else {
+				return size.formatted(.siteFileSize)
 			}
 
-			return size.formatted(.siteFileSize)
+			return "\((Double(size) / 1_000_000).formatted(.number.grouping(.never).locale(.site).precision(.fractionLength(0)))) MB"
 		}
 
 		guard case .universal(_, let mobileSize)? = appStoreInfo?.downloadSizes else {

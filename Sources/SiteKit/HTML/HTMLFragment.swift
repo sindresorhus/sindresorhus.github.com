@@ -44,7 +44,7 @@ extension HTMLFragment {
 	*/
 	public func resolvingRootRelativeLinks(site: SiteOrigin) -> Self {
 		replacingLinkAttributes { attribute in
-			let path = attribute.rawValue.unicodeScalars
+			let path = attribute.value.unicodeScalars
 			guard
 				path.first == "/",
 				path.dropFirst().first != "/"
@@ -91,6 +91,48 @@ extension HTMLFragment {
 	*/
 	var startTags: some Sequence<StartTag> {
 		var tags = [StartTag]()
+		forEachMarkupTag(startTag: { tags.append($0) }, comment: { _ in })
+		return tags
+	}
+
+	/**
+	The comments in the actual markup, preserving comment-like text in attributes and raw text elements.
+	*/
+	var comments: [Substring] {
+		guard rawValue.unicodeScalars.firstRange(of: "<!--".unicodeScalars) != nil else {
+			return []
+		}
+
+		var comments = [Substring]()
+		forEachMarkupTag(startTag: { _ in }, comment: { comments.append($0) })
+		return comments
+	}
+
+	/**
+	The markup without the given comment slices, which refer to the original markup.
+	*/
+	func removingComments(_ comments: [Substring]) -> String {
+		guard !comments.isEmpty else {
+			return rawValue
+		}
+
+		let scalars = rawValue.unicodeScalars
+		var result = ""
+		var position = scalars.startIndex
+
+		for comment in comments {
+			result.unicodeScalars.append(contentsOf: scalars[position..<comment.startIndex])
+			position = comment.endIndex
+		}
+
+		result.unicodeScalars.append(contentsOf: scalars[position...])
+		return result
+	}
+
+	/**
+	Visits the start tags and comments in source order, skipping the contents of raw text elements.
+	*/
+	private func forEachMarkupTag(startTag: (StartTag) -> Void, comment: (Substring) -> Void) {
 		var remaining = rawValue[...]
 		var templates = [String.Index]()
 
@@ -101,21 +143,28 @@ extension HTMLFragment {
 				_ = templates.popLast()
 			}
 
+			if let markup = match.comment {
+				comment(markup)
+			}
+
 			guard let tagName = match.name else {
 				continue
 			}
 
 			let name = tagName.lowercased()
-			tags.append(StartTag(name: name, enclosingTemplate: templates.last, source: match.0[tagName.endIndex...]))
+			startTag(StartTag(
+				name: name,
+				enclosingTemplate: templates.last,
+				startIndex: match.range.lowerBound,
+				source: match.0[tagName.endIndex...]
+			))
 
 			if name == "template" {
 				templates.append(tagName.startIndex)
-			} else if ["script", "style", "textarea", "title"].contains(name) {
+			} else if ["script", "style", "textarea", "title", "iframe", "xmp", "noembed", "noframes"].contains(name) {
 				remaining = Self.afterRawTextElement(named: name, in: remaining)
 			}
 		}
-
-		return tags
 	}
 
 	/**
@@ -136,26 +185,36 @@ extension HTMLFragment {
 	}
 
 	/**
-	A comment, a template end tag, or a start tag, keeping a `>` inside a quoted attribute value within the tag.
+	A comment like `<!-- Draft -->`, a template end tag, or a start tag. A `>` inside a quoted attribute value stays within the tag.
 	*/
-	nonisolated(unsafe) private static let markupTag = /(?s)<!--.*?-->|<\/(?<templateEnd>(?i:template))[\t\n\f\r ]*>|<(?<name>[a-zA-Z][a-zA-Z0-9:-]*)(?=[\s\/>])(?:[^>"']|"[^"]*"|'[^']*')*>/
-	nonisolated(unsafe) private static let rawTextEndTag = /<\/([a-zA-Z]+)[\t\n\f\r ]*>/
+	nonisolated(unsafe) private static let markupTag = /(?s)(?<comment><!--.*?(?:-->|\z))|<\/(?<templateEnd>(?i:template))[\t\n\f\r ]*>|<(?<name>[a-zA-Z][a-zA-Z0-9:-]*)(?=[\t\n\f\r \/>])(?:[^>"']|"[^"]*"|'[^']*')*>/.matchingSemantics(.unicodeScalar)
+	nonisolated(unsafe) private static let rawTextEndTag = /<\/([a-zA-Z]+)[\t\n\f\r ]*>/.matchingSemantics(.unicodeScalar)
 
 	struct StartTag {
 		let name: String
 		let enclosingTemplate: String.Index?
+		let startIndex: String.Index
 		fileprivate let source: Substring
 
 		/**
-		The valued attributes, in source order. Match whole values so quoted text cannot look like another attribute.
+		The effective valued attributes, in source order. Match whole values so quoted text cannot look like another attribute.
 		*/
 		var attributes: some Sequence<Attribute> {
-			source.matches(of: Self.attribute).lazy.compactMap { match in
-				(match.3 ?? match.4 ?? match.5).map { Attribute(name: match.1.lowercased(), rawValue: $0, sourceValue: match.2) }
+			var names = Set<String>()
+			return source.matches(of: Self.attribute).compactMap { match in
+				let name = match.1.lowercased()
+
+				// The browser keeps only the first occurrence, even if that one has no value.
+				guard names.insert(name).inserted, let sourceValue = match.2 else {
+					return nil
+				}
+
+				return (match.3 ?? match.4 ?? match.5).map { Attribute(name: name, rawValue: $0, sourceValue: sourceValue) }
 			}
 		}
 
-		nonisolated(unsafe) private static let attribute = /\s+([^\s"'<>\/=]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'<>`=]+))/
+		// HTML uses ASCII whitespace and a quote ends a value even when a combining mark follows it.
+		nonisolated(unsafe) private static let attribute = /[\t\n\f\r ]+([^\t\n\f\r "'<>\/=]+)(?:[\t\n\f\r ]*=[\t\n\f\r ]*("([^"]*)"|'([^']*)'|([^\t\n\f\r "'<>`=]+)))?/.matchingSemantics(.unicodeScalar)
 
 		struct Attribute {
 			let name: String

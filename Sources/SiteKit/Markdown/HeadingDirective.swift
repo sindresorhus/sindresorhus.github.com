@@ -175,7 +175,7 @@ struct DirectiveComment {
 	}
 
 	/**
-	The start of a directive comment, with the name and the rest of the line. The name stops before `--`, so a flag like `<!--@faq.general-->` has no space before the end.
+	The start of a directive comment, with the name and the rest of its first line. The name stops before `--`, so a flag like `<!--@faq.general-->` has no space before the end.
 	*/
 	nonisolated(unsafe) private static let pattern = Regex {
 		"<!--"
@@ -192,12 +192,14 @@ struct DirectiveComment {
 	nonisolated(unsafe) private static let commentEnd = /-->$/
 
 	/**
-	Reads the directive comment in the line. `nil` when the line has none.
+	Reads an actual HTML comment on the given line. `nil` when the comment has no directive.
 	*/
-	init?(line: Substring) {
+	init?(comment: Substring, line: Substring) {
+		let firstLine = comment.prefix { !$0.isNewline }
+
 		guard
-			line.contains("@"),
-			let match = line.firstMatch(of: Self.pattern)
+			firstLine.contains("@"),
+			let match = firstLine.prefixMatch(of: Self.pattern)
 		else {
 			return nil
 		}
@@ -207,7 +209,11 @@ struct DirectiveComment {
 		self.name = HeadingDirectiveName(String(match.1))
 
 		// Another comment on the line, like `<!-- @a x --><!-- @b y -->`, is not part of the values.
-		self.isOnOwnLine = line[..<match.range.lowerBound].allSatisfy(\.isWhitespace) && rest.hasSuffix("-->") && !values.contains("-->") && !values.contains("<!--")
+		self.isOnOwnLine = comment.endIndex <= line.endIndex
+			&& line[..<comment.startIndex].allSatisfy(\.isWhitespace)
+			&& line[comment.endIndex...].allSatisfy(\.isWhitespace)
+			&& rest.hasSuffix("-->")
+			&& !values.contains("<!--")
 		self.values = values.split(whereSeparator: \.isWhitespace).map(String.init)
 	}
 }
@@ -217,11 +223,21 @@ extension HTMLBlock {
 	The directive comment of each line, or `nil` for a line without one, together with whether all nonempty lines are directives. Parse once so placement and rendering use the same interpretation.
 	*/
 	var parsedDirectiveComments: (comments: [DirectiveComment?], isOnlyDirectives: Bool) {
+		parsedDirectiveComments(in: HTMLFragment(rawValue: rawHTML).comments)
+	}
+
+	/**
+	Uses the HTML comment tokens already read by the renderer.
+	*/
+	func parsedDirectiveComments(in tokens: [Substring]) -> (comments: [DirectiveComment?], isOnlyDirectives: Bool) {
 		var comments = [DirectiveComment?]()
 		var isOnlyDirectives = true
+		var remainingTokens = tokens[...]
 
 		for line in rawHTML.split(separator: "\n", omittingEmptySubsequences: false) {
-			let comment = DirectiveComment(line: line)
+			let lineTokens = remainingTokens.prefix { $0.startIndex < line.endIndex }
+			let comment = lineTokens.lazy.compactMap { DirectiveComment(comment: $0, line: line) }.first
+			remainingTokens = remainingTokens[lineTokens.endIndex...]
 			comments.append(comment)
 			isOnlyDirectives = isOnlyDirectives && (comment?.isOnOwnLine ?? line.allSatisfy(\.isWhitespace))
 		}

@@ -16,7 +16,7 @@ apps: [
 
 @Steps {
 1. Open the Passwords app, choose “Passwords › Settings”, and select “Show Passwords in Menu Bar”. <source:https://support.apple.com/guide/passwords/mchldd5eb88d/mac>
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Shortcuts”.
 1. In the “Toggle menu bar item window” section, set a shortcut for “Passwords”.
 1. Press the shortcut in any app. The small Passwords window opens below the menu bar, like when you click its icon. Press it again to close it.

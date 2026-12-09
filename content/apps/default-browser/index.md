@@ -27,6 +27,7 @@ announcement: {
 sharedQuestions: [
 	'not-in-app-store'
 	'menu-bar-icons'
+	'menu-bar-controlling-other-apps-indicator'
 ]
 olderVersions: [
 	{
@@ -100,13 +101,17 @@ Use the [Focus Filter](#focus-filter) to switch browser based on the active Focu
 
 You may also have disabled the “Show menu bar icon” setting, which hides the menu bar icon. Launch the app again to show the menu bar icon.
 
+### The app says it needs “System & App Protection Override” access {#system-access}
+
+Default Browser needs this access to confirm the macOS dialog that asks whether to change the default browser. On macOS 27.3 and later, macOS no longer asks for this access, so you must add the app yourself. [Follow these steps](/apps/faq#device-control-access), and choose “Override System Protections”, not specific apps.
+
 ### Can it support rules for which browser to use for certain URLs? {#rules-support}
 
 Features like rules require the app to intercept and forward URLs by acting as the default browser. This app simply changes the default browser. Check out my [Velja](/velja) app for rules and more.
 
 ### Can it support browser profiles? {#browser-profiles}
 
-Same answer as the above.
+No, this app simply changes the default browser. Check out my [Velja](/velja) app for browser profiles.
 
 With the exception of Orion, which implements profiles as separate apps.
 

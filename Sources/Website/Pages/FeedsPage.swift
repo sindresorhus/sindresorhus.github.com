@@ -88,8 +88,10 @@ extension FeedsPage {
 					}
 			case .card:
 				// The cards are links in prose, but do not look like text links. The icon is next to the title and the subtitle, like the icon of the app cards below. It is in the middle of a column with the width of an app icon, and the padding at the sides is the one of an app card, so the icons and the text of the two kinds of cards are in line.
+				// Like a compact card, it has the corners of a box.
 				Style()
 					.cardSurface()
+					.cornerRadius(.boxRadius)
 					.grid(columns: .fixed(.rootEm(2.5)), .flexible())
 					.gap(column: .rootEm(0.75))
 					.alignItems(.center)
@@ -117,12 +119,8 @@ extension FeedsPage {
 					.secondaryText()
 					.textWrap(.pretty)
 			case .appCard:
-				// A compact card has the corners of a box, so they are parallel to the corners of the icon, which is close to the edge.
 				Style()
-					.cardSurface()
-					.cornerRadius(.boxRadius)
-					.hstack(alignment: .center, spacing: .rootEm(0.75))
-					.padding(.rootEm(0.75))
+					.compactCard()
 			case .appIcon:
 				// The size of the icon in the card.
 				Style()

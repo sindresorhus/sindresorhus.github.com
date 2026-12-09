@@ -22,7 +22,7 @@ apps: [
 1. Choose “File › Export as Video…” (++Command+E++), and click “Save”.
 }
 
-Hold ++Shift++ while you drag to scale both sides, and ++Option++ to resize from the center. Gifski saves the video as MP4, and drops the sound. It can also trim the video and change its speed. [How to speed up a video.](guide:speed-up-video-mac)
+Hold ++Shift++ while you drag to scale both sides, and ++Option++ to resize from the center. Gifski saves the video as MP4, and drops the sound. It can also trim the video and change its speed. <guide:speed-up-video-mac>
 
 ## Without an app
 

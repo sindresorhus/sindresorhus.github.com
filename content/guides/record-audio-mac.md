@@ -29,7 +29,7 @@ Recordia saves an M4A file (AAC, 256 kbps, 48 kHz), which works in most apps. Fo
 @Tips {
 - To start and stop a recording from any app, set a keyboard shortcut for “Start/stop recording” in the “Shortcuts” settings.
 - To save all recordings in one folder without a question, choose a “Default output folder” in the “Advanced” settings. iCloud Drive is good to sync them to your other devices.
-- To record both sides of a call, choose “Microphone + System Audio”. [How to record a Zoom or Google Meet call.](guide:record-call-audio-mac)
+- To record both sides of a call, choose “Microphone + System Audio”. <guide:record-call-audio-mac>
 - Recordia does not transcribe. To get the text of a recording, use [Aiko](/aiko). When Aiko is installed, click the icon, and choose “Previous Recording › Transcribe with Aiko”. <guide:transcribe-audio-to-text-mac>
 }
 

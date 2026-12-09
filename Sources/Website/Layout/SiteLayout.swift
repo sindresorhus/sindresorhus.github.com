@@ -83,14 +83,15 @@ struct SiteLayout<Content: Page>: HTMLDocument {
 
 		// The counter counts a page when it is visible. A page that the speculation rules prerender is hidden until the visitor opens it, so a prerendered page that nobody opens is not counted.
 		script(.src("https://gc.zgo.at/count.js"), .async, .data("goatcounter", value: "https://sindresorhus.goatcounter.com/count")) {}
+
+		// The module scripts, in the head, so the browser finds them before it has the whole page. They still run in this order after the page is parsed, as a module script is deferred. With a low priority, as the main image of the page, like the icon of an app, is more important.
+		for path in scripts {
+			script(.src(publishedScripts.versioned(path).description), .type(.module), .fetchPriority(.low)) {}
+		}
 	}
 
 	var body: some HTML {
 		bodyHTML
-
-		for path in scripts {
-			script(.src(publishedScripts.versioned(path).description), .type(.module)) {}
-		}
 	}
 }
 

@@ -89,10 +89,25 @@ struct GitHubTests {
 		#expect(try await GitHub(token: nil, cache: cache).recentCommitTimes() == nil)
 	}
 
+	@Test(.temporaryDirectory)
+	func `recent commit times stop at a complete full page`() async throws {
+		let commit = #"{"commit":{"author":{"date":"2026-11-12T19:31:26+07:00"}}}"#
+		let entries = Array(repeating: commit, count: 100).joined(separator: ",")
+		let cache = try ResponseCache(responses: [
+			"https://api.github.com/search/commits?q=author:sindresorhus%20is:public&sort=author-date&order=desc&per_page=100&page=1": #"{"total_count":100,"incomplete_results":false,"items":[\#(entries)]}"#,
+			"https://api.github.com/search/commits?q=author:sindresorhus%20is:public&sort=author-date&order=desc&per_page=100&page=2": #"{"total_count":100,"incomplete_results":true,"items":[]}"#,
+		])
+		let times = try await GitHub(token: "fixture", cache: cache).recentCommitTimes()
+
+		#expect(times?.count == 100)
+	}
+
 	@Test
 	func `an environment token takes precedence without launching the CLI`() async {
 		#expect(await GitHub.defaultToken(environment: ["GITHUB_TOKEN": "configured", "PATH": "/missing"]) == "configured")
+		#expect(await GitHub.defaultToken(environment: ["GITHUB_TOKEN": " configured \n", "PATH": "/missing"]) == "configured")
 		#expect(await GitHub.defaultToken(environment: ["PATH": "/missing"]) == nil)
+		#expect(await GitHub.defaultToken(environment: ["GITHUB_TOKEN": "", "PATH": "/missing"]) == nil)
 	}
 
 	@Test(.temporaryDirectory, arguments: [
@@ -107,6 +122,21 @@ struct GitHubTests {
 		#expect(try await run(.name("chmod"), arguments: ["+x", executable.path(percentEncoded: false)], output: .discarded).terminationStatus.isSuccess)
 
 		#expect(await GitHub.defaultToken(environment: ["PATH": directory.path(percentEncoded: false)]) == expected)
+	}
+
+	@Test(.temporaryDirectory, arguments: ["", " \n"])
+	func `a blank GitHub token falls back to the CLI without passing the blank value`(token: String) async throws {
+		let directory = try URL.temporaryDirectory()
+		let executable = directory.appending(path: "gh")
+		try Data("""
+			#!/bin/sh
+			if [ "${GITHUB_TOKEN+x}" != x ]; then
+				printf 'fixture-token'
+			fi
+			""".utf8).write(to: executable)
+		#expect(try await run(.name("chmod"), arguments: ["+x", executable.path(percentEncoded: false)], output: .discarded).terminationStatus.isSuccess)
+
+		#expect(await GitHub.defaultToken(environment: ["GITHUB_TOKEN": token, "PATH": directory.path(percentEncoded: false)]) == "fixture-token")
 	}
 
 	@Test(.temporaryDirectory)
@@ -256,7 +286,7 @@ struct GitHubTests {
 			let variables: [String: String]
 		}
 
-		let query = "query($from: DateTime!, $after: String) { user(login: \"\(GitHub.account)\") { contributionsCollection(from: $from) { totalCommitContributions contributionCalendar { totalContributions } } issueComments(first: 100, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { createdAt updatedAt } pageInfo { hasNextPage endCursor } } } }"
+		let query = "query($from: DateTime!, $after: String) { user(login: \"\(GitHub.account)\") { contributionsCollection(from: $from) { totalCommitContributions contributionCalendar { totalContributions } } issueComments(first: 100, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { id createdAt updatedAt } pageInfo { hasNextPage endCursor } } } }"
 		let start = Date(year: 2026, month: 10, day: 1)
 		let encoder = JSONEncoder()
 		encoder.outputFormatting = .sortedKeys
@@ -271,9 +301,9 @@ struct GitHubTests {
 		}
 
 		// A comment created before the interval but updated in it does not stop pagination.
-		let first = #"{"data":{"user":{"contributionsCollection":{"totalCommitContributions":7,"contributionCalendar":{"totalContributions":11}},"issueComments":{"nodes":[{"createdAt":"2026-10-02T00:00:00Z","updatedAt":"2026-10-03T00:00:00Z"},{"createdAt":"2026-09-01T00:00:00Z","updatedAt":"2026-10-02T00:00:00Z"}],"pageInfo":{"hasNextPage":true,"endCursor":"second"}}}}}"#
-		// A genuinely old update stops pagination even though the server has another cursor. The later page can have older contribution totals.
-		let second = #"{"data":{"user":{"contributionsCollection":{"totalCommitContributions":5,"contributionCalendar":{"totalContributions":9}},"issueComments":{"nodes":[{"createdAt":"2026-10-01T00:00:00Z","updatedAt":"2026-10-01T00:00:00Z"},{"createdAt":"2026-09-01T00:00:00Z","updatedAt":"2026-09-30T00:00:00Z"}],"pageInfo":{"hasNextPage":true,"endCursor":"unused"}}}}}"#
+		let first = #"{"data":{"user":{"contributionsCollection":{"totalCommitContributions":7,"contributionCalendar":{"totalContributions":11}},"issueComments":{"nodes":[{"id":"one","createdAt":"2026-10-02T00:00:00Z","updatedAt":"2026-10-03T00:00:00Z"},{"id":"old","createdAt":"2026-09-01T00:00:00Z","updatedAt":"2026-10-02T00:00:00Z"}],"pageInfo":{"hasNextPage":true,"endCursor":"second"}}}}}"#
+		// Independently cached pages can overlap. A genuinely old update stops pagination despite the next cursor.
+		let second = #"{"data":{"user":{"contributionsCollection":{"totalCommitContributions":5,"contributionCalendar":{"totalContributions":9}},"issueComments":{"nodes":[{"id":"one","createdAt":"2026-10-02T00:00:00Z","updatedAt":"2026-10-03T00:00:00Z"},{"id":"two","createdAt":"2026-10-01T00:00:00Z","updatedAt":"2026-10-01T00:00:00Z"},{"id":"older","createdAt":"2026-09-01T00:00:00Z","updatedAt":"2026-09-30T00:00:00Z"}],"pageInfo":{"hasNextPage":true,"endCursor":"unused"}}}}}"#
 		let cache = try Self.graphQLCache([
 			(body: body(after: nil), response: first),
 			(body: body(after: "second"), response: second),

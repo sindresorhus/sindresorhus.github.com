@@ -22,6 +22,13 @@ struct CareerQuiltPage: Page {
 	}
 
 	/**
+	The page is not in the header or the footer, so the breadcrumb leads up to the page that links to it.
+	*/
+	var parents: [LabeledLink] {
+		[LabeledLink("Open Source", path: .openSource)]
+	}
+
+	/**
 	The patches of the quilt, as a shared link is most often about them.
 	*/
 	var socialImage: SocialImage {
@@ -34,6 +41,8 @@ struct CareerQuiltPage: Page {
 		let contributions = years.map(\.plottedContributionCount).sum
 
 		return section {
+			BackLinkRow(BackLink(title: "Open Source", path: .openSource))
+
 			PageHeader(title: "Career Quilt", intro: "\(contributions.formatted(counting: "contribution")) on GitHub since \(ContributionYear.firstYear), one patch for each year.")
 
 			YearBars(years: years)
@@ -86,7 +95,7 @@ struct CareerQuiltPage: Page {
 					.style(Styles.patch)
 				}
 			}
-			.vstack(spacing: .rootEm(1))
+			.style(Styles.patches)
 		}
 		.style(Styles.root)
 	}
@@ -95,6 +104,7 @@ struct CareerQuiltPage: Page {
 extension CareerQuiltPage {
 	enum Styles: String, StyleSet {
 		case root
+		case patches
 		case patch
 		case year
 		case summary
@@ -110,6 +120,14 @@ extension CareerQuiltPage {
 			case .root:
 				Style()
 					.pageColumn(.page)
+			case .patches:
+				// Two patches in each row from desktops, like a quilt. With an odd number of years, the newest is in the middle of the last row.
+				Style()
+					.grid(columns: 1)
+					.gap(.rootEm(1))
+					.from(.desktop) {
+						$0.balancedColumns(2)
+					}
 			case .patch:
 				// A dashed line inside the edge, like the stitches of a quilt patch.
 				Style()
@@ -119,7 +137,7 @@ extension CareerQuiltPage {
 			case .year:
 				// A link to a year, like a bar of ``YearBars``, shows the top of its patch below the header.
 				Style()
-					.font(.extraLarge, weight: .bold)
+					.textStyle(.title3)
 					.monospacedDigit()
 					.color(.primaryText)
 					.scrollMargin(top: .rootEm(1.5))

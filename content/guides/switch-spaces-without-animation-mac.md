@@ -3,6 +3,7 @@ title: 'How to Switch Desktops Without the Animation on Mac'
 description: 'Switch to the next or previous desktop (Space) at once, without the slide of macOS, with a keyboard shortcut of Supercharge, or reduce the motion of macOS.'
 publicationDate: 2026-11-13
 topic: 'windows-apps-and-dock'
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]

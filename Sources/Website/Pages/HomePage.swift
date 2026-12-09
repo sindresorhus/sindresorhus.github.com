@@ -227,9 +227,9 @@ extension HomePage {
 					.from(.smallTablet) {
 						$0.textWrap(.nowrap)
 					}
-					// On phones, as large as fits, so with large text, the longest word, “Sorhus” (3.64 em), stays on the screen.
+					// On phones, as large as fits on one line (7.11 em), also with large text.
 					.below(.smallTablet) {
-						$0.font(size: .min(.rootEm(3), .viewportWidth(24)))
+						$0.font(size: .min(.rootEm(3), .viewportWidth(12.2)))
 					}
 					.dark {
 						$0.filter(.dropShadow(Shadow(y: .zero, blur: .pixels(12), color: .primary(500).opacity(0.55))), .dropShadow(Shadow(y: .zero, blur: .pixels(32), color: .violet(500).opacity(0.3))), .dropShadow(Shadow(y: .zero, blur: .pixels(60), color: .secondary(500).opacity(0.15))))

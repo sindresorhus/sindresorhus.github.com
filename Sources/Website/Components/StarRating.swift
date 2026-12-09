@@ -3,30 +3,23 @@ import Foundation
 import SiteKit
 
 /**
-A row of five stars for a rating out of five, like for a review, or the average of an app, like 4.7, where the last star is filled in part. The stars above the rating are faint. Screen readers read it as one image, like “5 out of 5 stars”, unless it is decorative.
+A row of five stars for a rating out of five, like for a review, or the average of an app, like 4.7, where the last star is filled in part. The stars above the rating are faint. Screen readers read it as one image, like “5 out of 5 stars”.
 */
 struct StarRating: HTML {
 	private let rating: Double
 
 	/**
-	Whether screen readers skip the stars, as the text around them says the rating once for all, like for a list of reviews that all have five stars.
-	*/
-	private let isDecorative: Bool
-
-	/**
 	A whole number of stars from a validated review.
 	*/
-	init(stars: ReviewStars, isDecorative: Bool = false) {
+	init(stars: ReviewStars) {
 		self.rating = Double(stars.rawValue)
-		self.isDecorative = isDecorative
 	}
 
 	/**
 	The rounded average shown with the rating on the page.
 	*/
-	init(average: StoreRating, isDecorative: Bool = false) {
+	init(average: StoreRating) {
 		self.rating = average.roundedAverage
-		self.isDecorative = isDecorative
 	}
 
 	/**
@@ -50,8 +43,8 @@ struct StarRating: HTML {
 		let filledEnd = wholeStars * (Self.starSize + Self.spacing) + (rating - wholeStars) * Self.starSize
 
 		div {}
-			// The stars are a mask, so screen readers do not see them, and a decorative row is silent without a label.
-			.accessibilityLabel(isDecorative ? nil : "\(rating.formatted(.number.locale(.site))) out of 5 stars", role: .image)
+			// The stars are a mask, so screen readers do not see them.
+			.accessibilityLabel("\(rating.formatted(.number.locale(.site))) out of 5 stars", role: .image)
 			.style(Styles.root)
 			.style {
 				$0.setting(Self.fillWidth, to: .rootEm(filledEnd))

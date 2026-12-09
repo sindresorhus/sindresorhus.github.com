@@ -99,7 +99,7 @@ public struct MarkdownFile: SOMLValueFile, Sendable {
 	}
 
 	public init(contents: String, url: URL, relativeTo directory: URL? = nil) throws(ContentError) {
-		if let error = contents.windowsLineEndingError(file: url) {
+		if let error = contents.lineEndingError(file: url) {
 			throw error
 		}
 
@@ -144,7 +144,7 @@ public struct MarkdownFile: SOMLValueFile, Sendable {
 	Formats fenced SOML frontmatter, expanding containers and ordering the root properties by the given coding keys. Other keys keep their relative order after those keys. Comments and value spelling are preserved, and the Markdown body and fence lines stay byte-identical. Missing or blank frontmatter stays unchanged.
 	*/
 	public static func formattingFrontmatter(in contents: String, orderedKeys: [any CodingKey] = []) throws -> String {
-		if let error = contents.windowsLineEndingError() {
+		if let error = contents.lineEndingError() {
 			throw error
 		}
 

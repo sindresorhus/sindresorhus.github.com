@@ -66,7 +66,7 @@ Your clocks never leave your device. The time zone search uses Apple Maps throug
 - The +1/−1 indicator shows when a time zone is in a different day.
 - Press ++Command+Plus++ when the time zone window is open to quickly add a new time zone.
 - Choose “Go to Date & Time…” in the `…` menu (++Command+G++) to see all time zones at an exact date and time.
-- Press ++◀++/++▶++ for 1-hour steps and ++▲++/++▼++ for 15-minute steps when time traveling.
+- Press ++◀++ / ++▶++ for 1-hour steps and ++▲++ / ++▼++ for 15-minute steps when time traveling.
 
 ## Frequently Asked Questions {#faq}
 

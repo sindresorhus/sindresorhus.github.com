@@ -1274,7 +1274,7 @@ struct ScriptedElementTests {
 			assert.equal(visible().length, 20);
 			assert.equal(rows[20].hidden, 'until-found');
 			assert.equal(showMore.hidden, false);
-			assert.equal(showMore.textContent, 'Show 20 more');
+			assert.equal(showMore.textContent, 'Show 20 More');
 			showMore.listeners.click();
 			assert.equal(visible().length, 40);
 			assert.equal(focused, 20);
@@ -1286,8 +1286,8 @@ struct ScriptedElementTests {
 			restoredElement.partLists = {row: rows};
 			restoredElement.connectedCallback();
 			assert.equal(visible().length, 40);
-			assert.equal(restoredElement.parts.showMore.textContent, 'Show 5 more');
-			assert.equal(showMore.textContent, 'Show 5 more');
+			assert.equal(restoredElement.parts.showMore.textContent, 'Show 5 More');
+			assert.equal(showMore.textContent, 'Show 5 More');
 			showMore.listeners.click();
 			assert.equal(visible().length, 45);
 			assert.equal(showMore.hidden, true);
@@ -1598,9 +1598,11 @@ struct ScriptedElementTests {
 			});
 			clock.start();
 			assert.equal(clock.isRunning, true);
-			context.currentTime = 2;
-			for (const callback of scheduled.intervals.values()) {
-				callback();
+			for (let tick = 1; tick <= 80; tick++) {
+				context.currentTime = tick * 0.025;
+				for (const callback of scheduled.intervals.values()) {
+					callback();
+				}
 			}
 			assert.equal(clock.isRunning, false);
 			assert.equal(scheduled.intervals.size, 0);
@@ -1797,7 +1799,7 @@ struct ScriptedElementTests {
 	}
 
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check webcam ownership."))
-	func `Handheld Camera releases late webcam grants and ignores late rejections`() throws {
+	func `Handheld Camera releases late webcam grants and ignores events from old requests and streams`() throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -1893,10 +1895,23 @@ struct ScriptedElementTests {
 		assert.equal(announcements.at(-1), liveMessage);
 		assert.equal(video.srcObject, currentStream);
 		assert.equal(webcamButton['aria-pressed'], 'true');
-		currentStream.track.dispatchEvent(new Event('ended'));
+		await click();
 		assert.equal(video.srcObject, undefined);
 		assert.equal(webcamButton['aria-pressed'], 'false');
 		assert.equal(scene['aria-pressed'], 'true');
+
+		const replacement = click();
+		const replacementStream = createStream();
+		requests.at(-1).resolve(replacementStream);
+		await replacement;
+		const replacementMessage = announcements.at(-1);
+		currentStream.track.dispatchEvent(new Event('ended'));
+		assert.equal(video.srcObject, replacementStream);
+		assert.equal(replacementStream.track.stopCount, 0);
+		assert.equal(announcements.at(-1), replacementMessage);
+		replacementStream.track.dispatchEvent(new Event('ended'));
+		assert.equal(video.srcObject, undefined);
+		assert.equal(webcamButton['aria-pressed'], 'false');
 
 		for (const modeButton of [shootButton, musicButton]) {
 			listeners.get(modeButton)();
@@ -2689,6 +2704,7 @@ extension ScriptedElementTests {
 				let nextFrame = 0;
 				let generation = 0;
 				let links = true;
+				let bufferSize = 0;
 				let draws = 0;
 				let resized;
 				let intersected;
@@ -2701,6 +2717,10 @@ extension ScriptedElementTests {
 				const gl = new Proxy({
 					canvas,
 					getProgramParameter: () => links,
+					bufferData(_, values) {
+						bufferSize = values.byteLength;
+					},
+					getBufferParameter: () => bufferSize,
 					getUniformLocation: (_, name) => ({generation, name}),
 					uniform1f(location) {
 						assert.equal(location.generation, generation);
@@ -3645,7 +3665,7 @@ extension ScriptedElementTests {
 			menu.value = '#share';
 			await choose({target: menu});
 			assert.equal(menu.value, '');
-			assert.deepEqual(events, name === 'NotAllowedError' ? ['menu-focus', 'open', 'popover-focus'] : ['menu-focus']);
+			assert.deepEqual(events, name === 'AbortError' ? ['menu-focus'] : ['menu-focus', 'open', 'popover-focus']);
 		}
 		assert.equal(failures.length, 1);
 		assert.deepEqual(failures[0], ['Share failed:', 'DataError']);

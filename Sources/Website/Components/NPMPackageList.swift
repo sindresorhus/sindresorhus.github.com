@@ -30,16 +30,7 @@ struct NPMPackageList: ScriptedElement {
 	var content: some HTML {
 		// The field stays below the site header while the list scrolls, so a visitor far down the list can change the words without scrolling back.
 		div {
-			input(
-				.part(Parts.filter),
-				.type(.search),
-				.placeholder("Filter packages"),
-				.autocomplete("off"),
-				.enterKeyHint(.go)
-			)
-			.autocorrectionDisabled()
-			.accessibilityLabel("Filter packages")
-			.style(FormFieldStyles.control)
+			FilterField("Filter packages", attribute: .part(Parts.filter))
 		}
 		.style {
 			$0
@@ -76,9 +67,7 @@ struct NPMPackageList: ScriptedElement {
 			$0
 				.margin(top: .zero, horizontal: .zero, bottom: .rootEm(0.25))
 				.secondaryText()
-				.from(.smallTablet) {
-					$0.textAlign(.trailing)
-				}
+				.textAlign(.trailing)
 				// Not above a list that shows no row, like when no package matches the filter.
 				.nested("&:not(:has(+ \(Styles.list.selector) > :not([hidden])))") {
 					$0.hidden()
@@ -103,6 +92,10 @@ struct NPMPackageList: ScriptedElement {
 							.style(Styles.description)
 						}
 					}
+					// Its name and its description are parts of the grid of the row.
+					.style {
+						$0.display(.contents)
+					}
 
 					// Only the number, like “950M+”, as the label above the list says what it counts.
 					if
@@ -126,7 +119,7 @@ struct NPMPackageList: ScriptedElement {
 		.style(Styles.list)
 
 		button(.part(Parts.showMore), .type(.button), .hidden) {
-			"Show more"
+			"Show More"
 		}
 		.buttonStyle(.secondary)
 		.style {
@@ -174,18 +167,13 @@ struct NPMPackageList: ScriptedElement {
 						$0.padding(.zero)
 					}
 			case .row:
-				// The downloads next to the text from small tablets, and below it on phones. The link of the name covers the row.
+				// The downloads are at the end of the line of the name. On phones, the description is below them at the full width, and from small tablets, next to them, so the numbers are a column of their own. The link of the name covers the row.
 				Style()
 					.position(.relative)
-					.vstack(spacing: .rootEm(0.25))
+					.grid(columns: .flexible(), .auto)
+					.alignItems(.baseline)
+					.gap(row: .rootEm(0.25), column: .rootEm(1.5))
 					.padding(.vertical, .rootEm(0.75))
-					.from(.smallTablet) {
-						$0
-							.flexDirection(.row)
-							.alignItems(.baseline)
-							.justifyContent(.spaceBetween)
-							.gap(.rootEm(1.5))
-					}
 					// Before the script runs, only the first batch shows, like after it, so the page does not start with all the rows and then jump when the script hides them. The script defines the element, so the element is not defined until then. Without JavaScript, all the rows show, and also when the page marks that the script did not load (`ScriptLoadFailure`).
 					.media(!MediaCondition.scriptingDisabled) {
 						$0.nested(":root:not(\(ScriptLoadFailure.Hooks.failed.selector())) \(Self.root.selector):not(:defined) &:nth-child(n + \(raw: String(NPMPackageList.pageSize + 1)))") {
@@ -195,12 +183,9 @@ struct NPMPackageList: ScriptedElement {
 			case .name:
 				// Long names, like `@sindresorhus/is`, break anywhere, so they fit a phone. The link covers the row, so the whole row is the link, like the rows of the projects above the list, but its name is only the name of the package.
 				Style()
-					.fontWeight(.semibold)
-					.color(.primaryText)
+					.rowLink()
 					.overflowWrap(.anywhere)
 					.filterMatchHighlight()
-					.noUnderline()
-					.hoverColor(.link)
 					.after {
 						$0
 							.content("")
@@ -210,13 +195,15 @@ struct NPMPackageList: ScriptedElement {
 			case .description:
 				// A long list without spaces, like the one of `into-stream` (“string/promise/array/…”), breaks anywhere too.
 				Style()
-					.display(.block)
+					.gridRowSpan(1, from: 2)
+					.below(.smallTablet) {
+						$0.gridColumnSpanAll()
+					}
 					.secondaryText(.body)
 					.overflowWrap(.anywhere)
 					.filterMatchHighlight()
 			case .downloads:
 				Style()
-					.flexShrink(0)
 					.secondaryText()
 					.monospacedDigit()
 			}

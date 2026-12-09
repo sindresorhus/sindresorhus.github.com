@@ -11,8 +11,19 @@ ChipNavigation(label: "App categories", links: AppCategory.chips.map(\.link), la
 struct ChipNavigation: HTML {
 	let label: String
 	let links: [LabeledLink]
+
+	/**
+	Plain text before the first chip with the words that all the chips share, like “macOS” before “26” and “15”, so the chips do not repeat them.
+	*/
+	var sharedPrefix: String?
+
 	var lastChip: LastChip?
 	var scrollsOnPhones = false
+
+	/**
+	The path of the page that shows the chips, when the links are the pages of a set and the page is one of them, like the topics of the guides at the end of the page of a topic. Its chip is filled, and the others only have an edge, so they do not look like the chips that jump to the sections of a page.
+	*/
+	var currentPath: RoutePath?
 
 	/**
 	The chips after the links.
@@ -39,6 +50,17 @@ struct ChipNavigation: HTML {
 
 	var body: some HTML<HTMLTag.nav> {
 		nav {
+			if scrollsOnPhones, case .pageLinks(let pageLinks) = lastChip {
+				pageChips(pageLinks, isPhoneVersion: true)
+			}
+
+			if let sharedPrefix {
+				span {
+					sharedPrefix
+				}
+				.style(Styles.sharedPrefix)
+			}
+
 			for link in links {
 				// The icon of one of my apps is before its name, like the social links. It is decorative, so the name of the link stays the title.
 				if let icon = link.icon {
@@ -51,20 +73,15 @@ struct ChipNavigation: HTML {
 					.style(Styles.appLink)
 				} else {
 					Link(link)
+					.attributes(.ariaCurrent(.page), when: link.destination == currentPath.map { LinkDestination.path($0) })
 					.style(Styles.link)
+					.style(Styles.outlinedLink, when: currentPath != nil)
 				}
 			}
 
 			switch lastChip {
 			case .pageLinks(let pageLinks):
-				// The icon is as large as the icons of the other chips, like the social links, so it is not heavier than the text.
-				for pageLink in pageLinks {
-					Link(destination: pageLink.link.destination) {
-						pageLink.link.title
-						pageLink.icon.size(.rootEm(1))
-					}
-					.style(Styles.pageLink)
-				}
+				pageChips(pageLinks)
 			case .menu(let menu):
 				menu
 			case nil:
@@ -76,18 +93,40 @@ struct ChipNavigation: HTML {
 		.style(Styles.scrollingOnPhones, when: scrollsOnPhones)
 	}
 
+	@HTMLBuilder
+	private func pageChips(_ links: [PageLink], isPhoneVersion: Bool = false) -> some HTML {
+		// The icons match the size of the other chip icons, so they are no heavier than the text.
+		for pageLink in links {
+			Link(destination: pageLink.link.destination) {
+				pageLink.link.title
+				pageLink.icon.size(.rootEm(1))
+			}
+			.style(Styles.pageLink)
+			.style {
+				// On phones, links to other pages come first so they are visible at the start. Only one copy is visible and focusable at each width.
+				if isPhoneVersion {
+					return $0.hidden(from: .smallTablet)
+				}
+
+				return scrollsOnPhones ? $0.hidden(below: .smallTablet) : $0
+			}
+		}
+	}
+
 	enum Styles: String, StyleSet {
 		case root
 		case scrollingOnPhones
+		case sharedPrefix
 		case link
+		case outlinedLink
 		case appLink
 		case appIcon
 		case pageLink
 
 		/**
-		The chips: the links, and the chip of the overflow menu, which is inside the element of the menu.
+		The chips: the links, and the chip of the overflow menu, which is inside the element of the menu. Also the text before them, so it has the space of a chip.
 		*/
-		private static let chips: CSSSelector = "& > a, & \(OverflowMenu.Styles.chip.selector)"
+		private static let chips: CSSSelector = "& > a, & > span, & \(OverflowMenu.Styles.chip.selector)"
 
 		var style: Style {
 			switch self {
@@ -125,13 +164,21 @@ struct ChipNavigation: HTML {
 							.fullBleed()
 							// The chip at the edge fades out, so it reads as more to scroll to, not as a word that is cut. At the end of the row, the fade is mostly in the space of the page, so the last chip is only a little faint.
 							.maskImage(.linearGradient(.toLeft, Color.transparent.at(.zero), Color.black.at(.rootEm(2.5))))
-							// The links to other pages are first, as they would be screens of scrolling away at the end, and their arrows show that they are not like the other chips. Screen readers and the Tab key keep the order of the HTML.
-							.children(Styles.pageLink.selector) {
-								$0.order(-1)
-							}
 					}
+			case .sharedPrefix:
+				// The size of the text of the chips.
+				Style()
+					.textStyle(.caption, weight: .medium)
+					.textWrap(.nowrap)
+					.color(.secondaryText)
 			case .link:
 				Style().chip()
+			case .outlinedLink:
+				Style()
+					.background(.transparent)
+					.shadow(.edge(.separator))
+					.hoverFill(.card, color: .primaryText)
+					.currentFill()
 			case .appLink:
 				// The icon is in the round end of the chip, as far from the start as from the top and the bottom.
 				Style()

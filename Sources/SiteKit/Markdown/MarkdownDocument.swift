@@ -86,15 +86,15 @@ public struct MarkdownDocument: Sendable {
 				let inlineOptions: Options
 
 				/**
-				The ID of the heading that the directive is below, like `with-dato`, for IDs of the parts of the directive, like `with-dato-step-2`. `nil` without a heading above it, and for a directive after another directive with the same name below the same heading, so the IDs that the directives make from it are unique on the page.
+				The heading that the directive is below, like “With Dato”, for the IDs and the names of the parts of the directive, like `with-dato-step-2`. `nil` without a heading above it, and for a directive after another directive with the same name below the same heading, so the IDs that the directives make from it are unique on the page.
 				*/
-				public let headingID: ElementID?
+				public let heading: Heading?
 
-				init(documentOptions: Options, headingID: ElementID? = nil) {
+				init(documentOptions: Options, heading: Heading? = nil) {
 					var options = documentOptions.forNestedMarkdown
 					options.blockDirectives = [:]
 					self.inlineOptions = options
-					self.headingID = headingID
+					self.heading = heading
 				}
 
 				/**
@@ -117,6 +117,11 @@ public struct MarkdownDocument: Sendable {
 					return document
 				}
 			}
+
+			/**
+			Whether each use of the directive shows the icons of its links for itself (``Options/linkIcon``), like a card that stands alone, so a card shows the icon of an app that another card also names. The icons in it do not count for the text around it.
+			*/
+			public var hasOwnLinkIcons = false
 
 			let content: Content
 			let rewriteContent: (@Sendable (_ content: [any BlockMarkup]) throws(ContentError) -> [any BlockMarkup])?
@@ -214,7 +219,7 @@ public struct MarkdownDocument: Sendable {
 			}
 
 			/**
-			A directive without arguments whose renderer needs the document, like for the ID of the heading above it (``Context/headingID``).
+			A directive without arguments whose renderer needs the document, like for the ID of the heading above it (``Context/heading``).
 
 			- Parameter content: What the content of the directive must be.
 			- Parameter rewriteContent: Changes the Markdown of valid content before it is rendered, like a word that becomes a badge. Throw a ``ContentError`` to report a problem with the content.
@@ -316,7 +321,7 @@ public struct MarkdownDocument: Sendable {
 		public var imageSize: (@Sendable (String) -> PixelSize?)?
 
 		/**
-		The HTML of an icon before the text of a link, by its resolved destination, like the icon of an app before a link to its page, or `nil` for a link without an icon. Only the first link with each icon gets it, so a text that names an app many times shows its icon once, except a link that starts a list item with a `:: ` line, like `- [One Thing](/one-thing)` with `:: Control the menu bar` below it, which is the subject of its item, so the icons of such a list make a column. The icon stays on one line with the first word of the link (``MarkdownElement/linkIcon``). A link in a footnote or a note gets none (``forNestedMarkdown``). A link in the content of a block directive that the directive does not show, like a block that shows its content only on some days, is not the first, so the next link gets the icon.
+		The HTML of an icon before the text of a link, by its resolved destination, like the icon of an app before a link to its page, or `nil` for a link without an icon. Only the first link with each icon gets it, so a text that names an app many times shows its icon once, except a link that starts a list item with a `:: ` line, like `- [One Thing](/one-thing)` with `:: Control the menu bar` below it, which is the subject of its item, so the icons of such a list make a column. The icon stays on one line with the first word of the link (``MarkdownElement/linkIcon``). A link in a footnote or a note gets none (``forNestedMarkdown``). A link in the content of a block directive that the directive does not show, like a block that shows its content only on some days, is not the first, so the next link gets the icon. A directive that is a card of its own counts its links for itself (``BlockDirectiveRenderer/hasOwnLinkIcons``).
 		*/
 		public var linkIcon: (@Sendable (String) -> HTMLFragment?)?
 
@@ -778,8 +783,7 @@ public struct ParsedMarkdown {
 	}
 
 	private init(parsing source: String, file: URL?, firstLine: SourceLocation.Line, configuration: MarkdownDocument.Configuration) {
-		// Source positions and line-based extensions assume `\n` line endings, but GitHub release notes use `\r\n`.
-		let source = source.normalizingWindowsLineEndings
+		let source = source.normalizingMarkdownLineEndings
 		self.document = Document(parsing: source, source: file, convertOptions: ConvertOptions(style: configuration.style, options: configuration.options))
 		self.source = source
 		self.firstLine = firstLine
@@ -947,6 +951,19 @@ public struct Heading: Sendable {
 	}
 
 	/**
+	A heading that a block directive renders itself, like the title of `@Feature`, with a slug of its text as the ID, like a heading of the text. It is not in the headings of the document.
+	*/
+	public init(level: HeadingLevel, sluggingText text: String) {
+		var slugger = HeadingSlugger()
+		self.init(
+			level: level,
+			text: text,
+			identity: .generated(ElementID(slugger.slug(for: text))),
+			line: nil
+		)
+	}
+
+	/**
 	Decodes metadata under the identity of the type that owns its value.
 	*/
 	mutating func setDirective<Directive: HeadingDirective>(_ directive: Directive.Type, values: [String]) throws(ContentError) {
@@ -990,7 +1007,7 @@ extension Document {
 	Parses the Markdown of another file, like the part that a ``MarkdownDocument/Options/rewrite`` adds, with the parse options of the document, and the file as its source, so its nodes have no lines in the document.
 	*/
 	public init(parsing source: String, file: URL, options: MarkdownDocument.Options) {
-		self.init(parsing: source.normalizingWindowsLineEndings, source: file, convertOptions: ConvertOptions(style: .extended, options: options))
+		self.init(parsing: source.normalizingMarkdownLineEndings, source: file, convertOptions: ConvertOptions(style: .extended, options: options))
 	}
 
 	/**
@@ -1369,6 +1386,13 @@ extension Substring {
 
 extension String {
 	/**
+	CommonMark accepts LF, CRLF, and lone CR as line endings. Use LF so the source lines match the parsed tree.
+	*/
+	fileprivate var normalizingMarkdownLineEndings: String {
+		normalizingWindowsLineEndings.replacing("\r", with: "\n")
+	}
+
+	/**
 	The text with the punctuation of the source, which smart punctuation changed: `…` to `...`, dashes to `--` and `---`, and typographic quotes to straight quotes. For text that is not prose, like a key.
 	*/
 	public var removingSmartPunctuation: String {
@@ -1422,6 +1446,32 @@ extension MarkdownDocument {
 	*/
 	public var inlineContent: MarkdownContent {
 		MarkdownContent(html: inlineHTML, resources: resources)
+	}
+
+	/**
+	The content as the items of a list: each paragraph starts an item, and the blocks after it, like a list, stay in its item. An item that is only a paragraph is without the paragraph around it, like ``inlineContent``.
+	*/
+	public var paragraphItems: [MarkdownContent] {
+		var items = [[Block]]()
+
+		for block in blocks where !block.isEmpty {
+			if items.isEmpty || block.inlineParagraphContentHTML != nil {
+				items.append([block])
+			} else {
+				items[items.count - 1].append(block)
+			}
+		}
+
+		return items.enumerated().map { index, item in
+			let inlineHTML = item.count == 1 ? item[0].inlineParagraphContentHTML : nil
+			let blocks = inlineHTML.map { [Block(kind: .other, html: $0)] } ?? item
+
+			return MarkdownContent(
+				blocks: blocks[...],
+				trailingHTML: index == items.count - 1 ? popovers : .empty,
+				resources: resources
+			)
+		}
 	}
 
 	/**

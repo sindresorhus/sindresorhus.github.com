@@ -100,11 +100,11 @@ Add several websites, switch between them, and turn on Browsing Mode when you wa
 	- You could build something quick and host it on [GitHub Pages](https://pages.github.com), [jsfiddle](https://jsfiddle.net), or [CodePen](https://codepen.io).
 }
 
-[*Share your use case*](https://github.com/sindresorhus/Plash/discussions/136)
+*[Share your use case](https://github.com/sindresorhus/Plash/discussions/136)*
 
 **Features**
 
-- Show a remote or local website
+- Show a remote or local website, also a [video](guide:video-wallpaper-mac)
 - Interact with the website (“Browsing Mode”)
 - Automatically reload the website at a custom interval
 - Add multiple websites

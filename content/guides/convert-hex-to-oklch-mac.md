@@ -24,7 +24,7 @@ You can also paste a color in HSL, RGB, OKLCH, LCH, or CMYK, and the fields show
 
 @Tips {
 - To show more formats in the window, like LCH or CMYK, choose them in “Shown color formats” in the “Color” settings. All formats are also in the “Color” menu.
-- The app is also a color picker: press ++Command+P++, and click a color anywhere on the screen. [How to pick a color from the screen.](guide:pick-color-from-screen-mac)
+- The app is also a color picker: press ++Command+P++, and click a color anywhere on the screen. <guide:pick-color-from-screen-mac>
 }
 
 ## Without an app

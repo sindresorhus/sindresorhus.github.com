@@ -456,8 +456,36 @@ extension WebsiteCommand {
 				print(notice)
 			}
 
+			// Information, not a warning, so `--strict` does not count it. Not while checking only some files.
+			if shownFiles == nil {
+				await printSearchesWithoutResults()
+			}
+
 			// After the warnings, so a broken link does not hide them. Only the printed warnings count, so `--strict` works for the files being edited.
 			try report.checkForFailures(isStrict: strict, warnings: warnings)
+		}
+
+		/**
+		Prints the 20 most common searches without results, only in a local run with the token of GoatCounter (``Site/searchesWithoutResults()``).
+		*/
+		private func printSearchesWithoutResults() async {
+			do {
+				guard
+					let searches = try await Site.searchesWithoutResults(),
+					!searches.isEmpty
+				else {
+					return
+				}
+
+				print("\nSearches without results (last 30 days)")
+
+				for (query, count) in searches.prefix(20) {
+					// The text is from a visitor, so a control character of it does not get to the terminal.
+					print("\(count): \(query.filter { !$0.unicodeScalars.contains { $0.properties.generalCategory == .control } })")
+				}
+			} catch {
+				print("\nCould not get the searches without results from GoatCounter.")
+			}
 		}
 
 		/**

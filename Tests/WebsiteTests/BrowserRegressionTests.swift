@@ -15,7 +15,7 @@ struct BrowserRegressionTests {
 
 		const source = fs.readFileSync('public/scripts/geocities-windows.js', 'utf8');
 		const browser = source.slice(source.indexOf('// Internet Explorer, which needs'), source.indexOf('// The folders: My Documents'));
-		const setUp = () => {
+		const setUp = (dialUp = {state: 'connected'}) => {
 			const windows = {dataset: {}, querySelectorAll: () => [], addEventListener() {}};
 			const address = {};
 			const page = {contains: () => false, replaceChildren() {}};
@@ -23,6 +23,7 @@ struct BrowserRegressionTests {
 			const progress = {style: {width: '0'}};
 			const waits = [];
 			const prompts = [];
+			const closedWindows = [];
 			let restarts = 0;
 			const context = vm.createContext({
 				windowOf: () => windows,
@@ -35,7 +36,8 @@ struct BrowserRegressionTests {
 				cloneTemplate: () => ({querySelectorAll: () => []}),
 				setTitle() {}, updateTasks() {}, setBusy() {},
 				setEnabled(button, enabled) { button.disabled = !enabled; },
-				dialUp: {state: 'connected'}, onOpen: {}, onClose: {}, commands: {}, updateRestarts: 0,
+				dialUp, onOpen: {}, onClose: {}, commands: {}, updateRestarts: 0,
+				openWindow() {}, connectDialUp() {}, closeWindow(name) { closedWindows.push(name); },
 				restart() { restarts++; },
 				randomInteger: () => 1,
 				wait() {
@@ -50,11 +52,28 @@ struct BrowserRegressionTests {
 				},
 			});
 			const actions = vm.runInContext(`${browser}\nieActions`, context);
-			return {actions, address, status, progress, prompts, get restarts() { return restarts; }, close() { context.onClose.ie?.(); }, async advance() {
+			return {actions, address, status, progress, prompts, closedWindows, get restarts() { return restarts; }, close() { context.onClose.ie?.(); }, async advance() {
 				waits.shift().resolve();
 				await new Promise(resolve => setImmediate(resolve));
 			}};
 		};
+
+		test('only the current navigation can close Dial-Up after connecting', async () => {
+			for (const shouldStop of [true, false]) {
+				const dialUp = {state: 'idle'};
+				const view = setUp(dialUp);
+				view.actions.connect();
+				view.prompts[0].resolve('Connect');
+				await new Promise(resolve => setImmediate(resolve));
+				const onConnect = dialUp.onConnect;
+				assert.equal(typeof onConnect, 'function');
+				if (shouldStop) {
+					view.actions.stop();
+				}
+				onConnect();
+				assert.deepEqual(view.closedWindows, shouldStop ? [] : ['dialup']);
+			}
+		});
 
 		test('Stop and Close retire pending actions and make their buttons available again', async () => {
 			for (const name of ['ram', 'update']) {
@@ -301,6 +320,7 @@ struct BrowserRegressionTests {
 			let nextFrame = 0;
 			vm.runInNewContext(source, {
 				document, URL, URLSearchParams, location: new URL('https://example.com/contact'),
+				history: {state: null},
 				addEventListener() {},
 				scrollX: 0,
 				scrollY: 0,

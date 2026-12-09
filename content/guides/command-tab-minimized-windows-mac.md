@@ -4,6 +4,7 @@ description: 'Command+Tab leaves the minimized windows of an app in the Dock. Su
 publicationDate: 2026-11-10
 topic: 'windows-apps-and-dock'
 isForWindowsUsers: true
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]
@@ -16,7 +17,7 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tweaks”.
 1. In the “Apps & Windows” section, set “Unminimize windows when app becomes active” to “All Windows”, “All Windows (only if all minimized)”, or “One Window (only if all minimized)”.
 1. Minimize all the windows of an app, switch to another app, and switch back with ++Command+Tab++. The windows come back.

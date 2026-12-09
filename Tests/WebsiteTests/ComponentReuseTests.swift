@@ -6,6 +6,54 @@ import Testing
 
 struct ComponentReuseTests {
 	@Test
+	func `scrolling chips put page links in keyboard order at each breakpoint`() throws {
+		let resources = PageResources()
+		let html = try resources.collect {
+			ChipNavigation(
+				label: "Topics",
+				links: [LabeledLink("Menu Bar", destination: .fragment("menu-bar"))],
+				lastChip: .pageLinks([.init(link: LabeledLink("Random Guide", destination: .path(.randomGuide)))]),
+				scrollsOnPhones: true
+			).render()
+		}
+		let pageLinks = html.ranges(of: #"href="/guides/random""#)
+		let topic = try #require(html.range(of: ##"href="#menu-bar""##))
+		#expect(pageLinks.count == 2)
+		#expect(pageLinks.first.map { $0.lowerBound < topic.lowerBound } == true)
+		#expect(pageLinks.last.map { $0.lowerBound > topic.lowerBound } == true)
+
+		let css = Stylesheet {
+			Layer(.components) {
+				resources.styleNodes
+			}
+
+			Layer(.elements) {
+				resources.elementStyleNodes
+			}
+		}.css
+		let linkClasses = html.matches(of: /href="\/guides\/random" class="[^"]+ (chip-navigation-[a-z0-9]+)"/).map { $0.1 }
+		let phoneLinkClass = try #require(linkClasses.first)
+		let desktopLinkClass = try #require(linkClasses.last)
+		#expect(css.contains(".\(phoneLinkClass) {\n\t\t@media (width >= 40rem) {\n\t\t\tdisplay: none;"))
+		#expect(css.contains(".\(desktopLinkClass) {\n\t\t@media (width < 40rem) {\n\t\t\tdisplay: none;"))
+		#expect(!css.contains("order: -1;"))
+	}
+
+	@Test
+	func `wrapping chips render each page link once after the section links`() {
+		let html = ChipNavigation(
+			label: "Topics",
+			links: [LabeledLink("Menu Bar", destination: .fragment("menu-bar"))],
+			lastChip: .pageLinks([.init(link: LabeledLink("Random Guide", destination: .path(.randomGuide)))])
+		).render()
+
+		let links = html.ranges(of: #"href="/guides/random""#)
+		let topic = html.range(of: ##"href="#menu-bar""##)
+		#expect(links.count == 1)
+		#expect(links.first.flatMap { link in topic.map { $0.lowerBound < link.lowerBound } } == true)
+	}
+
+	@Test
 	func `form fields own their base control style while preserving custom control styling`() throws {
 		let resources = PageResources()
 		let html = try resources.collect {

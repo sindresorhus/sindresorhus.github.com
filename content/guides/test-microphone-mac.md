@@ -23,7 +23,7 @@ apps: [
 
 A recording lets you hear how you sound to others, like the noise in the room, and if the microphone is too far away. Some headsets, like AirPods, can give silence even when the Mac uses them, and the live level shows this at once.
 
-To hear yourself live in headphones, without a recording, choose “Monitor Input” in the menu. [How to hear your microphone in your headphones.](guide:hear-microphone-in-headphones-mac)
+To hear yourself live in headphones, without a recording, choose “Monitor Input” in the menu. <guide:hear-microphone-in-headphones-mac>
 
 ## Without an app
 

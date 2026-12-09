@@ -35,7 +35,7 @@ The Shortcuts app can run a shortcut when the AirPods connect, but it cannot che
 
 @Steps {
 1. Make a shortcut with the actions that you want, like to open a podcast app.
-1. Add the “Bluetooth” automation trigger to it, and choose your AirPods. [Apple’s instructions for automations.](https://support.apple.com/guide/shortcuts/apdfbdbd7123/ios)
+1. Add the “Bluetooth” automation trigger to it, and choose your AirPods. <source:https://support.apple.com/guide/shortcuts/apdfbdbd7123/ios>
 }
 
 This is good to do something each time the AirPods connect. For a shortcut that must do one thing with AirPods and another without them, use the action of Actions.

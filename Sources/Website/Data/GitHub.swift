@@ -25,7 +25,10 @@ struct GitHub {
 	The token of an environment, which a test supplies instead of the one of the process.
 	*/
 	static func defaultToken(environment: [String: String]) async -> String? {
-		if let token = environment["GITHUB_TOKEN"] {
+		var environment = environment
+
+		// The CLI also reads this variable. Remove it before asking for the stored token.
+		if let token = environment.removeValue(forKey: "GITHUB_TOKEN")?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty {
 			return token
 		}
 
@@ -415,12 +418,17 @@ struct GitHub {
 
 			struct Comments: Decodable {
 				struct Comment: Decodable {
+					let id: String
 					let createdAt: Date
 					let updatedAt: Date
 				}
 
 				let nodes: [Comment]
 				let pageInfo: GraphQL.Continuation
+
+				func ids(createdSince start: Date) -> some Sequence<String> {
+					nodes.lazy.filter { $0.createdAt >= start }.map(\.id)
+				}
 			}
 
 			let contributionsCollection: Contributions
@@ -436,7 +444,7 @@ struct GitHub {
 			return nil
 		}
 
-		let query = "query($from: DateTime!, $after: String) { user(login: \"\(Self.account)\") { contributionsCollection(from: $from) { totalCommitContributions contributionCalendar { totalContributions } } issueComments(first: 100, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { createdAt updatedAt } pageInfo { hasNextPage endCursor } } } }"
+		let query = "query($from: DateTime!, $after: String) { user(login: \"\(Self.account)\") { contributionsCollection(from: $from) { totalCommitContributions contributionCalendar { totalContributions } } issueComments(first: 100, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { id createdAt updatedAt } pageInfo { hasNextPage endCursor } } } }"
 		func page(after cursor: String?) async throws -> User {
 			let response = try await graphQL.data(GraphQL.UserResponse<User>.self, query: query, variables: Variables(from: start, after: cursor))
 			return response.user
@@ -445,7 +453,8 @@ struct GitHub {
 		let firstPage = try await page(after: nil)
 		let contributions = firstPage.contributionsCollection
 		var comments = firstPage.issueComments
-		var commentCount = comments.nodes.count { $0.createdAt >= start }
+		// Independently cached pages can overlap as comments change order.
+		var commentIDs = Set(comments.ids(createdSince: start))
 
 		for _ in 2...5 {
 			guard
@@ -456,10 +465,10 @@ struct GitHub {
 			}
 
 			comments = try await page(after: cursor).issueComments
-			commentCount += comments.nodes.count { $0.createdAt >= start }
+			commentIDs.formUnion(comments.ids(createdSince: start))
 		}
 
-		return Activity(contributionCount: contributions.contributionCalendar.totalContributions, commitCount: contributions.totalCommitContributions, commentCount: commentCount)
+		return Activity(contributionCount: contributions.contributionCalendar.totalContributions, commitCount: contributions.totalCommitContributions, commentCount: commentIDs.count)
 	}
 
 	/**
@@ -541,7 +550,10 @@ struct GitHub {
 
 			times += result.items.compactMap { CommitTime(authorDate: $0.commit.author.date) }
 
-			guard result.items.count == pageSize else {
+			guard
+				result.items.count == pageSize,
+				page * pageSize < result.totalCount
+			else {
 				break
 			}
 		}
@@ -645,7 +657,27 @@ struct GitHub {
 		}
 
 		private struct Response<Value: Decodable & Sendable>: Decodable, Sendable {
+			private struct Problem: Decodable {
+				let message: String
+			}
+
+			private enum CodingKeys: String, CodingKey {
+				case data
+				case errors
+			}
+
 			let data: Value
+
+			init(from decoder: any Decoder) throws {
+				let container = try decoder.container(keyedBy: CodingKeys.self)
+
+				// GitHub can return partial data with an error. The site treats the requested totals as complete.
+				if let problem = try container.decodeIfPresent([Problem].self, forKey: .errors)?.first {
+					throw ResponseCache.ReadError("GitHub GraphQL: \(problem.message)")
+				}
+
+				self.data = try container.decode(Value.self, forKey: .data)
+			}
 		}
 	}
 

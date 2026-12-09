@@ -23,11 +23,11 @@ Tell the others that you record the call, and ask if they agree.
 1. When the call ends, click the icon, and choose “Stop”. Then choose where to save the recording.
 }
 
-The system audio is all the sound that plays on your Mac, so Recordia records the call in Zoom, Google Meet, Microsoft Teams, or a call in the browser. [More about recording audio.](guide:record-audio-mac)
+The system audio is all the sound that plays on your Mac, so Recordia records the call in Zoom, Google Meet, Microsoft Teams, or a call in the browser. <guide:record-audio-mac>
 
 @Tips {
 - If the others are too loud or too quiet in the recording, change “System audio volume” in the settings of Recordia.
-- To get the text of the call, install [Aiko](/aiko), and choose “Previous Recording › Transcribe with Aiko” in the menu of Recordia. [How to transcribe audio to text.](guide:transcribe-audio-to-text-mac)
+- To get the text of the call, install [Aiko](/aiko), and choose “Previous Recording › Transcribe with Aiko” in the menu of Recordia. <guide:transcribe-audio-to-text-mac>
 }
 
 ## Without an app

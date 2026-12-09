@@ -23,7 +23,7 @@ FLUX.2 is an AI model that makes images from a text prompt. It runs on your Mac,
 1. To make an image again with a small change to the prompt, right-click the image, choose “Copy Seed”, and paste the number in “Seed” in the quick settings.
 }
 
-After the download, Imago makes images without the internet. [More about offline AI images.](guide:generate-ai-images-offline-mac)
+After the download, Imago makes images without the internet. <guide:generate-ai-images-offline-mac>
 
 @Tips {
 - Click “Add Image” to give FLUX.2 a reference image for the style or the content of the new image.

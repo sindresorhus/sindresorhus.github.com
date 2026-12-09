@@ -330,13 +330,35 @@ This only works if the app has been previously downloaded with your Apple Accoun
 [More about installing an older version ›](https://apple.stackexchange.com/questions/195074/how-do-i-install-an-older-version-of-an-app-on-an-iphone)
 
 ### Where is the “Accessibility” permission in System Settings? {#device-control-access}
-<!-- @faq.keywords device control -->
+<!-- @faq.keywords device control protection override -->
 <!-- @faq.platforms macOS -->
 <!-- @faq.general -->
 
-On macOS 27, it is named “Device Control and Data Access”: “[System Settings › Privacy & Security › Device Control and Data Access](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension)”. On macOS 13 to 26, it is “[System Settings › Privacy & Security › Accessibility](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility)”.
+On macOS 27.3 and later, it is named “System & App Protection Override”: “[System Settings › Privacy & Security › System & App Protection Override](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility)”. On macOS 27.0 to 27.2, it is “[System Settings › Privacy & Security › Device Control and Data Access](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension)”. On macOS 13 to 26, it is “[System Settings › Privacy & Security › Accessibility](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility)”.
 
-When an app asks for this access, turn on the app in the list. If the app is turned on but it still does not work, turn it off and on again, or [reset the permissions of the app](#mac-reset-permissions).
+On macOS 27.3 and later, macOS does not ask for this access. Add the app yourself:
+
+1. Open “[System Settings › Privacy & Security › System & App Protection Override](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility)”.
+2. Click +, and choose the app under “Recently Requested”. If it is not there, click “Choose App…” and select it.
+3. Click “Override System Protections”.
+4. Review the list, click “Allow System & App Protection Override”, and enter your password.
+5. Open the app again, if it did not restart by itself.
+
+If the app is already in the list but can control only some apps, click ⓘ next to it and turn on “Control Your Entire Mac and All Apps”.
+
+On earlier macOS versions, when an app asks for this access, turn on the app in the list. If the app is turned on but it still does not work, turn it off and on again, or [reset the permissions of the app](#mac-reset-permissions).
+
+[More about this access from Apple ›](https://support.apple.com/149699)
+
+### Why does macOS show that an app is controlling other apps? {#menu-bar-controlling-other-apps-indicator}
+<!-- @faq.keywords indicator menubar icon live activity -->
+<!-- @faq.platforms macOS -->
+<!-- @faq.general -->
+
+On macOS 27.3 and later, macOS shows an indicator in the menu bar while an app with “System & App Protection Override” access controls another app. This includes sending keystrokes or clicks to another app, and using another app through accessibility. The indicator shows what is happening. It does not mean that something is wrong, and it cannot be turned off.
+
+> [!NOTE]
+> Access you gave before macOS 27.3 stays. If you reset the permissions of the app, [follow the steps to give it access again](/apps/faq#device-control-access).
 
 ### How can I reset all permissions for your Mac app? {#mac-reset-permissions}
 <!-- @faq.keywords accessibility prompt -->

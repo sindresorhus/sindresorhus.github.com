@@ -23,7 +23,7 @@ apps: [
 
 The sound plays on the default output device of the Mac. To turn monitoring on and off from any app, set a keyboard shortcut for “Toggle input monitoring” in the “Shortcuts” settings. To hear the microphone each time that you record, choose “Monitor Input While Recording” in the menu.
 
-Monitoring works only with the “Microphone” audio source, not with “System Audio” or “Microphone + System Audio”. [How to record audio.](guide:record-audio-mac)
+Monitoring works only with the “Microphone” audio source, not with “System Audio” or “Microphone + System Audio”. <guide:record-audio-mac>
 
 ## Without an app
 

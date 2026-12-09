@@ -21,7 +21,7 @@ apps: [
 
 The new file has no location, date, camera, or lens details. It keeps the resolution of the image. The format is PNG by default, so choose “JPEG” in the export dialog for a photo. Black Out remembers the format, also for Quick Export.
 
-To remove the metadata of many photos at once, use “Remove All Metadata” of [Supercharge](/supercharge) in the right-click menu of Finder. [How to set it up.](guide:remove-photo-location-mac)
+To remove the metadata of many photos at once, use “Remove All Metadata” of [Supercharge](/supercharge) in the right-click menu of Finder. <guide:remove-photo-location-mac>
 
 ## Without an app
 
@@ -34,4 +34,4 @@ The Convert Image quick action of Finder makes a copy without metadata:
 1. Click the convert button, like “Convert to JPEG”.
 }
 
-macOS removes all the metadata, like the location where the photo was taken, when “Preserve Metadata” is off. The copies are saved next to the originals. This is free, and enough for most photos. Black Out is useful when you also want to hide a part of the photo, like a face or a name. To remove only the location, use Preview. [How to remove the location.](guide:remove-photo-location-mac)
+macOS removes all the metadata, like the location where the photo was taken, when “Preserve Metadata” is off. The copies are saved next to the originals. This is free, and enough for most photos. Black Out is useful when you also want to hide a part of the photo, like a face or a name. To remove only the location, use Preview. <guide:remove-photo-location-mac>

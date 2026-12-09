@@ -3,9 +3,16 @@
 // The position of a pointer on a canvas, in the pixels of the canvas.
 export const canvasPoint = (canvas, event) => {
 	const rectangle = canvas.getBoundingClientRect();
+	// The bitmap covers the content box, inside the padding and borders.
+	const style = getComputedStyle(canvas);
+	const inset = side => Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) + Number.parseFloat(style.getPropertyValue(`padding-${side}`));
+	const left = inset('left');
+	const top = inset('top');
+	const width = rectangle.width - left - inset('right');
+	const height = rectangle.height - top - inset('bottom');
 	return {
-		x: (event.clientX - rectangle.left) * canvas.width / rectangle.width,
-		y: (event.clientY - rectangle.top) * canvas.height / rectangle.height,
+		x: (event.clientX - rectangle.left - left) * canvas.width / width,
+		y: (event.clientY - rectangle.top - top) * canvas.height / height,
 	};
 };
 

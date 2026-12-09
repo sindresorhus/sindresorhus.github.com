@@ -6,6 +6,9 @@ The configuration encoded by SudokuBoard.Config in Swift. ScriptTypeTests checks
 */
 
 const maskByteCount = 11;
+const cellCount = 81;
+// The longest unpadded Base64 URL code has a mask, two digits per byte, and one checksum byte.
+const maximumCodeLength = Math.ceil((maskByteCount + Math.ceil(cellCount / 2) + 1) * 4 / 3);
 
 // The CRC-8 with the polynomial `0x07` and the initial value `0`.
 const crc8 = bytes => {
@@ -43,6 +46,10 @@ const encode = cells => {
 
 // The cells of the code, or `undefined` when it is not exactly the code of a grid.
 const decode = code => {
+	if (code.length > maximumCodeLength) {
+		return;
+	}
+
 	let bytes;
 
 	try {
@@ -53,7 +60,7 @@ const decode = code => {
 
 	// A missing byte reads as 0 and a missing digit as `undefined`, which become empty cells.
 	const nibbles = [...bytes.subarray(maskByteCount, -1)].flatMap(byte => [byte >> 4, byte & 0x0F]).values();
-	const cells = Array.from({length: 81}, (_, index) => {
+	const cells = Array.from({length: cellCount}, (_, index) => {
 		const digit = bytes[Math.floor(index / 8)] & (0x80 >> (index % 8)) ? nibbles.next().value : 0;
 		return digit <= 9 ? digit : 0;
 	});

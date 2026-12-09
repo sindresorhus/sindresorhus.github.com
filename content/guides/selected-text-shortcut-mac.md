@@ -15,7 +15,7 @@ apps: [
 ## With Shortcutie
 
 @Steps {
-1. Install [Shortcutie](/shortcutie), and open it once. It asks for Accessibility access, which it needs to read the selected text.
+1. Install [Shortcutie](/shortcutie), and open it once. It asks for “System & App Protection Override” access, which it needs to read the selected text.
 1. In the Shortcuts app, click the add button to make a new shortcut, and add the “Get Selected Text” action of Shortcutie.
 1. Add the actions that use the “Selected Text” variable, like “Translate Text” or “Copy to Clipboard”.
 1. Click the details button in the sidebar, click “Add Keyboard Shortcut”, and press the keys.

@@ -15,7 +15,7 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tweaks”.
 1. In the “Experimental” section, choose a gesture in “Simulate middle-click with trackpad gesture”, like “3-Finger Tap”.
 1. Move the pointer to a link or a browser tab, and tap the trackpad with three fingers.

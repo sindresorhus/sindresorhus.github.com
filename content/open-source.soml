@@ -105,7 +105,7 @@ command-line-tools: [
 	{
 		name: 'emoj'
 		repository: 'sindresorhus/emoj'
-		summary: 'Find relevant emoji from text on the command-line.'
+		summary: 'Find relevant emoji from text on the command line.'
 		language: 'TypeScript'
 	}
 ]
@@ -431,11 +431,13 @@ file-formats: [
 		name: 'SOML'
 		repository: 'soml-lang/soml'
 		summary: 'A config format for humans. The spec is a draft.'
+		language: 'Spec'
 	}
 	{
 		name: 'Simple Color Palette'
 		repository: 'simple-color-palette/spec'
 		summary: 'A minimal JSON-based file format for color palettes. The spec is a work in progress.'
+		language: 'Spec'
 	}
 	{
 		name: 'SOML Swift'

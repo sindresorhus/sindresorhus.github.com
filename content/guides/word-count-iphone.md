@@ -24,8 +24,8 @@ The numbers change while you type. When you select a part of the text, they coun
 
 @Tips {
 - To also count the lines, or to show only one of the numbers, tap the “…” button, tap “Settings”, and choose the counts in “Stats”. When the bar shows only the words or only the characters, tap the count to switch between them.
-- The text is a plain text file in the Files app. [How to create a text file on iPhone.](guide:create-text-file-iphone)
-- On Mac, Plain Text Editor shows the count too. [How to see the word count on Mac.](guide:word-count-textedit-mac)
+- The text is a plain text file in the Files app. <guide:create-text-file-iphone>
+- On Mac, Plain Text Editor shows the count too. <guide:word-count-textedit-mac>
 }
 
 ## Without an app

@@ -38,7 +38,7 @@ extension App {
 	}
 
 	/**
-	The links in the app header: page sections, custom links, the beta on TestFlight, and support.
+	The links about the app, for the hero and the bar of the app page, and the menu of the site header on phones: page sections, custom links, the beta on TestFlight, and support.
 	*/
 	var links: [LabeledLink] {
 		// Apps with `olderVersions` have the “Older Versions” section, which the section links already have.
@@ -52,9 +52,9 @@ extension App {
 			extraLinks.append(LabeledLink("Support", destination: feedbackURL))
 		}
 
-		// The “Non-App Store Version” section is in the “…” menu instead.
+		// The “Non-App Store Version” section is in the “…” menu instead. The “Free Trial” button of the hero shows the trial over the page, and on a long page, its section is far from the place where the visitor is.
 		return sectionLinks
-			.filter { $0.destination != .section(.nonAppStoreVersion) }
+			.filter { ![.section(.nonAppStoreVersion), .section(.trial)].contains($0.destination) }
 			.merging(frontmatter.links.labeledLinks)
 			.merging(extraLinks)
 	}

@@ -63,6 +63,14 @@ extension Site {
 			SiteSearch.index(for: self)
 		}
 
+		for (page, announcement) in content.saleAnnouncements {
+			Route.text(announcement.calendarPath) {
+				announcement.calendarEvent(page: page.path, today: content.today)
+			}
+			// Two sales that start on the same day have the same path, which the build reports with their files.
+			.source(.page(file: page.file.url))
+		}
+
 		Route.text(SiteSearch.openSearchPath) {
 			SiteSearch.openSearchDescription
 		}
@@ -161,7 +169,7 @@ extension Site {
 		var lines = [
 			"# \(Self.name)",
 			"",
-			"> \(Self.description). Maker of macOS and iOS apps and many open-source projects.",
+			"> \(HomePage(content: content).metadata.description ?? Self.description)",
 			"",
 			"## Apps",
 			"",
@@ -173,7 +181,7 @@ extension Site {
 		lines += apps.map { content.llmsLine(of: $0, copiedPages: copiedPages) }
 
 		// The archived apps still have their pages, which say why they are no longer available, so assistants do not recommend them.
-		lines += ["", "## Archived apps", ""]
+		lines += ["", "## Archived Apps", ""]
 		lines += content.archivedAppsWithPages.map { content.llmsLine(of: $0, copiedPages: copiedPages) }
 
 		lines += ["", "## Pages", ""]
@@ -222,7 +230,7 @@ extension Site {
 			"## Optional",
 			"",
 			Self.llmsLink("Everything", url: Self.llmsFullPath.absoluteURL, description: "All the app pages, guides, pages, open-source projects, and blog posts as Markdown, in one file (\(megabytes) MB, about \(tokens) tokens). To read one page, use its link above."),
-			Self.llmsLink("Apps as JSON", url: Self.appsJSONPath.absoluteURL, description: "The facts of each app as data, for a tool that filters the apps: the name, the platforms, the categories, the price, the requirement, the version, the bundle identifier, and the links to the stores, the download, the trial, the older versions, the release notes, and the Markdown copy of the page."),
+			Self.llmsLink("Apps as JSON", url: Self.appsJSONPath.absoluteURL, description: "The facts of each app as data, for a tool that filters or shows the apps: the name, the description, the icon, the screenshots, the platforms, the categories, the price, the requirement, the version, the bundle identifier, and the links to the stores, the download, the trial, the older versions, the release notes, and the Markdown copy of the page."),
 		]
 		return lines.joined(separator: "\n") + "\n"
 	}
@@ -258,6 +266,12 @@ extension Site {
 		struct AppEntry: Encodable {
 			let name: String
 			let subtitle: String
+
+			/**
+			What the app does in a sentence or two, like the description of the app page in search results.
+			*/
+			let description: String
+
 			let url: URL
 
 			/**
@@ -266,6 +280,12 @@ extension Site {
 			let markdownURL: URL?
 
 			let icon: URL
+
+			/**
+			The screenshots in the order of the app page. Empty for an app without screenshots.
+			*/
+			let screenshots: [URL]
+
 			let platforms: [Platform]
 
 			/**
@@ -357,9 +377,11 @@ extension Site {
 			return AppEntry(
 				name: app.title,
 				subtitle: app.subtitle,
+				description: app.description,
 				url: app.absoluteURL,
 				markdownURL: copiedPages[app.path]?.absoluteURL,
 				icon: app.iconURL,
+				screenshots: app.screenshotURLs,
 				platforms: app.platforms,
 				minimumOSVersion: listing.minimumOSVersion,
 				version: listing.version,
@@ -764,12 +786,12 @@ extension AppListing {
 	}
 
 	/**
-	The facts of the box to get the app on its page that `llms.txt` leaves out (``llmsFacts``), for the Markdown copy of the page, like “Privacy: [No data collected](https://sindresorhus.com/dato/privacy). Family Sharing: yes. First released: July 2019. App Store category: Productivity.”, as assistants are asked if an app collects data or can be shared with a family. The privacy is the summary of the box, with a link to the privacy policy, which has the details of an app that sends some data.
+	The facts of the box to get the app on its page that `llms.txt` leaves out (``llmsFacts``), for the Markdown copy of the page, like “Privacy: [No data collected](https://sindresorhus.com/dato/privacy). Family Sharing: up to 6 people. First released: July 2019. App Store category: Productivity.”, as assistants are asked if an app collects data or can be shared with a family. The privacy is the summary of the box, with a link to the privacy policy, which has the details of an app that sends some data.
 	*/
 	fileprivate var pageFacts: String {
 		[
 			"Privacy: \(app.privacyPolicyPath.absoluteURL.markdownLink(app.privacySummary)).",
-			hasFamilySharing ? "Family Sharing: yes." : nil,
+			hasFamilySharing ? "Family Sharing: up to 6 people." : nil,
 			// A purchase on Gumroad is for all the Macs of the buyer, which the App Store limits to 5.
 			app.purchase.gumroad == nil ? nil : "License: all your Macs.",
 			app.releaseNotes.flatMap { releaseNotes in
@@ -956,7 +978,7 @@ extension Document {
 	/**
 	The Markdown of the document without the syntax of the site, like block directives, keyboard shortcuts, and heading IDs (``PlainMarkdownRewriter``), as the file is read outside the site. The blocks without it keep their source, and the others, and the blocks that the build added, are formatted.
 
-	Limitation: the parser leaves link reference definitions and footnote definitions out of the blocks, so they are left out, and it gives a setext heading (underlined with `=` or `-`) directly followed by text a range that has the next line, so that line is there twice. The content files have none. Reformatting a block to inline its references can change unrelated links, so these copies preserve the written inline links.
+	The parser resolves reference links and drops their definitions. If the source can contain definitions, format blocks containing links and images from their parsed markup so the copy keeps their destinations. Footnote definitions are best-effort because the parser reads directive bodies separately and leaves out definitions without a reference.
 
 	- Parameter source: The Markdown that the document was parsed from.
 	- Parameter project: Names the tags of guides with the tasks of their guides (``PlainMarkdownRewriter/site(project:linkDestination:blockDirective:)``).
@@ -969,6 +991,7 @@ extension Document {
 		blockDirective: @escaping (BlockDirective) -> [any BlockMarkup] = { $0.plainBlocks }
 	) -> String {
 		let lines = source.split(separator: "\n", omittingEmptySubsequences: false)
+		let mayContainLinkDefinitions = source.utf8.firstRange(of: "]:".utf8) != nil
 
 		return blockChildren.compactMap { block -> String? in
 			var rewriter = PlainMarkdownRewriter.site(project: project, linkDestination: linkDestination, blockDirective: blockDirective)
@@ -978,6 +1001,11 @@ extension Document {
 				return nil
 			}
 
+			// Inline source positions can point into a definition or drift after an escaped table pipe.
+			let mayUseLinkDefinitions = mayContainLinkDefinitions && (
+				!block.descendants(of: Markdown.Link.self).isEmpty || !block.descendants(of: Markdown.Image.self).isEmpty
+			)
+
 			guard
 				!rewriter.didChange,
 				// Raw HTML is formatted as it is written, and the parser ends the range of an HTML comment of several lines a line early.
@@ -986,17 +1014,36 @@ extension Document {
 				let range = block.range,
 				range.lowerBound.source == nil
 			else {
-				// The formatter indents the blank lines in a list item, like the line before a description (``ListLineMarker``), so they would have trailing spaces.
-				let markdown = plainBlock.format()
-					.split(separator: "\n", omittingEmptySubsequences: false)
-					.map { $0.allSatisfy(\.isWhitespace) ? "" : $0 }
-					.joined(separator: "\n")
-
+				let markdown = plainBlock.formattedForExport(escapingText: mayUseLinkDefinitions)
 				return markdown.allSatisfy(\.isWhitespace) ? nil : markdown
 			}
 
-			// A top-level block has whole lines.
-			return lines[(range.lowerBound.line - 1)..<range.upperBound.line].joined(separator: "\n")
+			// A top-level block has whole lines. The parser can include the next block's first line in a setext heading's range.
+			var lastLine = range.upperBound.line
+			if
+				block is Markdown.Heading,
+				let next = block.nextSibling?.range?.lowerBound,
+				next.source == nil,
+				next.line > range.lowerBound.line
+			{
+				lastLine = min(lastLine, next.line - 1)
+			}
+
+			let original = lines[(range.lowerBound.line - 1)..<lastLine].joined(separator: "\n")
+
+			guard mayUseLinkDefinitions else {
+				return original
+			}
+
+			// An isolated parse preserves inline links but loses references whose definitions are elsewhere.
+			if
+				original.utf8.firstRange(of: "]:".utf8) == nil,
+				Document(block).hasSameStructure(as: Document(parsing: original, options: .parseBlockDirectives))
+			{
+				return original
+			}
+
+			return plainBlock.formattedForExport(escapingText: true)
 		}
 		// Raw HTML ends with its line break, and the range of a list has the blank line after it.
 		.lazy.map { $0.trimmingCharacters(in: .newlines) }
@@ -1026,7 +1073,37 @@ extension MarkdownFile {
 		copiedPages: MarkdownCopy.Index
 	) -> String {
 		let document = Document(parsing: markdown, options: .parseBlockDirectives)
-		let replacements = document.linkReplacements(project: project) { destination in
+		let escapedPipeLines = markdown.split(separator: "\n", omittingEmptySubsequences: false).enumerated().compactMap { index, line in
+			line.utf8.firstRange(of: #"\|"#.utf8).map { _ in index + 1 }
+		}
+		let replacements = Array(document.blockChildren.flatMap { block -> [Replacement] in
+			// cmark removes escaped pipes before parsing table cells. Use the enclosing block's range so its list or quote prefixes stay intact.
+			if
+				let range = block.range,
+				escapedPipeLines.contains(where: { (range.lowerBound.line...range.upperBound.line).contains($0) }),
+				block is Table || !block.descendants(of: Table.self).isEmpty
+			{
+				var rewriter = PlainMarkdownRewriter.site(project: project, linkDestination: absoluteDestination)
+
+				guard let rewritten = rewriter.visit(Document(block)), rewriter.didChange else {
+					return []
+				}
+
+				return [Replacement(range: range, replacementText: rewritten.formattedForExport(escapingText: true).trimmingCharacters(in: .newlines))]
+			}
+
+			return block.linkReplacements { markup in
+				var rewriter = PlainMarkdownRewriter.site(project: project, linkDestination: absoluteDestination)
+				guard let rewritten = rewriter.visit(markup), rewriter.didChange else {
+					return nil
+				}
+
+				// Formatting an inline replacement must not inherit its surrounding list’s indentation.
+				return rewritten.markdownForExport
+			}
+		})
+
+		func absoluteDestination(_ destination: String) -> String {
 			let destination = (try? resolvingLink(destination, project: project)) ?? destination
 
 			guard
@@ -1060,17 +1137,37 @@ extension MarkdownFile {
 	}
 }
 
+extension SiteContent {
+	/**
+	The sales that a page announces before their first day, with the page, for the files of their calendar events.
+	*/
+	fileprivate var saleAnnouncements: [(page: MarkdownPage, announcement: SaleAnnouncement)] {
+		pages.flatMap { page in
+			page.file.parsedBody.blockDirectives.compactMap { directive in
+				guard case .saleAnnouncement(let announcement) = directive.scheduled?.display(on: today) else {
+					return nil
+				}
+
+				return (page: page, announcement: announcement)
+			}
+		}
+	}
+}
+
 extension MarkdownPage {
 	/**
-	The Markdown of the page with the sponsors from the frontmatter, where the page shows them, without the syntax of the site. The parsed `@Sponsors` directive places its tiers, so code examples remain literal. A `@Scheduled` block is only its content, and only when the page shows it, or before the first day of a sale, the sentence with its name and dates. A level 1 heading at the start, like “Thanks! 🙌”, is left out, as the copy starts with the title of the page (``ContentDocument/exportedMarkdown(body:introduction:project:copiedPages:)``), and a second title would start a new document.
+	The Markdown of the page with the sponsors from the frontmatter, where the page shows them, without the syntax of the site. The parsed `@Sponsors` directive places its tiers, so code examples remain literal. A `@Scheduled` block is only its content, and only when the page shows it, or before the first day of a sale, the sentence with its name and dates, and a link to its calendar event. A level 1 heading at the start, like “Thanks! 🙌”, is left out, as the copy starts with the title of the page (``ContentDocument/exportedMarkdown(body:introduction:project:copiedPages:)``), and a second title would start a new document.
 
 	- Parameter today: The day of the build, which decides what `@Scheduled` shows.
 	*/
 	fileprivate func fullMarkdown(today: SOML.Date, project: Project) -> String {
 		var blocks = Array(file.parsedBody.blockChildren)
 
-		if (blocks.first as? Markdown.Heading)?.level == 1 {
-			blocks.removeFirst()
+		if
+			let firstVisible = blocks.firstIndex(where: { !$0.isCommentOnly }),
+			(blocks[firstVisible] as? Markdown.Heading)?.level == 1
+		{
+			blocks.remove(at: firstVisible)
 		}
 
 		// The blocks keep their source ranges, so the other blocks keep their source text.
@@ -1088,9 +1185,15 @@ extension MarkdownPage {
 				switch arguments.display(on: today) {
 				case .content:
 					return Array(directive.blockChildren)
-				case .saleAnnouncement(let title, let message):
+				case .saleAnnouncement(let announcement):
 					// The name of the sale in bold, as the copy has no title of an alert.
-					return [Paragraph(Strong(Text("\(title):")), Text(" \(message)"))]
+					return [
+						Paragraph(
+							Strong(Text("\(announcement.name):")),
+							Text(" \(announcement.message) "),
+							Markdown.Link(destination: .url(announcement.calendarPath.absoluteURL), text: "Add to Calendar")
+						),
+					]
 				case .hidden:
 					return []
 				}
@@ -1140,32 +1243,183 @@ extension ContentDocument {
 
 extension Markup {
 	/**
-	The outermost parsed link/image edits. Rewriting a whole subtree handles linked images without overlapping source replacements.
+	The outermost parsed link and image edits. A replacement includes any nested images so the source ranges never overlap.
 	*/
-	fileprivate func linkReplacements(project: Project, resolving destination: @escaping (String) -> String) -> [Replacement] {
-		guard self is Markdown.Link || self is Markdown.Image else {
-			return children.flatMap { $0.linkReplacements(project: project, resolving: destination) }
-		}
-
-		var rewriter = PlainMarkdownRewriter.site(project: project, linkDestination: destination)
-		guard
+	fileprivate func linkReplacements(_ replacementText: (any Markup) -> String?) -> [Replacement] {
+		if
+			self is Markdown.Link || self is Markdown.Image,
 			let range,
-			let rewritten = rewriter.visit(self),
-			rewriter.didChange
-		else {
-			return []
+			let replacementText = replacementText(self)
+		{
+			return [Replacement(range: range, replacementText: replacementText)]
 		}
 
-		// Formatting an inline replacement must not inherit its surrounding list’s indentation.
-		return [Replacement(range: range, replacementText: rewritten.detachedFromParent.format())]
+		return children.flatMap { $0.linkReplacements(replacementText) }
+	}
+}
+
+extension Markup {
+	/**
+	Formats markup with complete link syntax and authored list starts. The formatter indents the blank lines in a list item, like the line before a description (``ListLineMarker``), so strip spaces from blank lines.
+	*/
+	fileprivate func formattedForExport(escapingText: Bool) -> String {
+		preservingMarkdownSyntax(escapingText: escapingText)
+			.format()
+			.split(separator: "\n", omittingEmptySubsequences: false)
+			.map { $0.allSatisfy(\.isWhitespace) ? "" : $0 }
+			.joined(separator: "\n")
+	}
+
+	/**
+	Writes a link or image replacement with its title and an escaped destination, including images inside the label of a link.
+	*/
+	fileprivate var markdownForExport: String? {
+		let container: any InlineContainer
+		let destination: String
+		let title: String?
+		let marker: String
+
+		switch self {
+		case let link as Markdown.Link:
+			container = link
+			destination = link.destination ?? ""
+			title = link.title
+			marker = ""
+		case let image as Markdown.Image:
+			container = image
+			destination = image.source ?? ""
+			title = image.title
+			marker = "!"
+		default:
+			return nil
+		}
+
+		// Keep the label on one source line so it can be inserted inside a list or quote without adding a container prefix.
+		let label = Paragraph(container.inlineChildren)
+			.withUncheckedChildren(container.children.map { $0.preservingMarkdownSyntax(escapingText: true) })
+			.format()
+			.replacing("  \n", with: "<br>")
+			.replacing("\n", with: " ")
+		let escapedDestination = destination.escapedMarkdownLinkField
+		let target = destination.unicodeScalars.contains(where: { $0.properties.isWhitespace || $0 == "(" || $0 == ")" }) ? "<\(escapedDestination)>" : escapedDestination
+		let titleSuffix = title.map { " \"\($0.escapedMarkdownLinkField)\"" } ?? ""
+		return "\(marker)[\(label)](\(target)\(titleSuffix))"
+	}
+
+	/**
+	Supplies the formatter with the Markdown of links and images because it drops link titles and does not escape their destinations. Decoded text in a synthetic label or reformatted reference block needs its escapes back, while actual markup keeps its syntax.
+
+	The formatter uses one start number for all lists and assumes that a nested ordered list needs three spaces of indentation. Format lists separately when they or an enclosing list use a start other than 1. Inserting the formatted list as a literal block lets the enclosing formatter add the correct indentation and quote prefixes, with a blank line before it when it follows another block.
+	*/
+	fileprivate func preservingMarkdownSyntax(escapingText: Bool, orderedListStart: UInt = 1) -> any Markup {
+		if let markdownForExport {
+			return InlineHTML(markdownForExport)
+		}
+
+		if let cell = self as? Table.Cell {
+			let text = Paragraph(cell.inlineChildren)
+				.withUncheckedChildren(cell.children.map { $0.preservingMarkdownSyntax(escapingText: true) })
+				.format()
+				.replacing("\n", with: " ")
+				.replacing("|", with: #"\|"#)
+			return cell.withUncheckedChildren([InlineHTML(text)])
+		}
+
+		if let code = self as? InlineCode, code.code.utf8.contains(UInt8(ascii: "`")) {
+			let fence = String(repeating: "`", count: code.code.utf8.count { $0 == UInt8(ascii: "`") } + 1)
+			return InlineHTML("\(fence) \(code.code) \(fence)")
+		}
+
+		if
+			escapingText,
+			let text = self as? Markdown.Text
+		{
+			let markerIndex: Int? = if
+				text.parent is Paragraph,
+				text.indexInParent == 0 || text.previousSibling is SoftBreak || text.previousSibling is LineBreak
+			{
+				text.string.utf8.prefix { (48...57).contains($0) }.count
+			} else {
+				nil
+			}
+			let escaped = text.string.unicodeScalars.enumerated().map { index, scalar in
+				if index == markerIndex, "#+-=.)".unicodeScalars.contains(scalar) {
+					return "\\\(scalar)"
+				}
+
+				switch scalar {
+				case "\\", "[", "]", "&", "<", ">", "`", "*", "_", "~", "!":
+					return "\\\(scalar)"
+				case "|":
+					return "&#124;"
+				default:
+					return String(scalar)
+				}
+			}.joined()
+			return Markdown.Text(escaped)
+		}
+
+		guard childCount > 0 else {
+			return self
+		}
+
+		let listStart = (self as? OrderedList)?.startIndex
+		let rewritten = withUncheckedChildren(children.map {
+			$0.preservingMarkdownSyntax(escapingText: escapingText, orderedListStart: listStart ?? orderedListStart)
+		})
+
+		guard
+			let listStart,
+			listStart != 1 || orderedListStart != 1
+		else {
+			return rewritten
+		}
+
+		return HTMLBlock(rewritten.detachedFromParent.format(options: .init(orderedListNumerals: .allSame(listStart))))
 	}
 }
 
 extension String {
 	/**
+	Escapes a parsed Markdown link destination or title for a new link without adding a source line or letting the next parse interpret its literal text.
+	*/
+	fileprivate var escapedMarkdownLinkField: String {
+		unicodeScalars.map { scalar in
+			switch scalar {
+			case "&":
+				"&amp;"
+			case "\\":
+				"\\\\"
+			case "<":
+				"&lt;"
+			case ">":
+				"&gt;"
+			case "\"":
+				"&quot;"
+			case "|":
+				"&#124;"
+			case "\n":
+				"&#10;"
+			case "\r":
+				"&#13;"
+			default:
+				String(scalar)
+			}
+		}.joined()
+	}
+
+	/**
 	Applies edits at parser-owned UTF-8 ranges from last to first, giving each edit its exact source bytes and preserving every byte outside the changed nodes, including authored list numbers and container prefixes.
 	*/
-	fileprivate func replacingSource<Edit>(_ edits: [Edit], range: KeyPath<Edit, SourceRange>, replacementText: (Edit, ArraySlice<UInt8>) -> String) -> String {
+	fileprivate func replacingSource<Edit>(
+		_ edits: [Edit],
+		range: KeyPath<Edit, SourceRange>,
+		replacementText: (Edit, ArraySlice<UInt8>) -> String
+	) -> String {
+		guard !edits.isEmpty else {
+			return self
+		}
+
 		var bytes = Array(utf8)
 		var lineOffsets = [0]
 

@@ -46,6 +46,7 @@ enum Icon: HTML, CaseIterable, Encodable {
 	case ellipsis
 	case paperclip
 	case check
+	case calendarPlus
 
 	/**
 	A question mark in a circle, like for a question of a FAQ.
@@ -184,6 +185,8 @@ enum Icon: HTML, CaseIterable, Encodable {
 			#"<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>"#
 		case .check:
 			#"<path d="M20 6 9 17l-5-5"/>"#
+		case .calendarPlus:
+			#"<path d="M12.5 21H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5M16 3v4M8 3v4M4 11h16M16 19h6M19 16v6"/>"#
 		case .questionMark:
 			#"<path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 17v.01M12 13.5a1.5 1.5 0 0 1 1-1.5 2.6 2.6 0 1 0-3-4"/>"#
 		case .copy:

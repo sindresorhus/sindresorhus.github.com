@@ -23,7 +23,7 @@ apps: [
 Unplug the charger when you get the notification, if you want to keep the battery below 100%. If you get no notification, click “Notification Settings” below the settings, and allow notifications for Battery Indicator.
 
 @Tips {
-- The “On battery” column of the same settings gives a warning while the battery runs down. [How to get a low battery alert.](guide:low-battery-alert-mac)
+- The “On battery” column of the same settings gives a warning while the battery runs down. <guide:low-battery-alert-mac>
 - When the charge stops before 100%, macOS holds the charge to make the battery last longer. [Why it says “Charging On Hold”.](/battery-indicator#charging-on-hold)
 }
 

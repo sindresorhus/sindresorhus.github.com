@@ -232,10 +232,25 @@ extension [ContributionYear] {
 	}
 
 	/**
-	The most days in a row with contributions in all the years, like 412. The years are oldest first, so a streak goes on from one year to the next.
+	The most consecutive days with contributions in all the years, like 412. The years are oldest first, so a streak goes on from one year to the next when the dates are consecutive.
 	*/
 	var longestStreak: Int {
-		flatMap(\.days).split { $0.count == 0 }.map(\.count).max() ?? 0
+		var longest = 0
+		var current = 0
+		var previousDay: ContributionCalendar.Day?
+
+		for day in lazy.flatMap(\.days) {
+			if day.count > 0 {
+				current = (previousDay?.immediatelyPrecedes(day) == true ? current : 0) + 1
+				longest = Swift.max(longest, current)
+			} else {
+				current = 0
+			}
+
+			previousDay = day
+		}
+
+		return longest
 	}
 
 	/**

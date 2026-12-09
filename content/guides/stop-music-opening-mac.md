@@ -3,6 +3,7 @@ title: 'How to Stop Apple Music from Opening Automatically on Mac'
 description: 'Stop the Music app from opening when you press Play on the keyboard or on AirPods, with a setting in Supercharge. macOS has no setting for this.'
 publicationDate: 2026-10-31
 topic: 'mac'
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]
@@ -15,7 +16,7 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tweaks”.
 1. In the System section, turn on “Prevent Music app from opening”.
 }

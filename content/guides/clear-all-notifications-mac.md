@@ -15,7 +15,7 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Click its icon in the menu bar, and choose “Clear All Notifications”.
 1. For a keyboard shortcut, open the Supercharge settings, click “Shortcuts”, and set a shortcut for “Clear all notifications”.
 }

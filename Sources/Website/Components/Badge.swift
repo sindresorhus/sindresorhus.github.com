@@ -25,11 +25,12 @@ struct Badge: HTML {
 				// Translucent, like in dark mode, so on a card it takes the color of the card, also the accent of the card under the pointer. In dark mode, a light gray is brighter than the colors of the other badges, so it is a weaker tint, and a colored badge next to it, like “New”, leads, like in light mode.
 				Self.fill(.black.opacity(0.07), dark: .gray, darkOpacity: 0.13)
 			case .new:
-				Self.fill(.teal(100), dark: .teal)
+				// Translucent, like the gray badge next to it on a card, so it takes the accent of the card under the pointer too.
+				Self.fill(.teal(300).opacity(0.28), dark: .teal)
 			case .platform:
 				Self.fill(.sky(100).opacity(0.9), dark: .sky)
 			case .archived:
-				Self.fill(.orange(100), dark: .orange)
+				Self.fill(.orange(300).opacity(0.28), dark: .orange)
 			case .added:
 				Self.fill(.emerald(100), dark: .emerald)
 			case .changed:
@@ -82,6 +83,8 @@ struct Badge: HTML {
 				.cornerRadius(.capsule)
 				.font(size: Badge.fontSize.value(default: .rootEm(0.6875)))
 				.bold()
+				// Its own line height, which the padding of the trimmed text comes from, so a badge has the same height in a card, a list, and a sentence.
+				.lineHeight(1.5)
 				.trimmedText()
 		}
 	}

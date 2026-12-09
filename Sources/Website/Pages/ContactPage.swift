@@ -61,6 +61,18 @@ struct ContactPage: Page {
 				.style(Styles.reveal, Styles.emailContainer)
 
 				ul {
+					// First, as most questions are about an app, and the site already has the answers to many of them.
+					li {
+						"Questions → "
+						SiteSearch.OpenButton {
+							"search the answers"
+						}
+						// The look of the link in the last note.
+						.style {
+							$0.textLink()
+						}
+					}
+
 					li {
 						"Keep it succinct"
 					}
@@ -70,7 +82,7 @@ struct ContactPage: Page {
 					}
 
 					li {
-						"App queries → use "
+						"App problems → use "
 						Link("in-app feedback", destination: .path(.feedback))
 					}
 				}

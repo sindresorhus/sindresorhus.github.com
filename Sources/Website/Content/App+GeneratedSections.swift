@@ -158,8 +158,8 @@ extension App.Frontmatter {
 		}
 
 		// The newest download first, so the downloads go from the newest version to the oldest, like the release notes.
-		if let nonAppStoreVersion {
-			blocks += [App.Section.nonAppStoreVersion.heading] + renderDownloadCard(nonAppStoreVersion.downloadCard(isOnSeveralPlatforms: platforms.count > 1))
+		if let nonAppStoreCard {
+			blocks += [App.Section.nonAppStoreVersion.heading] + renderDownloadCard(nonAppStoreCard)
 		}
 
 		if !olderVersions.isEmpty {
@@ -188,11 +188,30 @@ extension App.Frontmatter {
 		}
 
 		return AppDownloadCard(
+			appTitle: title,
 			text: trialText(of: trial),
 			buttonTitle: trial.buttonTitle,
 			url: trial.delivery.url,
 			requirement: trial.requirement,
 			setappURL: setappURL
+		)
+	}
+
+	/**
+	The card of the version outside the App Store (``App/NonAppStoreVersion``). It says “macOS version” for an app on several platforms, as the version is only for the Mac.
+	*/
+	var nonAppStoreCard: AppDownloadCard? {
+		guard let version = nonAppStoreVersion else {
+			return nil
+		}
+
+		// Not on Setapp, as the version is for people who cannot use an app store.
+		return AppDownloadCard(
+			appTitle: title,
+			text: [Paragraph(Markdown.Text("A special \(platforms.count > 1 ? "macOS " : "")version for people who cannot use the App Store. It does not update automatically. I will update it here once a year."))],
+			buttonTitle: "Download \(version.version)",
+			url: version.url,
+			requirement: .macOS(OSVersion(major: version.macOS))
 		)
 	}
 
@@ -235,21 +254,6 @@ extension App.Frontmatter {
 
 			return [Paragraph(sentences)]
 		}
-	}
-}
-
-extension App.NonAppStoreVersion {
-	/**
-	The download card from the version's metadata. It says “macOS version” for an app on several platforms, as the version is only for the Mac.
-	*/
-	func downloadCard(isOnSeveralPlatforms: Bool) -> AppDownloadCard {
-		// Not on Setapp, as the version is for people who cannot use an app store.
-		AppDownloadCard(
-			text: [Paragraph(Markdown.Text("A special \(isOnSeveralPlatforms ? "macOS " : "")version for people who cannot use the App Store. It does not update automatically. I will update it here once a year."))],
-			buttonTitle: "Download \(version)",
-			url: url,
-			requirement: .macOS(OSVersion(major: macOS))
-		)
 	}
 }
 

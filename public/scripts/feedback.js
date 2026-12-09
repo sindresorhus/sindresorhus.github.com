@@ -2,7 +2,7 @@ import {cloneTemplate, finePointer, isComposingKey, isMac, parts, scriptData} fr
 import {searchKey, filterByWords, wordStarts} from '/scripts/edit-distance.js';
 import {intendedDomain} from '/scripts/email-typos.js';
 
-const {apps, sentStorageKey, sentAppStorageKey, accentProperty} = scriptData('feedback-data');
+const {apps, sentStorageKey, sentAppStorageKey, sentEmailStorageKey, accentProperty} = scriptData('feedback-data');
 const parameters = new URLSearchParams(location.search);
 const productParameter = parameters.get('product');
 
@@ -102,14 +102,16 @@ function showProduct() {
 
 	if (app.faqURL) {
 		const note = cloneTemplate(document.querySelector('#app-faq-template'));
-		parts(note, 'the FAQ note').appFAQLink.href = app.faqURL;
+		const link = parts(note, 'the FAQ note').appFAQLink;
+		link.textContent = `FAQ of ${app.title}`;
+		link.href = app.faqURL;
 		notes.push(note);
 	}
 
-	// The note of the app, from its `feedbackNote`.
+	// The note of the app, from its `feedbackNote`, with one item for each paragraph.
 	const noteTemplate = [...document.querySelectorAll('[data-feedback-note]')].find(template => template.dataset.feedbackNote === app.title);
 	if (noteTemplate) {
-		notes.push(cloneTemplate(noteTemplate));
+		notes.push(noteTemplate.content.cloneNode(true));
 	}
 
 	document.querySelector('#feedback-notes').prepend(...notes);
@@ -384,7 +386,7 @@ function setUpAppFilter() {
 
 	// Enter opens the first app that shows, like a search. Not while an input method composes a word, or without a filter.
 	filter.addEventListener('keydown', event => {
-		if (event.key === 'Enter' && !isComposingKey(event) && filter.value.trim()) {
+		if (event.key === 'Enter' && !isComposingKey(event) && searchKey(filter.value)) {
 			shownItems[0]?.item.querySelector('a').click();
 		}
 	});
@@ -400,18 +402,29 @@ function setUpAppFilter() {
 
 // --- The message after a send ---
 
-// The message shows the app that the message was about, which the form saved when it sent (`sentAppStorageKey`): its icon with a check, in place of the check, and a button to its page, in its accent. Without storage, or without the app, the message stays as in the HTML.
-function showSentApp() {
+// The message shows the app that the message was about, which the form saved when it sent (`sentAppStorageKey`): its icon with a check, in place of the check, and a button to its page, in its accent. It also shows the email address that the reply goes to (`sentEmailStorageKey`), so the visitor finds a typo in it. Without storage, the message stays as in the HTML.
+function showSentMessage() {
 	let title;
+	let emailAddress;
 	try {
 		title = sessionStorage.getItem(sentAppStorageKey);
+		emailAddress = sessionStorage.getItem(sentEmailStorageKey);
+		// The address is only for this message.
+		sessionStorage.removeItem(sentEmailStorageKey);
 	} catch {}
 
 	const sentApp = apps.find(candidate => candidate.title === title);
+
+	if (emailAddress) {
+		document.querySelector('#feedback-success-reply-address').textContent = emailAddress;
+		document.querySelector('#feedback-success-reply-note').hidden = false;
+	}
+
 	if (!sentApp) {
 		return;
 	}
 
+	document.querySelector('#feedback-success-send-again-link').search = new URLSearchParams({product: sentApp.title});
 	showAccent(sentApp);
 
 	const icon = cloneTemplate(document.querySelector('#feedback-success-app-icon-template'));
@@ -425,7 +438,7 @@ function showSentApp() {
 
 // The script in the head marks the page after a send, and the page shows the message from the HTML.
 if (document.documentElement.hasAttribute('data-sent')) {
-	showSentApp();
+	showSentMessage();
 } else {
 	const form = document.querySelector('#feedback-form');
 
@@ -459,15 +472,17 @@ if (document.documentElement.hasAttribute('data-sent')) {
 		// The time of the send, not of the page load, as the visitor can write for a long time, and the page can come back from the back/forward cache hours later. In seconds, like the feedback form of the apps, which sends to the same form.
 		form.elements.timestamp.value = Math.floor(Date.now() / 1000);
 
-		// The message after the send shows the app.
+		// The message after the send shows the app and the email address.
 		try {
+			sessionStorage.setItem(sentEmailStorageKey, form.elements.email.value);
+
 			if (app) {
 				sessionStorage.setItem(sentAppStorageKey, app.title);
 			} else {
 				sessionStorage.removeItem(sentAppStorageKey);
 			}
 		} catch {
-			// Without storage, the message after the send shows no app.
+			// Without storage, the message after the send shows no app and no address.
 		}
 
 		submitButton.disabled = true;

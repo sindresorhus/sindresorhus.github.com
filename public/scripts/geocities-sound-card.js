@@ -302,7 +302,11 @@ export class Clock {
 	}
 
 	#schedule() {
-		while (this.isRunning && this.nextTime < context.currentTime + 0.15) {
+		const now = context.currentTime;
+		// Resume from the next step if the timer missed the lookahead window. Web Audio starts past notes immediately, so replaying them would pile up.
+		this.nextTime = Math.max(this.nextTime, now);
+
+		while (this.isRunning && this.nextTime < now + 0.15) {
 			const {step, nextTime} = this;
 			this.nextTime += this.stepLength(step);
 			this.step++;

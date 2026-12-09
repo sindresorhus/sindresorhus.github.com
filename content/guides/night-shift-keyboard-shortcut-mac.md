@@ -20,7 +20,7 @@ apps: [
 1. Press the shortcut to turn Night Shift on. Press it again to turn it off.
 }
 
-This is good when you work with colors, like photos or a design, and must see the real colors for a moment. On an external display, how well Night Shift works depends on the display. [True Tone can have a shortcut too.](guide:true-tone-keyboard-shortcut-mac)
+This is good when you work with colors, like photos or a design, and must see the real colors for a moment. On an external display, how well Night Shift works depends on the display. True Tone can have a shortcut too. <guide:true-tone-keyboard-shortcut-mac>
 
 ## Without an app
 

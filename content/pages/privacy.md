@@ -39,4 +39,4 @@ You can ask to see the data I have about you, to correct it, or to delete it. [C
 
 ---
 
-Updated November 23, 2026
+*Updated November 23, 2026*

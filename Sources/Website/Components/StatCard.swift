@@ -16,7 +16,7 @@ struct Stat {
 
 	enum Value {
 		/**
-		A number or text that does not change, like “3467”, “22B+”, or “Fri”.
+		A number or text that does not change, like “3467”, “22B+”, or “Friday”.
 
 		The count says how many things the number is about, like 59 pull requests, the number of ratings of an average rating, or the contributions of the busiest weekday. A page can leave out the numbers with a count of zero.
 		*/
@@ -111,7 +111,7 @@ struct Stat {
 	}
 
 	/**
-	A count that is shown as text, like “Fri” and “busiest weekday” for the contributions on Fridays.
+	A count that is shown as text, like “Friday” and “busiest weekday” for the contributions on Fridays.
 	*/
 	init(count: Int, value: String, label: String) {
 		self.value = .text(value, count: count)

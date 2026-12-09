@@ -15,7 +15,7 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tweaks”.
 1. In the “Dock” section, turn on “Clicking a Dock folder reveals it in Finder instead of showing its contents”.
 1. Click a folder in the Dock. A Finder window opens with the folder.

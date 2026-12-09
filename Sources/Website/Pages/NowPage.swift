@@ -8,18 +8,10 @@ What Sindre is working on now, like the pages on https://nownownow.com: the hand
 
 Each part that the build could not get is left out. The latest commits are only loaded in the browser (`now.js`). Whether Sindre is probably awake (``AwakeStatus``) and the npm downloads while the visitor has been on the page (``RunningCount``) are also only in the browser.
 */
-struct NowPage: Page {
+struct NowPage: DocumentPage {
 	let page: MarkdownPage
 	let now: MarkdownPage.Now.Resolved
 	let content: SiteContent
-
-	var path: RoutePath {
-		page.path
-	}
-
-	var metadata: PageMetadata {
-		page.metadata
-	}
 
 	var socialImage: SocialImage {
 		OpenGraphCard(nowPage: page, now: now, project: content.project).map(SocialImage.card) ?? .site
@@ -253,6 +245,7 @@ struct NowPage: Page {
 			a(.href(link.destination)) {
 				link.title
 			}
+			.style(Styles.rowLink)
 
 			if let date {
 				date
@@ -322,7 +315,7 @@ struct NowPage: Page {
 
 				// `now.js` shows it instead of the commits when GitHub does not send them, like when the visitor has made too many searches. Without a token, GitHub allows 10 searches a minute.
 				p(.id(IDs.latestCommitsError), .hidden) {
-					"GitHub did not send the latest commits right now."
+					"The latest commits did not load."
 				}
 				.style(Styles.card)
 
@@ -348,7 +341,7 @@ struct NowPage: Page {
 						.style(Styles.rowHeader)
 
 						a(.part(Parts.link), .href(.url(Site.author.gitHubURL))) {}
-							.style(Styles.commitLink)
+							.style(Styles.rowLink)
 					}
 					.style(Styles.row, Styles.stackedRow)
 				}
@@ -432,6 +425,7 @@ struct NowPage: Page {
 											a(.href(update.destination)) {
 												update.app.title
 											}
+											.style(Styles.rowLink)
 											" "
 											span {
 												update.version
@@ -491,6 +485,7 @@ struct NowPage: Page {
 											a(.href(.url(release.url))) {
 												release.displayName
 											}
+											.style(Styles.rowLink)
 											" "
 											span {
 												release.version
@@ -652,15 +647,14 @@ struct NowPage: Page {
 	}
 
 	/**
-	The numbers of the year so far. The apps, the open-source work, and npm are apart, so it is clear what each number is about, like the busiest day.
+	The numbers of the year so far. The apps and the open-source work are apart, so it is clear what each number is about, like the busiest day.
 	*/
 	@HTMLBuilder
 	private var yearSection: some HTML {
 		let appStats = yearAppStats
 		let openSourceStats = yearOpenSourceStats
-		let npmStats = yearNPMStats
 
-		if !appStats.isEmpty || !openSourceStats.isEmpty || !npmStats.isEmpty {
+		if !appStats.isEmpty || !openSourceStats.isEmpty {
 			groupedSection("\(currentYear) So Far", id: ElementID("year")) {
 				if !appStats.isEmpty {
 					group("Apps and Blog", isWide: true) {
@@ -672,12 +666,6 @@ struct NowPage: Page {
 					group("Open Source", isWide: true) {
 						StatCard(stats: openSourceStats)
 						repositoryCommitsCaption
-					}
-				}
-
-				if !npmStats.isEmpty {
-					group("npm", isWide: true) {
-						StatCard(stats: npmStats)
 					}
 				}
 			}
@@ -979,14 +967,17 @@ struct NowPage: Page {
 	}
 
 	/**
-	The open-source work of the year of the build on GitHub: the contributions, like the commits, the busiest day, and the new repos, and the issues closed and the pull requests merged from others. Counts of zero are left out.
+	The open-source work of the year of the build: the contributions on GitHub, like the commits, the busiest day, and the new repos, the issues closed and the pull requests merged from others, and the new npm packages and the npm packages updated. A new package counts as updated too. Counts of zero are left out.
 	*/
 	private var yearOpenSourceStats: [Stat] {
 		let year = contributionYear
 		let totals = year?.totals
 		let maintenance = content.recentActivity.yearMaintenance
+		let npm = content.npmStatistics
+		// The npm search has no date of the first version, so a new package is one in a repo of the account or of the organizations of its projects (``GitHub/owners``) that was made this year.
+		let newRepositories = content.gitHubAccount.map { $0.repositories.filter { isThisYear($0.createdAt) }.map(\.nameWithOwner) }
 
-		// Ten numbers when all have data, so from tablets, the last row has one number. The issues that Sindre opened are left out, as they say the least.
+		// Twelve numbers when all have data, so they fill the rows of two and three columns. The issues that Sindre opened are left out, as they say the least.
 		let stats: [Stat?] = [
 			year.map { Stat(count: $0.calendar.totalCount, noun: "contribution") },
 			year.map { Stat(count: $0.activeDayCount, noun: "day", suffix: "with contributions") },
@@ -1004,22 +995,8 @@ struct NowPage: Page {
 			totals.map { Stat(count: $0.repositoryCount, noun: "new repository", pluralNoun: "new repositories") },
 			maintenance.map { Stat(count: $0.closedIssueCount, noun: "issue", suffix: "closed") },
 			maintenance.map { Stat(count: $0.mergedPullRequestCount, noun: "pull request", suffix: "merged from others") },
-		]
-
-		return stats.compactMap(\.self).filter(\.hasValue)
-	}
-
-	/**
-	The new npm packages and the npm packages updated in the year of the build. A new package counts as updated too. Counts of zero are left out.
-	*/
-	private var yearNPMStats: [Stat] {
-		let npm = content.npmStatistics
-		// The npm search has no date of the first version, so a new package is one in a repo of the account or of the organizations of its projects (``GitHub/owners``) that was made this year.
-		let newRepositories = content.gitHubAccount.map { $0.repositories.filter { isThisYear($0.createdAt) }.map(\.nameWithOwner) }
-
-		let stats: [Stat?] = [
-			newRepositories.flatMap(npm.packageCount(inRepositories:)).map { Stat(count: $0, noun: "new package") },
-			npm.updatedPackageCount(since: Date(year: currentYear, month: 1, day: 1)).map { Stat(count: $0, noun: "package", suffix: "updated") },
+			newRepositories.flatMap(npm.packageCount(inRepositories:)).map { Stat(count: $0, noun: "new npm package") },
+			npm.updatedPackageCount(since: Date(year: currentYear, month: 1, day: 1)).map { Stat(count: $0, noun: "npm package", suffix: "updated") },
 		]
 
 		return stats.compactMap(\.self).filter(\.hasValue)
@@ -1099,7 +1076,7 @@ struct NowPage: Page {
 		case stackedRow
 		case rowHeader
 		case rowLabel
-		case commitLink
+		case rowLink
 		case rowDate
 		case placeholderRow
 		case placeholder
@@ -1213,14 +1190,10 @@ struct NowPage: Page {
 				Style()
 					.textStyle(.caption, weight: .medium)
 					.color(.secondaryText)
-			case .commitLink:
-				// Each row is one link, so the message does not need the underline of a link in text, which would make the card a stack of underlines. It has the weight of a title, and the color of links under the pointer.
+			case .rowLink:
 				Style()
-					.noUnderline()
-					.fontWeight(.semibold)
-					.color(.primaryText)
-					.hoverColor(.link)
-					// The code of the message is lighter and smaller than the message, as a monospaced font in semibold is much heavier than the text around it.
+					.rowLink()
+					// The code of a commit message is lighter and smaller than the message, as a monospaced font in semibold is much heavier than the text around it.
 					.descendants("code") {
 						$0
 							.font(size: .em(0.875))
@@ -1247,7 +1220,7 @@ struct NowPage: Page {
 					.verticalAlign(.middle)
 					.background(.secondaryText.opacity(0.2))
 			case .version:
-				// After the link, so the underline of the link does not go under it.
+				// After the link, as the version is not part of its name.
 				Style()
 					.display(.inlineBlock)
 					.padding(.horizontal, .rootEm(0.375))

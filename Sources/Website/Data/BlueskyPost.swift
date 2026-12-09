@@ -104,7 +104,7 @@ private struct AuthorFeed: Decodable {
 					guard
 						let uri,
 						let url = URL(string: uri),
-						["http", "https"].contains(url.scheme),
+						["http", "https"].contains(url.scheme?.lowercased()),
 						url.host()?.isEmpty == false
 					else {
 						self = .ignored
@@ -208,17 +208,23 @@ private struct AuthorFeed: Decodable {
 	}
 
 	/**
-	The text of a link, with the whole host and path of its URL when Bluesky shortened them, like “github.com/sindresorhus/type-fest/releases/tag/v6.0.0” for “github.com/sindresorhus...”, as the shortened text does not say where the link goes.
+	The text of a link, with its full URL without the scheme when Bluesky shortened it, like “sindresorhus.com/supercharge#auto-quit-apps” for “sindresorhus.com/supercharge#...”.
 	*/
 	private static func linkText(_ text: String, link: URL) -> String {
 		guard
-			text.hasSuffix("..."),
+			let ellipsis = ["...", "…"].first(where: text.hasSuffix),
 			let host = link.host()
 		else {
 			return text
 		}
 
-		let fullText = String(host.trimmingPrefix("www.")) + link.path(percentEncoded: false)
-		return fullText.hasPrefix(text.dropLast(3)) ? fullText : text
+		// Bluesky shortens the encoded path, query, and fragment after the host, omitting the root slash.
+		let path = link.path(percentEncoded: true)
+		let defaultPort = link.scheme?.lowercased() == "https" ? 443 : 80
+		let port = link.port.flatMap { $0 == defaultPort ? nil : ":\($0)" } ?? ""
+		let query = link.query(percentEncoded: true).map { "?\($0)" } ?? ""
+		let fragment = link.fragment(percentEncoded: true).map { "#\($0)" } ?? ""
+		let fullText = host.lowercased() + port + (path == "/" ? "" : path) + query + fragment
+		return fullText.hasPrefix(text.dropLast(ellipsis.count)) ? fullText : text
 	}
 }

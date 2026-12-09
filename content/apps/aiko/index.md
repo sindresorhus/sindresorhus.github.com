@@ -133,9 +133,9 @@ The app also includes [support for Shortcuts](#tips). <guide:transcribe-audio-sh
 - Malay
 - Malayalam
 - Maltese
+- Māori
 - Marathi
 - Mongolian
-- Māori
 - Nepali
 - Norwegian
 - Norwegian Nynorsk
@@ -379,7 +379,7 @@ The error comes from iOS and means that it could not read the audio file. Someti
 
 **macOS:** Drag and drop the memo into the Aiko window. Note that because of a macOS bug, this can sometimes crash Aiko. If this happens, try sharing the memo from the Voice Memos app to Aiko instead. <guide:transcribe-voice-memo-mac>
 
-**iOS:** In the Voice Memos app, tap the memo, tap the `…` button, tap `Share`, and choose Aiko in the app list. See the [guide to transcribe a voice memo on iPhone](guide:transcribe-voice-memo-iphone).
+**iOS:** In the Voice Memos app, tap the memo, tap the `…` button, tap “Share”, and choose Aiko in the app list. See the [guide to transcribe a voice memo on iPhone](guide:transcribe-voice-memo-iphone).
 
 **iOS 26:** Sharing from Voice Memos is broken due to an iOS bug. See [workaround](#voice-memos-ios26).
 
@@ -389,8 +389,8 @@ This is caused by an iOS 26 bug outside of my control. As a workaround, you can 
 
 1. Install the [“Transcribe with Aiko” shortcut](https://www.icloud.com/shortcuts/343553f2aff44c0fb1c7974a969ae4bb).
 1. In Voice Memos, share the recording.
-1. Look for **Transcribe with Aiko** in the share sheet. If you don’t see it, scroll to the end of the app row and tap `Edit Actions`.
-1. If it’s still not listed, open the Shortcuts app, tap the **Transcribe with Aiko** shortcut, tap the `ⓘ` button, and enable “Show in Share Sheet”.
+1. Look for “Transcribe with Aiko” in the share sheet. If you don’t see it, scroll to the end of the app row and tap “Edit Actions”.
+1. If it’s still not listed, open the Shortcuts app, tap the “Transcribe with Aiko” shortcut, tap the `ⓘ` button, and enable “Show in Share Sheet”.
 
 ### Why does it take so long to transcribe? {#slow}
 <!-- @faq.keywords stuck finish progress hangs slow -->

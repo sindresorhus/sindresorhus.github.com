@@ -49,7 +49,7 @@ struct SharedPuzzlePage: Page {
 	}
 
 	var body: some HTML {
-		ProsePage(title: "Shared Puzzle", backTo: app) {
+		ProsePage(title: "Shared Puzzle", backLink: BackLink(app: app)) {
 			p {
 				"Someone shared this sudoku puzzle from "
 				a(.href(app.path)) {

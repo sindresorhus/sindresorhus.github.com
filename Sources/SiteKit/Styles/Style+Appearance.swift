@@ -82,6 +82,13 @@ extension Style {
 	}
 
 	/**
+	The width of the lines of SVG shapes, in the units of the `viewBox`, like thicker lines for a line icon next to bold text. The shapes inherit it, and it wins over a `stroke-width` attribute.
+	*/
+	public func strokeWidth(_ width: CSSNumber) -> Self {
+		declaration(.strokeWidth, width)
+	}
+
+	/**
 	Whether forced colors, like Windows High Contrast, change the colors of the element, like `.none` for a background that draws a shape, which forced colors would remove.
 	*/
 	public func forcedColorAdjust(_ value: ForcedColorAdjust) -> Self {

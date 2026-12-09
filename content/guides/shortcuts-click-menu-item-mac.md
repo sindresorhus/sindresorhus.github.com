@@ -15,7 +15,7 @@ apps: [
 ## With Shortcutie
 
 @Steps {
-1. Install [Shortcutie](/shortcutie), and open it once. It asks for Accessibility access, which it needs to click menu items.
+1. Install [Shortcutie](/shortcutie), and open it once. It asks for “System & App Protection Override” access, which it needs to click menu items.
 1. In your shortcut, add the “Trigger Menu Bar Item” action of Shortcutie.
 1. Type the path of the menu item, like `Apple > System Settings` or `View > Show Sidebar`. The titles must match exactly, also in uppercase and lowercase, but the “…” at the end is optional.
 1. Optional: expand the action, and choose the app in “App”. When it is empty, the action uses the app in front.
@@ -40,7 +40,7 @@ The “Run AppleScript” action of Shortcuts can click a menu item with System 
 1. In your shortcut, add the “Run AppleScript” action.
 1. Replace the text in the action with a script like the one below, with the name of your app, menu, and item.
 1. If the shortcut cannot run the script, choose “Shortcuts › Settings”, click “Advanced”, and turn on “Allow Running Scripts”.
-1. Run the shortcut. The first time, macOS asks for Accessibility access. Allow it in “[System Settings › Privacy & Security › Accessibility](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility)”.
+1. Run the shortcut. If macOS asks for access, or the shortcut does not work, give Shortcuts access in “[System Settings › Privacy & Security › System & App Protection Override](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility)”. [More about this access.](/apps/faq#device-control-access)
 }
 
 ```applescript

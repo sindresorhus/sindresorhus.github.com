@@ -20,7 +20,7 @@ apps: [
 1. If the Outlook events do not show, open the settings of Dato, click “Events”, click “Choose…” next to “Calendars”, and turn on the Outlook calendars.
 }
 
-To see the next meeting in the menu bar itself, turn on “Upcoming event & reminder in menu bar” in the same settings. [How to show your next meeting in the menu bar.](guide:show-next-meeting-menu-bar-mac)
+To see the next meeting in the menu bar itself, turn on “Upcoming event & reminder in menu bar” in the same settings. <guide:show-next-meeting-menu-bar-mac>
 
 Dato does not sync the events. macOS syncs them, so they show in Dato as soon as they show in the Calendar app. To open the events in Outlook, make Outlook the default calendar app: in the Calendar app, choose “Calendar › Settings”, click “General”, and choose Outlook in “Default calendar app”. Dato then has “Show in Outlook” for each event.
 

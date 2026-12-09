@@ -4,6 +4,7 @@ description: 'Make the hidden Dock show at once, without a delay, with Superchar
 publicationDate: 2026-11-10
 topic: 'windows-apps-and-dock'
 isForNewMacOwners: true
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]

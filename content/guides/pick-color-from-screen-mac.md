@@ -30,7 +30,7 @@ To pick a color without opening the window first, set a keyboard shortcut for �
 @Tips {
 - Press ++Space++ while you use the color sampler to show the RGB values.
 - Hold ++Shift++ when you click a color to keep the color sampler open, so you can pick more colors.
-- To see the name of the color, like “very dark blue”, turn on “Show accessibility color name” in the “Advanced” settings. [How to find the name of a color.](guide:find-color-name-mac)
+- To see the name of the color, like “very dark blue”, turn on “Show accessibility color name” in the “Advanced” settings. <guide:find-color-name-mac>
 - Press ++Option++ when you copy the Hex color to add or remove the `#`. To always add it, turn on “Prefix Hex color with #” in the “Color” settings.
 }
 

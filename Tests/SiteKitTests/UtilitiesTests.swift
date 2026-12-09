@@ -5,6 +5,14 @@ import Testing
 @testable import SiteKit
 
 struct UtilitiesTests {
+	@Test
+	func `a comparator selects the first of equal maximum elements`() {
+		let values = ["longer", "short", "length"]
+		#expect(values.max(using: KeyPathComparator(\.count)) == "longer")
+		#expect(values.max(using: KeyPathComparator(\.count, order: .reverse)) == "short")
+		#expect(values.prefix(0).max(using: KeyPathComparator(\.count)) == nil)
+	}
+
 	@Test(arguments: [(0, "0"), (9999, "9999"), (-9999, "-9999"), (10_000, "10,000"), (-10_000, "-10,000"), (Int.max, "9,223,372,036,854,775,807")])
 	func `site numbers group only from five digits`(value: Int, expected: String) {
 		#expect(value.formatted(.siteNumber) == expected)

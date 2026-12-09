@@ -60,7 +60,7 @@ extension SetappRating {
 	nonisolated(unsafe) private static let structuredDataPattern = /<script[^>]*type="application\/ld\+json"[^>]*>(.*?)<\/script>/.dotMatchesNewlines()
 
 	/**
-	A JSON-LD block of the page, like the `SoftwareApplication` of the app, with its rating. Other blocks have no rating.
+	A JSON-LD block of the page. Only the `SoftwareApplication` block describes the app.
 	*/
 	private struct Item: Decodable {
 		/**
@@ -72,7 +72,13 @@ extension SetappRating {
 			let ratingCount: Int
 		}
 
+		let type: String
 		let aggregateRating: AggregateRating?
+
+		enum CodingKeys: String, CodingKey {
+			case type = "@type"
+			case aggregateRating
+		}
 	}
 
 	/**
@@ -83,8 +89,8 @@ extension SetappRating {
 			.matches(of: Self.structuredDataPattern)
 			.compactMap { try? JSONDecoder().decode(Item.self, from: Data($0.output.1.utf8)) }
 
-		guard let rating = items.lazy.compactMap(\.aggregateRating).first else {
-			throw ResponseCache.ReadError("The page has no `aggregateRating` in its structured data.")
+		guard let rating = items.lazy.filter({ $0.type == "SoftwareApplication" }).compactMap(\.aggregateRating).first else {
+			throw ResponseCache.ReadError("The page has no `aggregateRating` for its `SoftwareApplication`.")
 		}
 
 		guard rating.bestRating == 100 else {

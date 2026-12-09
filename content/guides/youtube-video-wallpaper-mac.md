@@ -29,7 +29,7 @@ Use this embed URL, not the normal URL of the video. Its options make the video 
 @Tips {
 - The video must be muted to start by itself, so keep `mute=1`. Plash also has “Mute audio” in its settings, which is on by default.
 - If the video shows a play button only when your Mac is on battery, [Low Power Mode is a likely cause](/plash#youtube).
-- The video comes from YouTube, so it needs an internet connection.
+- The video comes from YouTube, so it needs an internet connection. For a video file on your Mac, see [how to set a video as your wallpaper](guide:video-wallpaper-mac).
 }
 
 ## Without an app

@@ -10,11 +10,13 @@ struct Appcast {
 	/**
 	When the version was released, in the RFC 822 format of RSS, like `<pubDate>Mon, 28 Sep 2026 04:33:04 +0000</pubDate>`.
 	*/
-	private static let releaseDateStrategy = Date.ParseStrategy(
-		format: "\(weekday: .abbreviated), \(day: .twoDigits) \(month: .abbreviated) \(year: .defaultDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits) \(timeZone: .iso8601(.short))",
-		locale: Locale(identifier: "en_US_POSIX"),
-		timeZone: .gmt
-	)
+	private static let releaseDateStrategies = [Date.FormatStyle.Symbol.TimeZone.iso8601(.short), .specificName(.short)].map { zone in
+		Date.ParseStrategy(
+			format: "\(weekday: .abbreviated), \(day: .twoDigits) \(month: .abbreviated) \(year: .defaultDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits) \(timeZone: zone)",
+			locale: Locale(identifier: "en_US_POSIX"),
+			timeZone: .gmt
+		)
+	}
 
 	/**
 	The macOS version that the latest version of the app needs, from `sparkle:minimumSystemVersion`, like `26.4`.
@@ -22,7 +24,7 @@ struct Appcast {
 	let minimumSystemVersion: OSVersion
 
 	/**
-	The latest version that people see, from `sparkle:shortVersionString`, like `1.30.1`.
+	The latest version that people see, from `sparkle:shortVersionString` on the item or its enclosure, like `1.30.1`.
 	*/
 	let version: String?
 
@@ -64,11 +66,17 @@ struct Appcast {
 			throw ResponseCache.ReadError("The appcast has no valid `sparkle:minimumSystemVersion`.")
 		}
 
+		let enclosure = item.elements(forName: "enclosure").first
 		self.minimumSystemVersion = minimumSystemVersion
-		self.version = sparkleValue("shortVersionString", in: item)
+		// Sparkle reads the enclosure's version first and falls back to the item element.
+		self.version = enclosure?.attribute(forLocalName: "shortVersionString", uri: Self.sparkleNamespace)?.stringValue?
+			.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+			?? sparkleValue("shortVersionString", in: item)?.nilIfEmpty
 		let published = item.elements(forName: "pubDate").first?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
-		releaseDate = published.flatMap { try? Date($0, strategy: Self.releaseDateStrategy) }
-		fileSize = item.elements(forName: "enclosure").first?.attribute(forName: "length")?.stringValue
+		releaseDate = published.flatMap { date in
+			Self.releaseDateStrategies.lazy.compactMap { try? Date(date, strategy: $0) }.first
+		}
+		fileSize = enclosure?.attribute(forName: "length")?.stringValue
 			.flatMap(UInt64.init)
 			.flatMap(Int64.init(exactly:))
 	}

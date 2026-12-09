@@ -208,7 +208,10 @@ struct AppStoreInfo: Decodable {
 			currentVersionReleaseDate: try container.decodeIfPresent(Date.self, forKey: .currentVersionReleaseDate),
 			minimumOSVersion: (try? container.decode(String.self, forKey: .minimumOSVersion)).flatMap(OSVersion.init)
 		)
-		self.downloadSizes = .single(try container.decodeIfPresent(String.self, forKey: .fileSizeBytes).flatMap(Int64.init))
+		let fileSize = try container.decodeIfPresent(String.self, forKey: .fileSizeBytes)
+			.flatMap(UInt64.init)
+			.flatMap(Int64.init(exactly:))
+		self.downloadSizes = .single(fileSize)
 
 		let priceAmount = try container.decodeIfPresent(Decimal.self, forKey: .priceAmount)
 		let currencyCode = try container.decodeIfPresent(String.self, forKey: .currencyCode)
@@ -302,7 +305,11 @@ struct AppStoreInfo: Decodable {
 	The info of a universal app with its Mac record, or the Mac record of a native Mac app, which has the ratings that the plain record does not have. The rating of a universal app is of both records: the counts are summed, and the averages are weighted by the counts (``combinedRating``). The version, its date, the requirement, and the size are of the Mac version, as most visitors use a Mac, and the size of the iPhone version is ``iOSFileSize``.
 	*/
 	func adding(macRecord: Self) -> Self {
-		guard !isMacApp else {
+		// The plain lookup can already return the Mac record under the `software` kind.
+		guard
+			!isMacApp,
+			listedPlatforms != [.macOS]
+		else {
 			return macRecord
 		}
 
@@ -323,7 +330,7 @@ struct AppStoreInfo: Decodable {
 	/**
 	Looks up the plain records and, when requested, the Mac records (``adding(macRecord:)``). A native Mac record returned only by the Mac lookup still counts, including for a universal app. A result that is not an app, like a song for an ID with a typo, is left out, so the build fails with an error at the `appStoreID` of the app.
 
-	An empty response is a failed lookup, so a temporary error of Apple keeps the cached response with a warning, or warns when no cached response is available. If the plain response is empty and the Mac lookup supplies a native record for every ID, the Mac records are complete on their own.
+	An empty response is a failed lookup, so a temporary error of Apple keeps the cached response with a warning, or warns when no cached response is available. If the plain response has no results and the Mac lookup supplies a native record for every ID, the Mac records are complete on their own.
 
 	- Parameter nativeMacIDs: The requested IDs with a native Mac version. If the Mac request fails, an absent native Mac ID cannot be verified. A lookup without Mac apps needs only the plain records.
 	*/
@@ -380,18 +387,26 @@ struct AppStoreInfo: Decodable {
 			}
 
 			let response = try await cache.decoded(Response.self, from: url.appending(queryItems: [URLQueryItem(name: "entity", value: "desktopSoftware")]))
-			return response.appsByID
+			// The query is batched across all IDs, but only native Mac apps need a Mac record.
+			return response.appsByID.filter { nativeMacIDs.contains($0.key) }
 		}
 		let recordsByID: [AppStoreID: Self]
 
 		do {
 			recordsByID = try await records.appsByID
 		} catch {
-			// The cache throws the decoder's error directly for a fresh stored response and wraps it for a new one.
 			let lookupError = (error as? ResponseCache.RequestError)?.underlyingError ?? error
+			let isEmpty = lookupError is EmptyLookup
 
-			guard lookupError is EmptyLookup else {
-				throw error
+			// A response without results can fall back. Malformed records still fail so schema changes do not go unnoticed.
+			if !isEmpty {
+				guard
+					case DecodingError.keyNotFound(let key, let context) = lookupError,
+					key.stringValue == Response.CodingKeys.results.stringValue,
+					context.codingPath.isEmpty
+				else {
+					throw error
+				}
 			}
 
 			let macRecordsByID = await macRecords ?? [:]
@@ -400,6 +415,11 @@ struct AppStoreInfo: Decodable {
 
 			guard ids.allSatisfy({ nativeApps[$0] != nil }) else {
 				throw error
+			}
+
+			// An empty results array is expected for some native Mac apps. An absent results field is a warning.
+			if !isEmpty {
+				warnings.add(Warning(.failedRequest, "Could not get the plain App Store records, so the site uses the Mac App Store records: \(error)"))
 			}
 
 			return Lookup(records: nativeApps, missingIDs: [])

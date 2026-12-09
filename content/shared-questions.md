@@ -33,6 +33,9 @@ Much of the functionality would not be possible in the App Store because of [san
 ### How can I export, import, sync, transfer, or back up the settings? {#backup-settings}
 <!-- @faq.answer-of export-settings -->
 
+### Why does macOS show that the app is controlling other apps? {#menu-bar-controlling-other-apps-indicator}
+<!-- @faq.answer-of menu-bar-controlling-other-apps-indicator -->
+
 ### The app randomly quits {#randomly-quits}
 <!-- @faq.first -->
 <!-- @faq.keywords disappears vanishes closes -->

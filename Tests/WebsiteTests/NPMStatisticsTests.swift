@@ -5,6 +5,27 @@ import Testing
 @testable import Website
 
 struct NPMStatisticsTests {
+	@Test(.temporaryDirectory, arguments: [#"{"monthly":50}"#, #"{"weekly":null,"monthly":50}"#])
+	func `packages without a weekly downloads value do not hide the rest of the search`(downloads: String) async throws {
+		let cache = try ResponseCache.npm(search: #"""
+			{
+				"total":2,
+				"objects":[
+					{"package":{"name":"unknown","version":"1.0.0","date":"2026-04-01T00:00:00Z"},"downloads":\#(downloads)},
+					{"package":{"name":"measured","version":"1.0.0","date":"2026-04-01T00:00:00Z"},"downloads":{"weekly":2}}
+				]
+			}
+			"""#)
+		let warnings = WarningCollector()
+		let statistics = await NPMStatistics.load(cache: cache, warnings: warnings)
+
+		#expect(statistics.packageCount == 2)
+		#expect(statistics.packages?.map(\.name) == ["unknown", "measured"])
+		#expect(statistics.packages?.map(\.weeklyDownloads) == [nil, 2])
+		#expect(statistics.weeklyDownloads == 2)
+		#expect(warnings.all.isEmpty)
+	}
+
 	@Test(.temporaryDirectory)
 	func `cancelled npm loading does not report a failed request`() async throws {
 		let cache = try ResponseCache.npm(search: #"{"objects":[],"total":0}"#)
@@ -19,7 +40,19 @@ struct NPMStatisticsTests {
 	}
 
 	@Test(.temporaryDirectory)
-	func `the package count is read`() async throws {
+	func `an npm search cannot publish a negative package count`() async throws {
+		let cache = try ResponseCache.npm(search: #"{"objects":[],"total":-1}"#)
+		let warnings = WarningCollector()
+		let statistics = await NPMStatistics.load(cache: cache, warnings: warnings)
+
+		#expect(statistics.packageCount == nil)
+		#expect(statistics.packages == nil)
+		#expect(warnings.all.count == 1)
+		#expect(warnings.all.first?.message.contains("nonnegative") == true)
+	}
+
+	@Test(.temporaryDirectory)
+	func `an empty first page with a nonzero total keeps the count and warns`() async throws {
 		let cache = try ResponseCache.npm(search: #"{"objects": [], "total": 1068, "time": "2026-10-06T00:21:12.561Z"}"#)
 
 		let warnings = WarningCollector()
@@ -34,7 +67,10 @@ struct NPMStatisticsTests {
 		// Without packages, there is no share and no count of the most downloaded.
 		#expect(statistics.downloadShare == nil)
 		#expect(statistics.mostDownloadedCount(of: 10) == nil)
-		#expect(warnings.all.isEmpty)
+		let warning = try #require(warnings.all.first)
+		#expect(warnings.all.count == 1)
+		#expect(warning.message.contains("Could not get the npm packages"))
+		#expect(warning.message.contains("page at offset 0"))
 	}
 
 	@Test(.temporaryDirectory)
@@ -96,10 +132,13 @@ struct NPMStatisticsTests {
 	}
 
 	@Test(.temporaryDirectory, arguments: [
-		(page: #"{"error":"Unavailable"}"#, warningCount: 1),
-		(page: #"{"objects":[],"total":251}"#, warningCount: 0),
+		#"{"error":"Unavailable"}"#,
+		#"{"objects":[],"total":251}"#,
+		#"{"objects":[],"total":250}"#,
+		#"{"objects":[],"total":-1}"#,
+		#"{"objects":[{"package":{"name":"package-250","version":"1.0.0","date":"yesterday"}}],"total":251}"#,
 	])
-	func `an incomplete later search discards partial packages but preserves the advertised total`(page: String, warningCount: Int) async throws {
+	func `an incomplete later search discards partial packages and warns`(page: String) async throws {
 		let entries = (1...250).map { #"{"package":{"name":"package-\#($0)","version":"6.0.0","date":"2026-10-05T14:57:36.835Z"},"downloads":{"weekly":100}}"# }
 		let cache = try ResponseCache.npm(
 			search: #"{"objects":[\#(entries.joined(separator: ","))],"total":251}"#,
@@ -116,7 +155,9 @@ struct NPMStatisticsTests {
 			return
 		}
 		#expect(statistics.updatedPackageCount(since: .distantPast) == nil)
-		#expect(warnings.all.count == warningCount)
+		let warning = try #require(warnings.all.first)
+		#expect(warnings.all.count == 1)
+		#expect(warning.message.contains("Could not get the npm packages"))
 	}
 
 	/**

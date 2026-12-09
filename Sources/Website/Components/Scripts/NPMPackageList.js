@@ -29,7 +29,7 @@ class NPMPackageList extends HTMLElement {
 			return {row, name, textKey: searchKey(text.textContent), nameKey: searchKey(name.replace(/^@[^/]+\//, ''))};
 		});
 
-		// The history entry keeps the number of rows that “Show more” showed, so a reload shows them again, and the browser can scroll back to the package that the visitor read, like the order of the Wall of Love.
+		// The history entry keeps the number of rows that “Show More” showed, so a reload shows them again, and the browser can scroll back to the package that the visitor read, like the order of the Wall of Love.
 		this.#visibleCount ??= history.state?.npmVisibleCount ?? this.#pageSize;
 
 		// The same function, so connecting the element again does not add a second listener.
@@ -48,16 +48,22 @@ class NPMPackageList extends HTMLElement {
 
 	// Enter opens the package whose name is the text of the filter, like ora, which many packages with more downloads also match, or else the first package that shows, like a search, and like the app picker of the feedback page. Not while an input method composes a word, or without a filter.
 	#openFirstPackage = event => {
-		const name = this.#filter.value.trim().toLowerCase();
-		if (event.key === 'Enter' && !isComposingKey(event) && name) {
-			const query = searchKey(name);
-			const exact = this.#rows.find(entry => entry.name === name) ?? this.#rows.find(({nameKey}) => nameKey === query);
-			const firstRow = this.#list.firstElementChild;
-			const row = exact?.row ?? (firstRow?.hidden ? undefined : firstRow);
+		if (event.key !== 'Enter' || isComposingKey(event)) {
+			return;
+		}
 
-			if (row) {
-				parts(row).link.click();
-			}
+		const name = this.#filter.value.trim().toLowerCase();
+		const query = searchKey(name);
+		if (!query) {
+			return;
+		}
+
+		const exact = this.#rows.find(entry => entry.name === name) ?? this.#rows.find(({nameKey}) => nameKey === query);
+		const firstRow = this.#list.firstElementChild;
+		const row = exact?.row ?? (firstRow?.hidden ? undefined : firstRow);
+
+		if (row) {
+			parts(row).link.click();
 		}
 	};
 
@@ -78,7 +84,7 @@ class NPMPackageList extends HTMLElement {
 
 	When no package matches, the package whose name is closest shows instead, like chalk for “chlak”, like the app picker of the feedback page.
 
-	A matching package after the batch is hidden “until found”, so find in page and a link to a text of the page also find it, and the browser shows it. Limitation: the next update of the list, like “Show more”, hides it again when it is after the batch.
+	A matching package after the batch is hidden “until found”, so find in page and a link to a text of the page also find it, and the browser shows it. Limitation: the next update of the list, like “Show More”, hides it again when it is after the batch.
 	*/
 	#update = () => {
 		// The matches in their order, or the closest row.
@@ -106,7 +112,7 @@ class NPMPackageList extends HTMLElement {
 		this.#updateNPMSearch(isClosest || matches.length === 0);
 		this.#showMore.hidden = matches.length <= this.#visibleCount;
 		// Each batch is as large as all the rows before it, so the next click shows as many rows as show now, or the rest.
-		this.#showMore.textContent = `Show ${Math.min(this.#visibleCount, matches.length - this.#visibleCount)} more`;
+		this.#showMore.textContent = `Show ${Math.min(this.#visibleCount, matches.length - this.#visibleCount)} More`;
 
 		this.#markWords(shownRows, isClosest);
 	};

@@ -3,7 +3,8 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"test": "node node_modules/typescript/bin/tsc --version && swift test --disable-xctest --filter ScriptTypeTests"
+		"test": "npm run test:browser && node node_modules/typescript/bin/tsc --version && swift test --disable-xctest --filter ScriptTypeTests",
+		"test:browser": "node --test Tests/Browser/*.test.js"
 	},
 	"devDependencies": {
 		"typescript": "7.0.2"

@@ -33,7 +33,7 @@ If the Applications folder already has the app, the new app replaces it. For a l
 1. Move the DMG file to the Trash.
 }
 
-If the disk has an installer package (an open box), double-click it, and follow the steps on the screen. <source:https://support.apple.com/guide/mac-help/mh35835/mac>
+If the disk has an installer package (an open box), double-click it, and follow the steps on the screen. <source:https://support.apple.com/guide/mac-help/mh35835/mac> If macOS blocks the app, see [how to open an app from an unidentified developer](guide:open-app-from-unidentified-developer-mac).
 
 **Terminal**
 

@@ -3,6 +3,7 @@ title: 'How to Stop Finder from Opening After AirDrop on Mac'
 description: 'When you get a file with AirDrop, Finder opens a window and takes the focus. Supercharge has a setting that stops it.'
 publicationDate: 2026-11-23
 topic: 'finder-and-desktop'
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]

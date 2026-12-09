@@ -23,7 +23,7 @@ apps: [
 
 If Velja says that macOS blocks the browser profiles, turn on Chrome in “[System Settings › Privacy & Security › Files & Folders › Velja](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_FilesAndFolders)”.
 
-To open some links in another profile, like the links to your company tools in your work profile, make a rule: go to “Rules”, click “Add Rule”, choose the other profile in “Open in”, and add the domain in “URL Matchers”. A rule can also use the app that you click the link in. [How to open Slack links in your work profile.](guide:open-slack-links-in-chrome-mac)
+To open some links in another profile, like the links to your company tools in your work profile, make a rule: go to “Rules”, click “Add Rule”, choose the other profile in “Open in”, and add the domain in “URL Matchers”. A rule can also use the app that you click the link in. <guide:open-slack-links-in-chrome-mac>
 
 Velja also supports the profiles of Edge, Brave, Vivaldi, Firefox, and other browsers. [Supported browsers.](/velja#supported-browsers-for-profiles)
 

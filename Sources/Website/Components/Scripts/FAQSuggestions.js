@@ -50,23 +50,25 @@ function questionMatcher(data, app) {
 		const messageWords = [...new Set(wordsIn(withoutAppTitle(withoutLogLines(message))))];
 
 		// Words that no question has, like “didnt”, do not raise the number of words a question needs.
-		const knownWords = messageWords.filter(messageWord => allWords.values().some(word => wordsMatch(messageWord, word)));
-		const minimumMatchCount = knownWords.length <= 1 ? 1 : 2;
+		const wordMatches = messageWords
+			.map(messageWord => new Set(allWords.values().filter(word => wordsMatch(messageWord, word))))
+			.filter(matches => matches.size > 0);
+		const minimumMatchCount = wordMatches.length <= 1 ? 1 : 2;
 
 		// How many questions each word is in, with the same matching as below, so “browsers” is as common as “browser”. Rare words count more.
-		const weights = new Map(messageWords.map(messageWord => {
-			const questionCount = questions.filter(question => question.questionWords.some(word => wordsMatch(messageWord, word))).length;
-			return [messageWord, Math.log((questions.length + 1) / (questionCount + 1))];
-		}));
+		const weights = wordMatches.map(matches => {
+			const questionCount = questions.filter(question => question.questionWords.some(word => matches.has(word))).length;
+			return [matches, Math.log((questions.length + 1) / (questionCount + 1))];
+		});
 
 		const scoredQuestions = questions
 			.map(question => {
 				let score = 0;
 				let matchCount = 0;
 
-				for (const messageWord of messageWords) {
-					if (question.words.some(word => wordsMatch(messageWord, word))) {
-						score += weights.get(messageWord);
+				for (const [matches, weight] of weights) {
+					if (question.words.some(word => matches.has(word))) {
+						score += weight;
 						matchCount++;
 					}
 				}

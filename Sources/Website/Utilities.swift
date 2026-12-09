@@ -851,8 +851,8 @@ extension CGImage {
 		}
 
 		guard
-			let largest = groups.sorted(using: KeyPathComparator(\HueGroup.weight, order: .reverse)).first,
-			coloredCount > 0
+			coloredCount > 0,
+			let largest = groups.max(using: KeyPathComparator(\.weight))
 		else {
 			return nil
 		}

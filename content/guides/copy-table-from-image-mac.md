@@ -39,4 +39,4 @@ Live Text in Preview copies the text of an image:
 1. ++Control++-click the selection, and choose “Copy Text”.
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/preview/prvw625a5b2c/mac) Apple does not say how Live Text copies the rows and the columns of a table, so check the result in the spreadsheet. For text on the screen, take a screenshot first. [How to copy text from the screen.](guide:copy-text-from-screen-mac)
+[Apple’s instructions.](https://support.apple.com/guide/preview/prvw625a5b2c/mac) Apple does not say how Live Text copies the rows and the columns of a table, so check the result in the spreadsheet. For text on the screen, take a screenshot first. <guide:copy-text-from-screen-mac>

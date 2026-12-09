@@ -3,7 +3,7 @@ import Foundation
 import SiteKit
 
 /**
-A list of my open-source projects that many people use, in groups, with links to my GitHub profile, all the repos, and the feed of new repos, and the GitHub contributions of the last year, and below the groups, all my npm packages. The list is picked by hand and changes rarely, so its cards have no numbers that go stale, like stars. The numbers below the introduction, the contributions, and the npm packages come from GitHub and npm at each build, like on the about page and the now page, and the large numbers are rounded down, so they change the page less often. The about page has the most popular repos with their stars.
+A list of my open-source projects that many people use, in groups, with links to my GitHub profile, all the repos, and the feed of new repos, and the GitHub contributions of the last year, and below the groups, all my npm packages and my blog posts about open source. The list is picked by hand and changes rarely, so its cards have no numbers that go stale, like stars. The numbers below the introduction, the contributions, and the npm packages come from GitHub and npm at each build, like on the about page and the now page, and the large numbers are rounded down, so they change the page less often. The about page has the most popular repos with their stars.
 */
 struct OpenSourcePage: Page {
 	let content: SiteContent
@@ -118,6 +118,17 @@ struct OpenSourcePage: Page {
 
 					NPMPackageList(packages: packages)
 				}
+			}
+
+			// For a developer at the end of the packages, what I wrote about open source.
+			if let posts = content.listedPosts.filter({ $0.tags.contains(.openSource) }).nilIfEmpty {
+				MorePosts(title: "Posts About Open Source", posts: posts)
+					// The width of the npm packages above it.
+					.style {
+						$0
+							.frame(maxWidth: .length(Style.ColumnWidth.prose.maximum))
+							.margin(.top, .rootEm(4))
+					}
 			}
 		}
 		.style {
@@ -300,7 +311,7 @@ struct OpenSourcePage: Page {
 					}
 					.style(Styles.summary)
 
-					// A project without a language, like an Awesome list, has none.
+					// A project without code, like an Awesome list, has none.
 					if let language = project.language {
 						span {
 							language.rawValue
@@ -401,6 +412,8 @@ extension OpenSourcePage {
 					.padding(.min(.rootEm(1.25), .viewportWidth(6.25)))
 					.overflowWrap(.anywhere)
 					.cardSurface()
+					// The padding is less than the padding of a card, so the corners are the ones of a box.
+					.cornerRadius(.boxRadius)
 					// On phones, a row of a list without the surface of a card, as cards in one column add space but no grouping. It still lights up like a card under the pointer and with the keyboard. No space at the sides, so the text starts at the ends of the lines between the rows, where the headings and the npm packages start.
 					.below(.smallTablet) {
 						$0
@@ -476,7 +489,7 @@ An open-source project on the Open Source page, from `content/open-source.soml` 
 @Frontmatter
 struct OpenSourceProject {
 	/**
-	The main language of the code of a project, as GitHub shows it. A project without code, like a list or a spec, has none.
+	The main language of the code of a project, as GitHub shows it, or that it is a spec. A list, like an Awesome list, has none.
 	*/
 	enum Language: String, ContentEnum {
 		case javaScript = "JavaScript"
@@ -484,6 +497,18 @@ struct OpenSourceProject {
 		case swift = "Swift"
 		case shell = "Shell"
 		case css = "CSS"
+
+		/**
+		A specification, in the place of the language, so a visitor sees that the project is not code.
+		*/
+		case spec = "Spec"
+
+		/**
+		The main language of the repo on GitHub. GitHub has none for a spec.
+		*/
+		var gitHubName: String? {
+			self == .spec ? nil : rawValue
+		}
 
 		/**
 		Close to the colors of the languages on GitHub, so the dots look familiar.
@@ -500,6 +525,8 @@ struct OpenSourceProject {
 				.emerald(400)
 			case .css:
 				.violet(500)
+			case .spec:
+				.gray(500)
 			}
 		}
 	}

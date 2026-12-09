@@ -3,6 +3,7 @@ title: 'How to Make TextEdit Directly Open a New Empty Document on Mac'
 description: 'With iCloud Drive, TextEdit shows a file dialog each time it opens. Make it open a blank document instead, with Supercharge or with a Terminal command.'
 publicationDate: 2026-11-11
 topic: 'windows-apps-and-dock'
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]

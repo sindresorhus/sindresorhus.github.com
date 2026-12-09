@@ -27,7 +27,7 @@ screenshot: {
 1. The text is copied. Paste it with ++Command+V++.
 }
 
-Text Lens works in images, videos, PDFs, presentations, and apps. It also reads QR codes and barcodes. [How to copy text from a video.](guide:copy-text-from-video-mac) [How to copy a table from an image.](guide:copy-table-from-image-mac) You can set a keyboard shortcut for “Capture” in the settings, or turn on “Click menu bar icon to capture”. The text recognition runs on your Mac, so it also works offline.
+Text Lens works in images, [videos](guide:copy-text-from-video-mac), [scanned PDFs](guide:copy-text-from-pdf-mac), presentations, and apps. It also reads QR codes and barcodes, and copies [tables](guide:copy-table-from-image-mac). You can set a keyboard shortcut for “Capture” in the settings, or turn on “Click menu bar icon to capture”. The text recognition runs on your Mac, so it also works offline.
 
 ## Without an app
 

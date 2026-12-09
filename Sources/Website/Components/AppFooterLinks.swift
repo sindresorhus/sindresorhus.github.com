@@ -177,6 +177,8 @@ extension AppFooterLinks {
 		*/
 		fileprivate static let guideRow = Style()
 			.linkCard()
+			// Heavier than text, so the row reads as a link to a page, but not as heavy as the questions of a FAQ, as a long list would be a block of bold text.
+			.fontWeight(.medium)
 			.cornerRadius(.boxRadius)
 			.hstack(alignment: .center, justification: .spaceBetween, spacing: .rootEm(1))
 			.padding(vertical: .rootEm(1), horizontal: .pageGutter)

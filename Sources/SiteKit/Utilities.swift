@@ -46,6 +46,13 @@ extension Collection {
 
 extension Sequence {
 	/**
+	The first greatest element according to the comparator, or `nil` for an empty sequence.
+	*/
+	public func max<Comparator: SortComparator>(using comparator: Comparator) -> Element? where Comparator.Compared == Element {
+		self.max { comparator.compare($0, $1) == .orderedAscending }
+	}
+
+	/**
 	The elements without the later ones with the same key, in their order, like one release of each project.
 
 	```
@@ -85,14 +92,14 @@ extension String {
 
 extension String {
 	/**
-	An error when authored content uses Windows CRLF line endings instead of LF.
+	An error when authored content uses CR or CRLF line endings instead of LF.
 	*/
-	public func windowsLineEndingError(file: URL? = nil) -> ContentError? {
-		guard contains("\r\n") else {
+	public func lineEndingError(file: URL? = nil) -> ContentError? {
+		guard utf8.contains(UInt8(ascii: "\r")) else {
 			return nil
 		}
 
-		return ContentError(file: file, reason: "CRLF line endings are not supported. Use LF line endings.")
+		return ContentError(file: file, reason: "CR and CRLF line endings are not supported. Use LF line endings.")
 	}
 
 	/**
@@ -610,8 +617,10 @@ extension URL {
 	public func jpegXLVersion(of data: Data, cacheDirectory: URL) async throws -> URL? {
 		let isJPEG = ["jpg", "jpeg"].contains(pathExtension.lowercased())
 
-		// Before `cjxl`, whose error for a JPEG with the extension of a PNG is about its options, and which encodes a PNG with the extension of a JPEG without a word. A PNG starts with `89 50 4E 47`, and a JPEG with `FF D8 FF`.
-		let otherSignature: [UInt8] = isJPEG ? [0x89, 0x50, 0x4E, 0x47] : [0xFF, 0xD8, 0xFF]
+		// Before `cjxl`, which accepts formats that the site cannot publish under the expected extension.
+		let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+		let jpegSignature: [UInt8] = [0xFF, 0xD8, 0xFF]
+		let otherSignature = isJPEG ? pngSignature : jpegSignature
 
 		if data.starts(with: otherSignature) {
 			let name = nameWithoutExtension
@@ -623,6 +632,11 @@ extension URL {
 			}
 
 			throw ContentError(file: self, reason: reason)
+		}
+
+		let expectedSignature = isJPEG ? jpegSignature : pngSignature
+		guard data.starts(with: expectedSignature) else {
+			throw ContentError(file: self, reason: "The image must be a \(isJPEG ? "JPEG" : "PNG") to match its `.\(pathExtension)` extension.")
 		}
 
 		// The options are part of the key, so a change of them encodes the images again.
@@ -943,10 +957,8 @@ extension String {
 	A hash that is the same in every process (FNV-1a), unlike `hashValue`.
 	*/
 	public var stableHash: UInt64 {
-		// The bytes are read with `withUTF8`, which is much faster than the `utf8` view in a debug build.
-		var text = self
-
-		return text.withUTF8 { UnsafeRawBufferPointer($0).stableHash }
+		// Read the contiguous UTF-8 bytes directly, which is much faster than iterating the `utf8` view in a debug build.
+		utf8.span.bytes.stableHash
 	}
 }
 
@@ -955,24 +967,24 @@ extension Data {
 	A hash of the exact bytes that is the same in every process (FNV-1a).
 	*/
 	public var stableHash: UInt64 {
-		withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
-			bytes.stableHash
-		}
+		bytes.stableHash
 	}
 }
 
-private extension UnsafeRawBufferPointer {
+private extension RawSpan {
 	/**
 	The FNV-1a hash shared by strings and raw data.
 	*/
 	var stableHash: UInt64 {
-		var hash: UInt64 = 0xCBF2_9CE4_8422_2325
+		withUnsafeBytes { bytes in
+			var hash: UInt64 = 0xCBF2_9CE4_8422_2325
 
-		for byte in self {
-			hash = (hash ^ UInt64(byte)) &* 0x100_0000_01B3
+			for byte in bytes {
+				hash = (hash ^ UInt64(byte)) &* 0x100_0000_01B3
+			}
+
+			return hash
 		}
-
-		return hash
 	}
 }
 

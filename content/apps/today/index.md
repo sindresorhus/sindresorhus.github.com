@@ -12,6 +12,9 @@ hasSentry: true
 categories: [
 	'clock-and-calendar'
 ]
+relatedApps: [
+	'dato'
+]
 nonAppStoreVersion: {
 	version: '1.8.0'
 	macOS: 26

@@ -3,6 +3,7 @@ title: 'How to Fix Keyboard Shortcuts That Stopped Working on Mac'
 description: 'Keyboard shortcuts or text expansion suddenly stopped working on Mac? Often an app left Secure Input on. Find the app with Shortcutie, and quit it.'
 publicationDate: 2026-11-13
 topic: 'keyboard-and-trackpad'
+isAboutAnnoyance: true
 apps: [
 	'shortcutie'
 	'supercharge'
@@ -54,4 +55,4 @@ No output means that Secure Input is off. Else, the number is a process ID. Run 
 
 Terminal has its own Secure Input setting: “[Terminal › Secure Keyboard Entry](https://support.apple.com/guide/terminal/trml109/mac)”. When it has a checkmark, Terminal blocks the keys while it is in front. [More in the FAQ.](/apps/faq#secure-input-problem)
 
-When only one keyboard shortcut does not work, and the others do, another app often uses the same keys. [How to find which app uses a keyboard shortcut.](guide:find-which-app-uses-keyboard-shortcut-mac)
+When only one keyboard shortcut does not work, and the others do, another app often uses the same keys. <guide:find-which-app-uses-keyboard-shortcut-mac>

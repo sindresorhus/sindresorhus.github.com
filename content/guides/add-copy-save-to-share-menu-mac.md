@@ -21,7 +21,7 @@ apps: [
 1. Click the share button again, and choose an item.
 }
 
-“Copy” puts the shared item on the clipboard, like a page from Safari or a photo from Photos. “Save As…” asks where to save it, and “Save to Downloads” saves it in the Downloads folder. “Open In…” opens it in an app that you choose, like the current page of Safari in another browser. [How to open a Safari page in another browser.](guide:open-safari-page-in-another-browser-mac)
+“Copy” puts the shared item on the clipboard, like a page from Safari or a photo from Photos. “Save As…” asks where to save it, and “Save to Downloads” saves it in the Downloads folder. “Open In…” opens it in an app that you choose, like the current page of Safari in another browser. <guide:open-safari-page-in-another-browser-mac>
 
 If you cannot find the items, restart the Mac. [More help.](/shareful#the-share-services-do-not-show-up-in-system-settings)
 

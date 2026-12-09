@@ -32,9 +32,7 @@ struct ScriptTypeTests {
 		)
 		let projectOfTheDay = try #require(
 			ProjectOfTheDay(
-				title: "Package of the Day",
-				randomTitle: "Random Package",
-				listPath: #path("/npm-packages.json"),
+				source: .packages,
 				projects: [project],
 				date: .now
 			)

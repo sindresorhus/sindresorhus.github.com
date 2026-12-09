@@ -1,3 +1,4 @@
+import Foundation
 import Markdown
 import SiteKit
 import SOML
@@ -109,6 +110,80 @@ struct Sale: Sendable {
 				appLinks: Set(appLinks)
 			)
 		}
+	}
+}
+
+/**
+A sale before its first day: a `@Scheduled` block with a `sale` name, whose page shows the name, the dates, and a link to an event for the calendar in place of the block (``ScheduledArguments/display(on:)``).
+*/
+struct SaleAnnouncement: Sendable {
+	/**
+	The name of the sale, like “Black Friday”.
+	*/
+	let name: String
+
+	let firstDay: SOML.Date
+	let lastDay: SOML.Date
+
+	/**
+	The dates in words, like “The sale runs from November 27 to November 30. The apps and the discounts show here when it starts.”, or “The sale is on November 27. …” for a sale of one day.
+	*/
+	var message: String {
+		let firstDayText = firstDay.foundationDate.formatted(.siteDayWithoutYear)
+		let days = firstDay == lastDay ? "is on \(firstDayText)" : "runs from \(firstDayText) to \(lastDay.foundationDate.formatted(.siteDayWithoutYear))"
+
+		return "The sale \(days). The apps and the discounts show here when it starts."
+	}
+
+	/**
+	The file of the calendar event, which the site has until the sale starts. Limitation: two sales that start on the same day have the same file, which the build reports.
+	*/
+	var calendarPath: RoutePath {
+		RoutePath("/sale-\(firstDay).ics")
+	}
+
+	/**
+	The sale as one event of whole days in the iCalendar format (RFC 5545). Limitation: a line longer than 75 bytes is not folded, which calendar apps accept.
+
+	- Parameter page: The page of the sale, which the event links to.
+	- Parameter today: The day of the build, which is when the event was made.
+	*/
+	func calendarEvent(page: RoutePath, today: SOML.Date) -> String {
+		// The end of an event of whole days is the day after its last day.
+		let endDay = SOML.Date(lastDay.foundationDate.addingTimeInterval(24 * 60 * 60))
+
+		let summary = "\(name) sale on Sindre Sorhus apps"
+			.replacing("\\", with: "\\\\")
+			.replacing(";", with: "\\;")
+			.replacing(",", with: "\\,")
+
+		let lines = [
+			"BEGIN:VCALENDAR",
+			"VERSION:2.0",
+			"PRODID:-//Sindre Sorhus//Sales//EN",
+			"BEGIN:VEVENT",
+			"UID:sale-\(firstDay)@sindresorhus.com",
+			"DTSTAMP:\(today.calendarValue)T000000Z",
+			"DTSTART;VALUE=DATE:\(firstDay.calendarValue)",
+			"DTEND;VALUE=DATE:\(endDay.calendarValue)",
+			"SUMMARY:\(summary)",
+			"URL:\(page.absoluteURL.absoluteString)",
+			// The event does not make the visitor look busy.
+			"TRANSP:TRANSPARENT",
+			"END:VEVENT",
+			"END:VCALENDAR",
+		]
+
+		return lines.map { "\($0)\r\n" }.joined()
+	}
+}
+
+private extension SOML.Date {
+	/**
+	The day in the iCalendar format, like `20261127`.
+	*/
+	var calendarValue: String {
+		description.replacing("-", with: "")
 	}
 }
 

@@ -15,7 +15,7 @@ apps: [
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Shortcuts”.
 1. In the “Action” section, click the field next to “Center mouse pointer on primary display”, and press a keyboard shortcut.
 1. Press the shortcut. The pointer moves to the center of the main display.

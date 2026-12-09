@@ -17,7 +17,7 @@ ShortcutDetective was a small free app from the Labs of Irradiated Software, the
 ## With Supercharge
 
 @Steps {
-1. Open [Supercharge](/supercharge), and give it the access that it asks for in [“Device Control and Data Access”](/apps/faq#device-control-access).
+1. Open [Supercharge](/supercharge).
 1. Open the Supercharge settings, and click “Tools”.
 1. In “Keyboard shortcut inspector”, click “Detect”.
 1. Press the keyboard shortcut. Supercharge shows the apps and the shortcuts of macOS that may use it, or “No apps or system shortcuts detected”.

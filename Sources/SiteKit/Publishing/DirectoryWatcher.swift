@@ -82,7 +82,7 @@ extension DirectoryWatcher {
 		/**
 		Set once in `init`, and only released in `deinit`.
 		*/
-		nonisolated(unsafe) private var stream: FSEventStreamRef?
+		nonisolated(unsafe) private let stream: FSEventStreamRef?
 
 		init(directories: [URL], latency: Duration) {
 			var context = FSEventStreamContext(
@@ -141,6 +141,7 @@ extension DirectoryWatcher {
 				FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes)
 			) else {
 				Unmanaged.passUnretained(changes).release()
+				self.stream = nil
 				return
 			}
 
@@ -150,6 +151,7 @@ extension DirectoryWatcher {
 			guard FSEventStreamStart(stream) else {
 				FSEventStreamInvalidate(stream)
 				FSEventStreamRelease(stream)
+				self.stream = nil
 				return
 			}
 

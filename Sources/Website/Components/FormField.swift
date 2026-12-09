@@ -213,6 +213,35 @@ enum FormFieldStyles: String, StyleSet {
 	}
 }
 
+/**
+The field that filters a long list, like the apps of the feedback page, in a box with ``Style/stickyFilterField()``.
+*/
+struct FilterField: HTML {
+	private let label: String
+	private let attribute: HTMLAttribute<HTMLTag.input>
+
+	/**
+	- Parameter attribute: How the script of the list finds the field, like `.part(Parts.filter)`.
+	*/
+	init(_ label: String, attribute: HTMLAttribute<HTMLTag.input>) {
+		self.label = label
+		self.attribute = attribute
+	}
+
+	var body: some HTML<HTMLTag.input> {
+		input(
+			attribute,
+			.type(.search),
+			.placeholder(label),
+			.autocomplete("off"),
+			.enterKeyHint(.go)
+		)
+		.autocorrectionDisabled()
+		.accessibilityLabel(label)
+		.style(FormFieldStyles.control)
+	}
+}
+
 extension Style {
 	/**
 	The box around the filter field of a long list, like the apps of the feedback page and the npm packages of the open source page, which stays below the header of the site while the list scrolls (``stickyBelowSiteHeader()``), so a visitor far down the list can change the words without scrolling back. The space above and below the field is in the box, so the rows scroll under it, and not next to the field. A line below it keeps it apart from the rows that scroll under it, like the sticky titles of the sections of the guides (``stickySectionTitle()``). It keeps the field where it would be without it, with the space of 1rem below.

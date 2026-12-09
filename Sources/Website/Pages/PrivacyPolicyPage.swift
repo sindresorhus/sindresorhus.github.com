@@ -47,7 +47,12 @@ struct PrivacyPolicyPage: Page {
 		// The privacy policy of an unlisted app is public before the app launches, as App Review checks it. It has no link back to the app, so a reviewer does not go on to the rest of the site and comment on something there.
 		ProsePage(app: app, title: "Privacy Policy", linksBack: app.isListed) {
 			p {
-				app.privacyStatement
+				// The note can have a link, like to the privacy policy of an AI service.
+				if let note = app.privacyNote {
+					note.inlineContent
+				} else {
+					app.privacyStatement
+				}
 			}
 
 			// A visitor can check the claim of an app without network access. The command is a code block with a copy button, like the other commands of the site, so it does not break inside its words on a phone.

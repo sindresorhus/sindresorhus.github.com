@@ -368,6 +368,12 @@ extension SiteHeader {
 				// The look of an icon link, as a style value instead of the class of ``IconLink``, as the order of rules from different style sets is not defined. It never shrinks, so it stays on the screen.
 				Style()
 					.iconButton()
+					// On touch screens, the larger target starts halfway between the icon and the search icon before it, not at the search icon. This button is in front of the search button, so the two targets meet there. The icon stays where it is, as the padding and the margin get smaller by the same amount.
+					.media(.coarsePointer) {
+						$0
+							.padding(.leading, .rootEm(0.375))
+							.margin(.leading, .zero)
+					}
 					.flexShrink(0)
 					.hidden(from: .tablet)
 			case .menuIcon:

@@ -27,7 +27,7 @@ Dato shows the reminders that have a due date. A reminder without a date is not 
 - Right-click a reminder in the list, and choose “Mark as Completed”.
 - To make a reminder from any app, set a keyboard shortcut for “New reminder” in the “Shortcuts” settings.
 - Press ++Shift+Command+R++ in the Dato window to show or hide the reminders.
-- Turn on “Upcoming event & reminder in menu bar” in the “Events” settings to see the next event or reminder directly in the menu bar. [How to show your next meeting in the menu bar.](guide:show-next-meeting-menu-bar-mac)
+- Turn on “Upcoming event & reminder in menu bar” in the “Events” settings to see the next event or reminder directly in the menu bar. <guide:show-next-meeting-menu-bar-mac>
 }
 
 ## Without an app

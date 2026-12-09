@@ -9,7 +9,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	macOS saves a screenshot to a file, or, when you add ++Control++ to the shortcut, like ++Control+Shift+Command+4++, copies it to the clipboard. It cannot do both. [Supercharge](/supercharge) copies each saved screenshot to the clipboard, so you can also paste it.
+	macOS saves a screenshot to a file, like with ++Shift+Command+4++, or copies it to the clipboard when you also hold ++Control++. It cannot do both. [Supercharge](/supercharge) copies each saved screenshot to the clipboard, so you can also paste it.
 }
 
 ## With Supercharge
@@ -20,7 +20,7 @@ apps: [
 1. Take a screenshot as usual, like with ++Shift+Command+4++. It is saved, and you can paste it.
 }
 
-It only works with the screenshot tool of macOS, and when it saves screenshots to a folder. If the floating thumbnail is on, the screenshot is copied when the thumbnail goes away.
+It only works with the screenshot tool of macOS, and when it saves screenshots to a folder. If the floating thumbnail is on, the screenshot is copied when the thumbnail goes away. The same section can also [show the mouse pointer](guide:show-mouse-pointer-in-screenshot-mac).
 
 ## Without an app
 

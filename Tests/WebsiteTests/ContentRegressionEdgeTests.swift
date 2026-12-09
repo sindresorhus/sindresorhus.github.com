@@ -8,6 +8,9 @@ struct ContentRegressionEdgeTests {
 	@Test(arguments: [
 		"chalk/chalk",
 		"github:chalk/chalk",
+		"chalk/chalk#main",
+		"github:chalk/chalk.git#feature/branch",
+		"github:chalk/chalk#semver:^5.0.0",
 		"https://GitHub.com:443/chalk/chalk.git#main",
 		"git+ssh://git@github.com/chalk/chalk.git#main",
 		"git+ssh://git@github.com:chalk/chalk.git#main",
@@ -17,12 +20,14 @@ struct ContentRegressionEdgeTests {
 		#expect(GitHubRepositoryName(npmRepositoryLink: link) == #repository("chalk/chalk"))
 	}
 
-	@Test
-	func `absolute HTML copy links keep query escapes and preserve external hosts`() {
-		let source = #"<a href='/about?first=1&amp;second=2'>About</a><img src="//other.example/photo.png" data-src="/unchanged">"#
+	@Test(arguments: [
+		(#"<a href='/about?first=1&amp;second=2'>About</a><img src="//other.example/photo.png" data-src="/unchanged">"#, #"<a href='https://sindresorhus.com/about?first=1&amp;second=2'>About</a><img src="//other.example/photo.png" data-src="/unchanged">"#),
+		(#"<a href='&#47;about'>About</a><img src="/&#x2F;other.example/photo.png">"#, #"<a href='https://sindresorhus.com&#47;about'>About</a><img src="/&#x2F;other.example/photo.png">"#),
+	])
+	func `absolute HTML copy links keep escapes and preserve external hosts`(source: String, expected: String) {
 		let html = HTMLFragment(rawValue: source).resolvingRootRelativeLinks(site: Site.origin)
 
-		#expect(html.rawValue == #"<a href='https://sindresorhus.com/about?first=1&amp;second=2'>About</a><img src="//other.example/photo.png" data-src="/unchanged">"#)
+		#expect(html.rawValue == expected)
 	}
 
 	@Test(.temporaryDirectory)

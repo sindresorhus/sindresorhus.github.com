@@ -687,6 +687,17 @@ struct MarkdownTests {
 	}
 
 	@Test
+	func `each paragraph starts a list item, which keeps the blocks after it and only the last item has the popovers`() {
+		let document = MarkdownDocument(parsing: "<!-- A comment. -->\n\nA ^[note](note: \"Body.\").\n\nTry this:\n\n- Restart.\n\n**Last.**")
+		let items = document.paragraphItems.map(\.html.rawValue)
+		#expect(items.count == 3)
+		#expect(items.first?.hasPrefix("A <") == true)
+		#expect(items.dropFirst().first?.contains("<li>Restart.</li>") == true)
+		#expect(items.last?.hasPrefix("<strong>Last.</strong>") == true)
+		#expect(items.map { $0.ranges(of: "<div popover ").count } == [0, 0, 1])
+	}
+
+	@Test
 	func `directive block parsing keeps line positions and eligibility in one result`() {
 		let block = HTMLBlock("<!-- @one value -->\n\n<!-- @two -->\n")
 		let parsed = block.parsedDirectiveComments
@@ -784,7 +795,7 @@ struct MarkdownTests {
 	@Test
 	func `a nested heading does not change the directive's own heading ID`() {
 		let options = MarkdownDocument.Options(blockDirectives: ["Box": .init { (content: HTMLFragment, context: MarkdownDocument.Options.BlockDirectiveRenderer.Context) in
-			HTMLFragment(rawValue: "<section data-heading=\"\(context.headingID?.rawValue ?? "none")\">\(content)</section>")
+			HTMLFragment(rawValue: "<section data-heading=\"\(context.heading?.id.rawValue ?? "none")\">\(content)</section>")
 		}])
 		let document = MarkdownDocument(parsing: "## Outside\n\n@Box {\n### Inside\n\nContent.\n}", options: options)
 		#expect(document.html.rawValue.contains(#"<section data-heading="outside">"#))
@@ -883,7 +894,7 @@ struct MarkdownTests {
 
 	@Test
 	func `javascript code is split into comments, strings, numbers, and keywords, and other words stay plain`() {
-		let source = "import {execFileSync} from 'node:child_process';\nconst url = `a${b}`; // A comment.\n$.url.href = 'clickup://' + path.slice(1);\n/* é😀 */"
+		let source = "import {execFileSync} from 'node:child_process';\nconst url = `a${b}`; // A comment.\n$.url.href = 'clickup://' + path.slice(1);\nBuffer.from(...new Map());\n/* é😀 */"
 		let parts = source.javaScriptCodeParts
 
 		#expect(parts.map(\.text).joined() == source)
@@ -896,6 +907,7 @@ struct MarkdownTests {
 			"comment // A comment.",
 			"string 'clickup://'",
 			"number 1",
+			"keyword new",
 			"comment /* é😀 */",
 		])
 	}
@@ -1006,7 +1018,7 @@ struct MarkdownTests {
 		let html = MarkdownDocument(parsing: "<kbd>Command+Shift+C</kbd>, <kbd>Command+</kbd>, and <kbd>+</kbd>").html
 		#expect(html.rawValue.contains(#"<kbd class="modifier-key-command">Command</kbd><span class="key-separator" aria-hidden="true">+</span><kbd class="modifier-key-shift">Shift</kbd><span class="key-separator" aria-hidden="true">+</span><kbd>C</kbd>"#))
 		#expect(html.rawValue.contains(#"<kbd class="modifier-key-command">Command</kbd><span class="key-separator" aria-hidden="true">+</span><kbd>+</kbd>"#))
-		#expect(html.rawValue.contains(#", and <kbd translate="no">+</kbd>"#))
+		#expect(html.rawValue.contains(#", and <kbd title="Plus" translate="no">+</kbd>"#))
 	}
 
 	@Test
@@ -1017,14 +1029,14 @@ struct MarkdownTests {
 		- *<kbd>B</kbd><kbd>C</kbd>* and <kbd>**D**</kbd> remain.
 		""").html.rawValue
 
-		#expect(html.contains(#"<kbd translate="no">A</kbd> keys"#))
-		#expect(html.contains(#"<em><kbd translate="no">B</kbd><kbd translate="no">C</kbd></em> and <kbd><strong>D</strong></kbd> remain."#))
+		#expect(html.contains(#"<kbd title="A" translate="no">A</kbd> keys"#))
+		#expect(html.contains(#"<em><kbd title="B" translate="no">B</kbd><kbd title="C" translate="no">C</kbd></em> and <kbd><strong>D</strong></kbd> remain."#))
 	}
 
 	@Test
 	func `kbd elements in raw HTML blocks are split into keys`() {
 		let html = MarkdownDocument(parsing: "<div><kbd>Cmd+K</kbd> and <kbd>A</kbd></div>").html
-		#expect(html.rawValue.contains(#"<div><kbd class="keyboard-shortcut" translate="no"><kbd>Cmd</kbd><span class="key-separator" aria-hidden="true">+</span><kbd>K</kbd></kbd> and <kbd>A</kbd></div>"#))
+		#expect(html.rawValue.contains(#"<div><kbd class="keyboard-shortcut" title="Cmd+K" translate="no"><kbd>Cmd</kbd><span class="key-separator" aria-hidden="true">+</span><kbd>K</kbd></kbd> and <kbd>A</kbd></div>"#))
 
 		// Like a shortcut in the Markdown: a glyph key has its name for screen readers, and the plus key is `+`. The text is HTML, so an escape is not escaped again.
 		let glyphHTML = MarkdownDocument(parsing: "<div><kbd>Command+◀</kbd> <kbd>Command+Plus</kbd> <kbd>Option+&amp;</kbd></div>").html
@@ -1463,10 +1475,26 @@ struct MarkdownTests {
 	func `a shortcut of more than one key is a key combination, and its modifiers must be in the order of Apple`() {
 		let document = MarkdownDocument(parsing: "Press ++Command+Shift+V++ or ++Q++.")
 
-		#expect(document.html.rawValue.contains(#"<kbd class="keyboard-shortcut" translate="no"><kbd class="modifier-key-command">Command</kbd>"#))
-		#expect(document.html.rawValue.contains(#"or <kbd translate="no">Q</kbd>."#))
+		#expect(document.html.rawValue.contains(#"<kbd class="keyboard-shortcut" title="Command+Shift+V" translate="no"><kbd class="modifier-key-command">Command</kbd>"#))
+		#expect(document.html.rawValue.contains(#"or <kbd title="Q" translate="no">Q</kbd>."#))
 		#expect(document.problems.map(\.reason) == ["The modifiers of the keyboard shortcut `Command+Shift+V` must be in the order of Apple: Shift, Command, like `Shift+Command+V`."])
 		#expect(MarkdownDocument(parsing: "Press ++Control+Option+Shift+Command+K++.").problems.isEmpty)
+	}
+
+	@Test
+	func `the function key can precede a keyboard shortcut's other modifiers`() {
+		let rendered = MarkdownDocument(parsing: "Press ++Fn+Control+F++ to fill the window.")
+		#expect(rendered.problems.isEmpty)
+		#expect(KeyboardKey.correctedShortcut("Control+Fn+F") == "Fn+Control+F")
+	}
+
+	@Test
+	func `shortcut diagnostics include the function key among the modifiers`() {
+		let document = MarkdownDocument(parsing: "Press ++F+Fn++ or ++Fn+Fn+F++.")
+		#expect(document.problems.map(\.reason) == [
+			"The modifiers of the keyboard shortcut `F+Fn` must be in the order of Apple: Fn, like `Fn+F`.",
+			"The keyboard shortcut `Fn+Fn+F` has Fn twice.",
+		])
 	}
 
 	@Test
@@ -1568,8 +1596,8 @@ struct MarkdownTests {
 	func `the closing punctuation after a shortcut of more than one key stays on its line`() {
 		let html = MarkdownDocument(parsing: "Press ++Shift+Command+V++), ++Q++, or ++Control+C++ to stop.").html
 
-		#expect(html.rawValue.contains(#"Press <span class="keyboard-shortcut-with-punctuation"><kbd class="keyboard-shortcut" translate="no"><kbd class="modifier-key-shift">Shift</kbd>"#))
-		#expect(html.rawValue.contains(#"<kbd>V</kbd></kbd>),</span> <kbd translate="no">Q</kbd>, or <kbd class="keyboard-shortcut" translate="no">"#))
+		#expect(html.rawValue.contains(#"Press <span class="keyboard-shortcut-with-punctuation"><kbd class="keyboard-shortcut" title="Shift+Command+V" translate="no"><kbd class="modifier-key-shift">Shift</kbd>"#))
+		#expect(html.rawValue.contains(#"<kbd>V</kbd></kbd>),</span> <kbd title="Q" translate="no">Q</kbd>, or <kbd class="keyboard-shortcut" title="Control+C" translate="no">"#))
 		#expect(html.rawValue.contains(#"<kbd>C</kbd></kbd> to stop."#))
 	}
 
@@ -1587,7 +1615,7 @@ struct MarkdownTests {
 
 		#expect(fragments == ["text: Copy ", "shortcut: Command+K opening: ( punctuation: ),", "text:  ", "shortcut: Q opening:  punctuation: !"])
 		#expect(MarkdownDocument(parsing: "Copy (++Command+K++), ++Q++!").introduction == "Copy (Command+K), Q!")
-		#expect(MarkdownDocument(parsing: "Copy (++Shift+Command+V++) now.").html.rawValue.contains(#"Copy <span class="keyboard-shortcut-with-punctuation">(<kbd class="keyboard-shortcut" translate="no"><kbd class="modifier-key-shift">Shift</kbd>"#))
+		#expect(MarkdownDocument(parsing: "Copy (++Shift+Command+V++) now.").html.rawValue.contains(#"Copy <span class="keyboard-shortcut-with-punctuation">(<kbd class="keyboard-shortcut" title="Shift+Command+V" translate="no"><kbd class="modifier-key-shift">Shift</kbd>"#))
 	}
 
 	@Test
@@ -1693,7 +1721,7 @@ struct MarkdownTests {
 		let document = MarkdownDocument(parsing: "Press ++Command+◀++, <kbd>▶</kbd>, or ++★++.")
 
 		#expect(document.html.rawValue.contains(#"<kbd class="modifier-key-command">Command</kbd><span class="key-separator" aria-hidden="true">+</span><kbd><span role="img" aria-label="Left Arrow">◀</span></kbd>"#))
-		#expect(document.html.rawValue.contains(#"<kbd translate="no"><span role="img" aria-label="Right Arrow">▶</span></kbd>"#))
+		#expect(document.html.rawValue.contains(#"<kbd title="Right Arrow" translate="no"><span role="img" aria-label="Right Arrow">▶</span></kbd>"#))
 		#expect(document.problems.map(\.reason) == ["The key `★` of the keyboard shortcut `★` is a glyph without a name for screen readers. Write the name of the key, or add the glyph to `KeyboardKey.Glyph`."])
 	}
 
@@ -1758,6 +1786,9 @@ struct MarkdownTests {
 
 		#expect(html.ranges(of: #"<span class="link-icon"><i></i>Dato</span>"#).count == 2)
 		#expect(html.contains(#"<li><a href="/dato"><span class="link-icon"><i></i>Dato</span></a>"#))
+		// The space before the link is wider, also when the icon is not there for the second link.
+		#expect(html.hasPrefix(#"<p>See<span class="link-icon-space"> </span><a href="/dato">"#))
+		#expect(html.ranges(of: "link-icon-space").count == 1)
 	}
 
 	@Test
@@ -1823,7 +1854,7 @@ struct MarkdownTests {
 	@Test
 	func `a shortcut of one key ends at its own plus signs, not at the next shortcut`() {
 		let html = MarkdownDocument(parsing: "Press ++Q++ twice while holding ++Command++.").html
-		#expect(html.rawValue.contains(#"Press <kbd translate="no">Q</kbd> twice while holding <kbd class="modifier-key-command" translate="no">Command</kbd>."#))
+		#expect(html.rawValue.contains(#"Press <kbd title="Q" translate="no">Q</kbd> twice while holding <kbd class="modifier-key-command" title="Command" translate="no">Command</kbd>."#))
 	}
 
 	@Test
@@ -1908,7 +1939,7 @@ struct MarkdownTests {
 	func `a quote key in a keyboard shortcut is not a smart quote`() {
 		let html = MarkdownDocument(parsing: "Press ++Shift+'++ or ++\"++.").html
 		#expect(html.rawValue.contains("<kbd>'</kbd>"))
-		#expect(html.rawValue.contains(#"<kbd translate="no">&quot;</kbd>"#) || html.rawValue.contains(#"<kbd translate="no">"</kbd>"#))
+		#expect(html.rawValue.contains(#"<kbd title="&quot;" translate="no">&quot;</kbd>"#) || html.rawValue.contains(#"<kbd title="&quot;" translate="no">"</kbd>"#))
 	}
 
 	@Test
@@ -2687,7 +2718,8 @@ extension MarkdownTests {
 	@Test(arguments: ["faq.keywords", "a-b", "-", "déjà.東京", "a_b", "0", ".", "a-"])
 	func `heading directive names preserve the comment parser grammar`(spelling: String) throws {
 		let name = try HeadingDirectiveName(validating: spelling)
-		let comment = try #require(DirectiveComment(line: "<!-- @\(spelling) -->"[...]))
+		let source = "<!-- @\(spelling) -->"[...]
+		let comment = try #require(DirectiveComment(comment: source, line: source))
 
 		#expect(name.rawValue == spelling)
 		#expect(name.description == spelling)

@@ -91,6 +91,13 @@ struct ContributionCalendar: Decodable {
 		var weekday: Weekday {
 			Weekday(date: date.foundationDate)
 		}
+
+		/**
+		Whether the two contributions are on consecutive calendar days.
+		*/
+		func immediatelyPrecedes(_ next: Self) -> Bool {
+			Calendar.site.date(byAdding: .day, value: 1, to: date.foundationDate) == next.date.foundationDate
+		}
 	}
 
 	struct Week: Decodable {
@@ -124,8 +131,20 @@ struct ContributionCalendar: Decodable {
 	*/
 	var currentStreak: Int {
 		let days = days
-		let pastDays = days.last?.count == 0 ? days.dropLast() : days[...]
-		return pastDays.reversed().prefix { $0.count > 0 }.count
+		var followingDay = days.last?.count == 0 ? days.last : nil
+		let pastDays = followingDay == nil ? days[...] : days.dropLast()
+
+		return pastDays.reversed().prefix { day in
+			guard
+				day.count > 0,
+				followingDay.map(day.immediatelyPrecedes) ?? true
+			else {
+				return false
+			}
+
+			followingDay = day
+			return true
+		}.count
 	}
 
 	/**
@@ -175,7 +194,8 @@ struct ContributionScale {
 	*/
 	init(days: [ContributionCalendar.Day]) {
 		let counts = days.map(\.count).filter { $0 > 0 }.sorted()
-		self.upperBounds = counts.isEmpty ? [] : [1, 2, 3].map { counts[(counts.count - 1) * $0 / 4] }
+		// The zero-based nearest-rank index is ceil(count * quartile / 4) - 1.
+		self.upperBounds = counts.isEmpty ? [] : [1, 2, 3].map { counts[(counts.count * $0 - 1) / 4] }
 		self.maximumCount = counts.last ?? 0
 	}
 

@@ -4410,7 +4410,7 @@ const functions = {sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt,
 // Reads an expression like `2x^2 + sin(x)/x` into a function of x, with the usual order of operations, and multiplication without a sign, like `2x` or `3(x + 1)`.
 const parseEquation = source => {
 	const text = source.toLowerCase().replace(/^\s*y\s*=/, '').replaceAll('×', '*').replaceAll('π', 'pi');
-	const tokens = text.match(/\d*\.?\d+|[a-z]+|[-+*/^()]|\S/g) ?? [];
+	const tokens = text.match(/\d+(?:\.\d*)?|\.\d+|[a-z]+|\S/g) ?? [];
 	let position = 0;
 	const peek = () => tokens[position];
 	const next = () => tokens[position++];
@@ -4420,7 +4420,8 @@ const parseEquation = source => {
 		}
 	};
 
-	const startsFactor = token => token !== undefined && (/^[\d.a-z(]/.test(token));
+	const isNumber = token => token !== undefined && /^(?:\d|\.\d)/.test(token);
+	const startsFactor = token => isNumber(token) || (token !== undefined && /^[a-z(]/.test(token));
 
 	const expression = () => {
 		let value = term();
@@ -4437,6 +4438,11 @@ const parseEquation = source => {
 	const term = () => {
 		let value = unary();
 		while (peek() === '*' || peek() === '/' || startsFactor(peek())) {
+			// Juxtaposition can multiply by a variable or group, but it must not turn a malformed decimal into a product.
+			if (isNumber(tokens[position - 1]) && isNumber(peek())) {
+				throw new Error('Put a multiplication sign between two numbers.');
+			}
+
 			const operator = peek() === '*' || peek() === '/' ? next() : '*';
 			const left = value;
 			const right = unary();
@@ -4473,7 +4479,7 @@ const parseEquation = source => {
 			throw new Error('The equation ends too early.');
 		}
 
-		if (/^\d*\.?\d+$/.test(token)) {
+		if (isNumber(token)) {
 			const number = Number(token);
 			return () => number;
 		}

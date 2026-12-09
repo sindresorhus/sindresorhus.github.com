@@ -112,26 +112,7 @@ struct FAQSuggestions: ScriptedElement {
 
 			", press "
 
-			kbd(.notTranslated) {
-				kbd {
-					"Shift"
-				}
-				.style(ProseStyles.shiftKey)
-
-				keySeparator
-
-				kbd {
-					"Command"
-				}
-				.style(ProseStyles.commandKey)
-
-				keySeparator
-
-				kbd {
-					"G"
-				}
-			}
-			.style(ProseStyles.keyboardShortcut)
+			MarkdownTheme.site.keyboardShortcut("Shift+Command+G")
 
 			", paste the folder below, and pick the newest files that start with “"
 			span(.part(Parts.appName)) {}
@@ -143,7 +124,8 @@ struct FAQSuggestions: ScriptedElement {
 					Self.crashReportsFolder
 				}
 
-				CopyButton(title: "Copy", text: Self.crashReportsFolder)
+				// The look of the “Attach Files” button above it, so the small actions of the box look the same.
+				CopyButton(title: "Copy", text: Self.crashReportsFolder, look: .chip)
 			}
 			.style {
 				$0
@@ -155,14 +137,6 @@ struct FAQSuggestions: ScriptedElement {
 		.style {
 			$0.margin(.top, .rootEm(0.5))
 		}
-	}
-
-	private var keySeparator: some HTML {
-		span {
-			"+"
-		}
-		.accessibilityHidden()
-		.style(ProseStyles.keySeparator)
 	}
 
 	/**

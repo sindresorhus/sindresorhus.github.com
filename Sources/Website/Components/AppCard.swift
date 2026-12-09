@@ -22,9 +22,9 @@ struct AppCard: HTML {
 	var headingLevel = ItemHeadingLevel.h3
 
 	/**
-	Whether the card shows “Paid” or “Free”. Not on the pages of the paid and the free apps, where each card would repeat the title of the page, and not on the page of the Setapp apps, which are all paid, so “Paid” does not read as a price on top of Setapp.
+	The category that the page lists, which decides whether the card shows the price (``AppCategory/showsPrice``) and the trial (``AppCategory/showsTrial(_:)``). `nil` on a page that is not about one category, where the card shows both.
 	*/
-	var showsPrice = true
+	var category: AppCategory?
 
 	var body: some HTML {
 		// `apps.js` filters the cards by `data-slug`.
@@ -49,11 +49,18 @@ struct AppCard: HTML {
 					}
 
 					// The price is on the page of the app, so visitors see the app before the price. An archived app has no App Store or Setapp download, so it has no price, like its page shows.
-					if showsPrice, !app.isArchived {
+					if
+						category?.showsPrice ?? true,
+						!app.isArchived
+					{
 						Badge(app.isPaid ? "Paid" : "Free")
 					}
 
-					if app.hasTrial {
+					if
+						app.hasTrial,
+						let trial = app.frontmatter.trial,
+						category?.showsTrial(trial) ?? true
+					{
 						Badge("Free Trial")
 					}
 
@@ -173,7 +180,7 @@ struct AppCard: HTML {
 					.color(.primaryText)
 					.breaksLongWords()
 					.from(.laptop) {
-						$0.font(size: .rootEm(1.375), lineHeight: 1.25)
+						$0.textStyle(.title4)
 					}
 			case .link:
 				// It covers the card, so the whole card is the link, like before, but its name is only the name of the app.
@@ -184,9 +191,6 @@ struct AppCard: HTML {
 					.color(.bodyText)
 					// Balanced, as the subtitle is short, and with `pretty`, Chrome often leaves one word alone on the second line.
 					.textWrap(.balance)
-					.from(.laptop) {
-						$0.font(size: .rootEm(1.0625), lineHeight: 1.4)
-					}
 			case .details:
 				Style()
 					.hstack(alignment: .center, spacing: .rootEm(0.375))
@@ -221,9 +225,9 @@ struct AppGrid: HTML {
 	var headingLevel = ItemHeadingLevel.h3
 
 	/**
-	Whether the cards show the price (``AppCard/showsPrice``).
+	The category that the page lists (``AppCard/category``).
 	*/
-	var showsPrice = true
+	var category: AppCategory?
 
 	var body: some HTML {
 		div {
@@ -234,7 +238,7 @@ struct AppGrid: HTML {
 					isNew: app.isNew(at: buildDate),
 					isAboveFold: isAtTop && index < 6,
 					headingLevel: headingLevel,
-					showsPrice: showsPrice
+					category: category
 				)
 			}
 		}

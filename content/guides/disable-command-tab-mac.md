@@ -3,6 +3,7 @@ title: 'How to Turn Off Command+Tab on Mac'
 description: 'Stop the app switcher of macOS from opening when you press Command+Tab, with one setting in Supercharge. Good when you press it by accident.'
 publicationDate: 2026-11-11
 topic: 'keyboard-and-trackpad'
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]

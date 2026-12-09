@@ -147,8 +147,10 @@ The text in the widgets can be changed using the Shortcuts app.
 
 ### Shortcuts {#shortcuts-app}
 
-- [Shortcuts usage guide](https://www.xda-developers.com/guide-shortcuts-macos/)
-- [How to run shortcuts from the command line on macOS](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac)
+To learn the Shortcuts app, see the [Shortcuts User Guide](https://support.apple.com/guide/shortcuts-mac/welcome/mac).
+
+> [!TIP]
+> You can [run shortcuts from the command line](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac).
 
 ### Command line {#command-line-on-macos}
 

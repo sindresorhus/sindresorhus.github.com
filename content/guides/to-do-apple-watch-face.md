@@ -27,7 +27,7 @@ The face shows the next task. Tap it to open One Task. To complete tasks without
 @Tips {
 - A face with a large rectangular place, like Modular, shows the most text.
 - When you choose One Task, choose “Show task from bottom of the list” or “Show random task” to see another task than the first one.
-- One Task works best with only the tasks for today. [Put the same task on the iPhone Lock Screen.](guide:to-do-lock-screen-iphone)
+- One Task works best with only the tasks for today. You can also put the same task on the iPhone Lock Screen. <guide:to-do-lock-screen-iphone>
 }
 
 ## Without an app

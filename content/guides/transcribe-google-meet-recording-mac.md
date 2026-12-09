@@ -21,7 +21,7 @@ apps: [
 1. Click the export button in the toolbar, and choose “Text”, “Text with Timestamps”, or “SRT (Subtitles)”.
 }
 
-Aiko uses the Whisper model of OpenAI on your Mac, so the meeting is never uploaded. It finds the language itself. [More about transcribing audio.](guide:transcribe-audio-to-text-mac) Try Aiko free for 14 days with [the trial](/aiko#trial).
+Aiko uses the Whisper model of OpenAI on your Mac, so the meeting is never uploaded. It finds the language itself. <guide:transcribe-audio-to-text-mac> Try Aiko free for 14 days with [the trial](/aiko#trial).
 
 @Tips {
 - The recording is in the Google Drive of the meeting organizer. The other people get a shortcut to it in their Drive. <source:https://support.google.com/meet/answer/9308681>

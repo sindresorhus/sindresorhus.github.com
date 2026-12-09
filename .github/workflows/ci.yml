@@ -83,6 +83,9 @@ jobs:
       - name: Install the script type checker
         if: steps.tested.outputs.count != '1'
         run: npm ci --ignore-scripts
+      - name: Test browser scripts
+        if: steps.tested.outputs.count != '1'
+        run: npm run test:browser
       # The tests use Swift Testing only, so the XCTest runner is skipped. ScriptTypeTests generates the script's DOM and enum types from Swift and checks the actual JavaScript with TypeScript.
       - name: Test
         if: steps.tested.outputs.count != '1'

@@ -26,7 +26,7 @@ public final class PageResources: Sendable {
 		The style sets that the page used, without the shared ones, in the order the page first used them.
 		*/
 		var styleSets = [any StyleSet.Type]()
-		var classNames = [String: ObjectIdentifier]()
+		var classNames = Set<String>()
 		var duplicateClassNames = Set<String>()
 		var scripts = [RoutePath]()
 		var elements = [any ScriptedElement.Type]()
@@ -37,6 +37,15 @@ public final class PageResources: Sendable {
 		What the rendering used, so another collector can use it too (``include(_:)``).
 		*/
 		var replays = [@Sendable (PageResources) -> Void]()
+
+		/**
+		Reserves every class name of a new style set, including collisions between cases of that set.
+		*/
+		mutating func registerClassNames<Styles: StyleSet>(of styles: Styles.Type) {
+			for style in Styles.allCases where !classNames.insert(style.className).inserted {
+				duplicateClassNames.insert(style.className)
+			}
+		}
 
 		/**
 		Keeps scripts in the order they were first required.
@@ -92,23 +101,17 @@ public final class PageResources: Sendable {
 		// The class names of the shared style sets are taken too, so a page style set with the same name is a duplicate.
 		var state = State()
 
-		for styles in sharedStyleSets {
-			for (className, identifier) in Self.classNames(of: styles) {
-				state.classNames[className] = identifier
-			}
+		for styles in sharedStyleSets.uniqued(by: ObjectIdentifier.init) {
+			state.registerClassNames(of: styles)
 		}
 
 		self.state = Mutex(state)
 	}
 
-	private static func classNames<Styles: StyleSet>(of styles: Styles.Type) -> [(String, ObjectIdentifier)] {
-		Styles.allCases.map { ($0.className, ObjectIdentifier(styles)) }
-	}
-
 	/**
 	Runs the rendering with this collector, so the styles and scripts that the rendering uses are added to it. A collector that is collecting around this one gets them too, like the elements of all the pages that render inside it.
 
-	Throws ``StyleError/duplicateClassNames(_:)`` when two style sets that the page uses generate the same class name.
+	Throws ``StyleError/duplicateClassNames(_:)`` when two styles that the page can use generate the same class name.
 	*/
 	public func collect<Value>(_ render: () throws -> Value) throws -> Value {
 		let outer = Self.current
@@ -145,17 +148,7 @@ public final class PageResources: Sendable {
 			}
 
 			state.styleSets.append(Styles.self)
-
-			for style in Styles.allCases {
-				if
-					let existing = state.classNames[style.className],
-					existing != identifier
-				{
-					state.duplicateClassNames.insert(style.className)
-				}
-
-				state.classNames[style.className] = identifier
-			}
+			state.registerClassNames(of: Styles.self)
 		}
 	}
 
@@ -255,20 +248,20 @@ public final class PageResources: Sendable {
 
 public enum StyleError: Error, CustomStringConvertible {
 	/**
-	Two style sets generate the same class name, like `Badge.Styles` and a top-level `BadgeStyles`, so their styles would clash.
+	Two styles generate the same class name, like `Badge.Styles` and a top-level `BadgeStyles` with the same case, so their declarations would clash.
 	*/
 	case duplicateClassNames([String])
 
 	public var description: String {
 		switch self {
 		case .duplicateClassNames(let names):
-			"More than one style set generates the class names \(names.joined(separator: ", ")). Rename one of the types."
+			"More than one style generates the class names \(names.joined(separator: ", ")). Rename one of the cases or types."
 		}
 	}
 }
 
 /**
-A JavaScript module that a component needs. It renders nothing where it is used: the layout adds each script once, at the end of the page.
+A JavaScript module that a component needs. It renders nothing where it is used: the layout adds each script once, in the head. A module script runs after the page is parsed.
 
 ```swift
 var body: some HTML {

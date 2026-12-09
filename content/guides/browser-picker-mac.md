@@ -32,7 +32,7 @@ To get the prompt only for some links, keep your usual browser as the primary br
 @Tips {
 - Choose which browsers the prompt shows in “Shown browsers”, in the “Browsers” settings.
 - ++Control++-click a browser in the prompt to open the link in a private window, or to always open the website in that browser.
-- A rule can use the prompt too, like only for the links from Slack. [How to make rules.](guide:open-links-in-specific-browser-mac)
+- A rule can use the prompt too, like only for the links from Slack. <guide:open-links-in-specific-browser-mac>
 }
 
 ## Without an app

@@ -189,6 +189,7 @@ struct SiteFooter: HTML {
 					LabeledLink("Donate", path: .donate),
 					LabeledLink("Supporters", path: .supporters),
 					LabeledLink("RSS Feeds", path: .feeds),
+					LabeledLink("How It’s Made", path: #path("/blog/swift-website")),
 					Self.sourceLink,
 				]
 			),

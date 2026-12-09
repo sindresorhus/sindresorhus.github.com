@@ -168,11 +168,15 @@ struct AppsPage: Page {
 							.letterSpacing(.zero)
 					}
 
-					ul {
+					// Keep the list semantics in Safari, as the styles remove its bullets.
+					ul(.role(.list)) {
 						for link in group.links {
 							// The only link that leaves the site, among links to pages of the site.
 							LinkRow(link: link, isExternal: link.destination.isOtherSite)
 						}
+					}
+					.style {
+						$0.linkRowList()
 					}
 				}
 				// The section already has the space at the sides of the page.
@@ -199,7 +203,6 @@ struct AppsPage: Page {
 				title: "Categories",
 				links: categories.filter { !$0.isPlatformOrPrice }.map(\.link) + [
 					LabeledLink("Open Source", destination: .url(#URL("https://github.com/search?q=user%3Asindresorhus+language%3Aswift+topic%3Aapp+archived%3Afalse&type=repositories")), description: "Apps with the source code available"),
-					LabeledLink("Random", destination: .path(.randomApp), description: "Show a random app"),
 				]
 			),
 			// The platforms before the prices, like the title of the group.
@@ -214,6 +217,7 @@ struct AppsPage: Page {
 					.guides,
 					.feedback,
 					.tinyApps,
+					LabeledLink("Random App", destination: .path(.randomApp), description: "One of my apps, picked at random"),
 					.appTimeline,
 					.wallOfLove,
 					.olderVersions,

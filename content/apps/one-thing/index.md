@@ -93,7 +93,7 @@ However, what you use this space for is really up to you.
 
 ## Tips
 
-- Press ++Return++/++Esc++ or click the menu bar item to close the edit window.
+- Press ++Return++ / ++Esc++ or click the menu bar item to close the edit window.
 - Click the menu bar item while pressing ++Shift++ to clear the text.
 - Right-click the menu bar item to be able to quit the app quickly.
 - In the “Shortcuts” settings, set keyboard shortcuts to toggle the edit window, clear the text, or set the text from the clipboard.
@@ -178,15 +178,17 @@ More integrations:
 - [Command-line tool](https://github.com/sindresorhus/one-thing)
 - [Node.js API](https://github.com/sindresorhus/one-thing)
 - [Raycast commands](https://github.com/raycast/script-commands/tree/master/commands#one-thing)
-	- Note: Raycast commands are not the same as plugins. [How to install commands.](https://github.com/raycast/script-commands#install-script-commands-from-this-repository)
+	:: Raycast commands are not the same as plugins. [How to install commands.](https://github.com/raycast/script-commands#install-script-commands-from-this-repository)
 
 ### Shortcuts {#shortcuts-app}
 
 The “Set Text” and “Get Text” actions set and get the text, the prefix text, or the suffix text. The “Set Text Color” and “Get Text Color” actions set and get the color of the text as a hex color, like `#ff69b4`. For example, a shortcut can make the text red when a deadline is close.
 
 - [Example shortcut](https://www.icloud.com/shortcuts/381619f1c8404770ad020d439a48fd9c)
-- [Shortcuts usage guide](https://www.xda-developers.com/guide-shortcuts-macos/)
-- [How to run shortcuts from the command line](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac)
+- [Shortcuts User Guide](https://support.apple.com/guide/shortcuts-mac/welcome/mac)
+
+> [!TIP]
+> You can [run shortcuts from the command line](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac).
 
 **Examples**
 

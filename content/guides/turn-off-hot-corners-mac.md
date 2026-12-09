@@ -4,6 +4,7 @@ description: 'Turn off a hot corner in the Desktop & Dock settings, make it work
 publicationDate: 2026-11-18
 topic: 'mac'
 isForNewMacOwners: true
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]

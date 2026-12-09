@@ -100,9 +100,11 @@ pressQuotes: [
 ]
 feedbackNote:
 	'''
+	**macOS 27.3: macOS no longer asks for access. If Supercharge says that it needs “System & App Protection Override” access, follow [these steps](/apps/faq#device-control-access). Do not choose specific apps.**
+
 	“Dim icons of hidden apps in the Dock” tweak no longer works on macOS 27.2 or later because Apple removed the hidden setting.
 
-	**If you get a “Failed to listen to system events” error or getting continuously re-prompted about permissions after updating to macOS 27, try [resetting privacy permissions](/apps/faq#mac-reset-permissions) and then restart your system. macOS sometimes corrupts these when updating…**
+	**If you get a “Failed to listen to system events” error or getting continuously re-prompted about permissions after updating to macOS 27, try [resetting privacy permissions](/apps/faq#mac-reset-permissions) and then restart your system. macOS sometimes corrupts these when updating… On macOS 27.3 or later, you must then give access again.**
 
 	If you have moved to a new Mac and need to download the app again, you can download it from your [Gumroad receipt email or Gumroad account](https://gumroad.com/help/article/199-how-do-i-access-my-purchase).
 
@@ -639,7 +641,7 @@ Adds the following actions (can be customized) directly in the right-click menu 
 	:: Adds Windows-style “Cut” and “Paste” to move files: right-click files and choose “Cut”, then right-click the destination folder and choose “Paste”. A new Cut remains ready to paste when an earlier move finishes.
 - Move To…
 	:: Moves files and folders to a destination you choose each time.
-- Move To
+- Move To <guide:move-to-folder-right-click-mac>
 	:: Moves files and folders to a saved destination folder or a direct child folder nested under a saved destination.
 - Move To — Inline
 	:: Shows move destinations directly in the context menu, for example “Move to Sorteras”. Destinations can have source folder limits and optional folder icons.
@@ -684,7 +686,7 @@ Adds the following actions (can be customized) directly in the right-click menu 
 	:: Permanently deletes files and folders without sending them to the Trash.
 - Copy Checksum
 	:: SHA-1, SHA-256, SHA-384, SHA-512, MD5, CRC32
-- Unquarantine
+- Unquarantine <guide:open-app-from-unidentified-developer-mac>
 	:: Removes the quarantine flag that macOS adds to downloaded files and apps. This removes [security prompts](https://github.com/user-attachments/assets/adbf3c7e-8fee-4cd9-9a90-3958badfa94e) and restrictions for trusted items.
 - Scan QR Code
 	:: Scans QR codes in images and copies the content to the clipboard. Only shown when right-clicking image files.
@@ -694,7 +696,7 @@ Adds the following actions (can be customized) directly in the right-click menu 
 	:: Removes GPS location metadata from images to protect your privacy.
 - Remove All Metadata
 	:: Removes all metadata (EXIF, GPS, etc.) from images.
-- Lock / Unlock
+- Lock / Unlock <guide:lock-file-or-folder-mac>
 	:: Locks or unlocks files and folders. Locked items cannot be modified, renamed, or deleted until unlocked. Same as “Finder › Get Info › Locked”.
 - Git: Go to Root
 	:: Navigates to the Git repository root folder in the current Finder window. Only shown when inside a Git repository.
@@ -872,9 +874,9 @@ Just moved to macOS from Windows? Supercharge helps you feel at home:
 - Fill windows to screen size instead of entering fullscreen — matches Windows maximize behavior. <guide:maximize-window-mac>
 - Hide apps by clicking their Dock icon — like minimizing to the taskbar in Windows. <guide:click-dock-icon-to-minimize-mac>
 - Press ++Return++ to open files in Finder (rename with ++F2++ or ++Shift+Return++). <guide:open-files-with-enter-finder-mac>
-- ++Delete++ moves files to the trash (no need for ++Command+Delete++). <guide:delete-files-delete-key-mac>
+- ++⌫++ moves files to the trash (no need for ++Command+⌫++). <guide:delete-files-delete-key-mac>
 - Create new text files in Finder with ++Option+N++ or from the right-click menu — just like in Windows Explorer. <guide:create-text-file-mac>
-- Add “Move To” and “Copy To” to Finder’s right-click menu — like in Windows.
+- Add “Move To” and “Copy To” to Finder’s right-click menu — like in Windows. <guide:move-to-folder-right-click-mac>
 - Open Terminal from Finder — like “Open in Terminal” in Windows Explorer. <guide:open-terminal-in-folder-mac>
 - Restore all app windows when focusing an app — like taskbar behavior in Windows. <guide:command-tab-minimized-windows-mac>
 - “Delete Immediately” in Finder’s right-click menu — like ++Shift+Delete++ in Windows. <guide:delete-files-without-trash-mac>
@@ -883,9 +885,9 @@ Just moved to macOS from Windows? Supercharge helps you feel at home:
 - ++Command+Q++ (kinda) quits Finder — like closing Explorer in Windows.
 - Finder shows a new window when activated with no windows open — Windows Explorer always shows a window when launched.
 - Click Dock folders to open them in Finder — like clicking taskbar folders in Windows, which opens Explorer. <guide:dock-folder-open-in-finder-mac>
-- Use ++Delete++ / ++Shift+Delete++ in Safari to go back/forward — just like in Windows browsers.
+- Use ++⌫++ / ++Shift+⌫++ in Safari to go back/forward — just like in Windows browsers.
 - Invert selection in Finder — matches “Invert Selection” in Windows Explorer. <guide:invert-selection-finder-mac>
-- Print files from Finder’s right-click menu — like Windows’ right-click “Print”.
+- Print files from Finder’s right-click menu — like Windows’ right-click “Print”. <guide:print-multiple-files-mac>
 
 Make macOS feel less foreign — and more powerful.
 
@@ -969,13 +971,13 @@ Some things are not possible though:
 Some things are not planned:
 
 - Window switcher
-	- I recommend [AltTab](https://alt-tab.app)
+	:: I recommend [AltTab](https://alt-tab.app).
 - Memory cleaner
-	- Apps like these are a scam. macOS handles memory efficiently. There is no need for an app like this.
+	:: Apps like these are a scam. macOS handles memory efficiently. There is no need for an app like this.
 - App uninstaller
-	- I recommend [Pearcleaner](https://github.com/alienator88/Pearcleaner)
+	:: I recommend [Pearcleaner](https://github.com/alienator88/Pearcleaner).
 - App thinner
-	- I recommend [Pearcleaner](https://github.com/alienator88/Pearcleaner)
+	:: I recommend [Pearcleaner](https://github.com/alienator88/Pearcleaner).
 
 ### The app does not show up in the menu bar {#the-app-does-not-show-up-in-the-menu-bar}
 
@@ -995,6 +997,25 @@ The two versions use different bundle identifiers, so settings don’t carry ove
 ### The tweaks like Finder cut & paste no longer work {#the-tweaks-like-finder-cut--paste-no-longer-work}
 
 This usually happens when an app [blocks keyboard input reading](/apps/faq#secure-input-problem).
+
+### Why does Supercharge need “System & App Protection Override” access? {#system-access}
+<!-- @faq.keywords accessibility device control permission -->
+
+Supercharge adds features to Finder, the Dock, windows, the menu bar, the keyboard, and the mouse. To do this, it must work with other apps and see keyboard and mouse events. macOS gives this ability only through this permission. On macOS 27.3, macOS describes it with strong warnings because the permission is broad. Supercharge uses it only for the features you turn on. [How to give access.](/apps/faq#device-control-access)
+
+### Can I give Supercharge access to only some apps? {#choose-apps}
+
+No. Most features work across the whole system, such as the keyboard, the mouse, the Dock, and all windows, so they cannot be limited to a list of apps. If you choose specific apps, Supercharge asks for full access when it launches.
+
+### Why does macOS show that Supercharge is controlling other apps? {#menu-bar-controlling-other-apps-indicator}
+
+On macOS 27.3 and later, macOS shows an indicator in the menu bar when an app with “System & App Protection Override” access controls another app. This includes sending keystrokes or clicks to another app, and using another app through accessibility. Supercharge does this for features like Finder cut and paste, window actions, and actions that press keys for you. The indicator does not mean that something is wrong, and it cannot be turned off.
+
+### Why does a feature ask for Full Disk Access? {#full-disk-access}
+
+Some features change hidden settings of other apps (Safari, TextEdit, Maps) or read Notes data, and macOS protects these folders. On macOS 27.3 and later, you can give access to only the folder that the alert shows: in “[System Settings › Privacy & Security › Full Disk Access](x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles)”, click +, select Supercharge, click “Choose Folder”, and select the folder. In the folder picker, press ++Shift+Command+G++ to type the path. The TextEdit and Maps settings and “Clear recent items” require full access.
+
+[More about Full Disk Access and protected folders from Apple ›](https://support.apple.com/149699)
 
 ### Why is Supercharge so expensive? {#price}
 

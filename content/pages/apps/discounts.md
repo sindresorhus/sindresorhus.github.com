@@ -1,6 +1,13 @@
 ---
 title: 'Discounts'
 description: 'Discounts on Supercharge, Dato, and other apps by Sindre Sorhus: the Black Friday sale, the Power User Bundle, and offers for schools and reviewers.'
+searchKeywords: [
+	'sale'
+	'deal'
+	'coupon'
+	'promo'
+	'cheap'
+]
 ---
 
 # Discounts
@@ -9,7 +16,7 @@ description: 'Discounts on Supercharge, Dato, and other apps by Sindre Sorhus: t
 
 Many of my paid apps are on sale each year around Black Friday.
 
-Next year (2027): November 24 to November 30
+The 2027 sale runs from November 24 to November 30.
 
 <!-- 2026 sale: @Scheduled(from: 2026-11-23, until: 2026-12-01, sale: "Black Friday") {
 Apps are on sale from November 24 to November 30:

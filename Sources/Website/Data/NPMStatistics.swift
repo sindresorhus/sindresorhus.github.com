@@ -102,13 +102,6 @@ struct NPMStatistics {
 		}
 
 		/**
-		The name without the scope, like `is` for `@sindresorhus/is`.
-		*/
-		var unscopedName: String {
-			String(name.split(separator: "/").last ?? "")
-		}
-
-		/**
 		The weekly downloads, rounded down when they are large, like “4.2M+ downloads a week” or “6 downloads a week”. `nil` without the downloads.
 		*/
 		var weeklyDownloadsLabel: String? {
@@ -217,7 +210,7 @@ struct NPMStatistics {
 					page.packageNames.count == min(SearchResult.pageSize, total - offset),
 					packageNames.count == offset + page.packageNames.count
 				else {
-					break
+					throw ResponseCache.ReadError("The search page at offset \(offset) did not match the advertised total of \(total) unique packages.")
 				}
 
 				packages += page.packages
@@ -293,7 +286,7 @@ private struct SearchResult: Decodable {
 		}
 
 		struct Downloads: Decodable {
-			let weekly: Int
+			let weekly: Int?
 		}
 
 		/**
@@ -342,7 +335,13 @@ private struct SearchResult: Decodable {
 
 	init(from decoder: any Decoder) throws {
 		let container = try decoder.container(keyedBy: CodingKeys.self)
-		self.total = try container.decode(Int.self, forKey: .total)
+		let total = try container.decode(Int.self, forKey: .total)
+
+		guard total >= 0 else {
+			throw DecodingError.dataCorruptedError(forKey: .total, in: container, debugDescription: "The package count must be nonnegative.")
+		}
+
+		self.total = total
 		let objects = try container.decode([Object].self, forKey: .objects)
 		self.packageNames = objects.map(\.package.name)
 		// Parse the dates and repository links once, while decoding the page.

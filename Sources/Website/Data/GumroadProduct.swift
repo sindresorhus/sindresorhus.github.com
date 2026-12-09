@@ -29,7 +29,7 @@ struct GumroadProduct: Decodable {
 	The OS version of the requirement: its first word that is a version, like `26` in `macOS 26 or later`.
 	*/
 	var requiredOSVersion: OSVersion? {
-		requirement?.split(separator: " ").lazy.compactMap { OSVersion(String($0)) }.first
+		requirement?.split(whereSeparator: \.isWhitespace).lazy.compactMap { OSVersion(String($0)) }.first
 	}
 
 	enum CodingKeys: String, CodingKey {

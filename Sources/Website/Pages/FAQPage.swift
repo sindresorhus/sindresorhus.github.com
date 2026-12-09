@@ -5,24 +5,12 @@ import SiteKit
 /**
 The general FAQ (``MarkdownPage/Kind/faq``). At the end of its introduction, it has a menu to the FAQ of each app, as most questions are about one app, and a link to each section, as the page is long. It ends with the line of the FAQ of an app page, which links to the feedback form.
 */
-struct FAQPage: Page {
+struct FAQPage: DocumentPage {
 	let page: MarkdownPage
 	let content: SiteContent
 
-	var path: RoutePath {
-		page.path
-	}
-
 	var socialImage: SocialImage {
 		.card(OpenGraphCard(page: self, project: content.project))
-	}
-
-	var sitemapEntry: SitemapEntry {
-		page.sitemapEntry
-	}
-
-	var metadata: PageMetadata {
-		page.metadata
 	}
 
 	var searchKeywords: [String] {
@@ -30,7 +18,7 @@ struct FAQPage: Page {
 	}
 
 	var body: some HTML {
-		ProsePage {
+		ProsePage(backLink: .allApps) {
 			if let (introduction, sections) = page.markdown.content.separatedBeforeFirstSection {
 				// The menu is at the end of the sentence of the introduction that says that the questions about one app are on its page, so it reads as the answer to the sentence. The title, the sentence, and the menu are rows that wrap, with the space of the introduction between the rows, so on a phone, the menu goes below the sentence with the same space as below the title.
 				div {

@@ -2,9 +2,9 @@ import Foundation
 import Synchronization
 
 /**
-Finds problems with the internal links in the published HTML: links to missing files, links to the `.html` file of a page, like `/dato.html` for `/dato`, links to missing fragment IDs, IDs that are used twice on a page, which makes fragment links ambiguous, and references to IDs that are not on the page, like `aria-labelledby` of a dialog.
+Finds problems with the internal links in the published HTML: links to missing files, links to the `.html` file of a page, like `/dato.html` for `/dato`, links to missing fragment targets, IDs that are used twice on a page, which makes fragment links ambiguous, and references to IDs that are not on the page, like `aria-labelledby` of a dialog.
 
-It checks `href` and `src` attributes, the `og:image` and `og:url` meta tags, and the attributes that refer to elements by ID, like `aria-labelledby`, `for`, and `popovertarget`, in the published pages and redirects of the routes. Fragment links target document IDs. Each template has its own IDs and ID references, checked before any script clones or rewrites it. The text of code blocks (`<pre>`) is not checked, as it is code, not markup. Public files are copied as they are, so their links are not checked.
+It checks `href` and `src` attributes, the `og:image` and `og:url` meta tags, and the attributes that refer to elements by ID, like `aria-labelledby`, `for`, and `popovertarget`, in the published pages and redirects of the routes. Fragment links target document IDs and named anchors. Each template has its own IDs and ID references, checked before any script clones or rewrites it. The text of code blocks (`<pre>`) is not checked, as it is code, not markup. Public files are copied as they are, so their links are not checked.
 */
 public struct LinkValidator: Sendable {
 	public struct BrokenLink: Hashable, Sendable, CustomStringConvertible {
@@ -104,7 +104,7 @@ public struct LinkValidator: Sendable {
 	/**
 	The problems in the published routes, sorted by page and link. The pages are checked in parallel.
 
-	- Parameter published: What ``Publisher/publish(_:)`` published. Links resolve against its files, like GitHub Pages resolves them, and with the same case, as the web server does not ignore case like the disk may.
+	- Parameter published: What ``Publisher/publish(_:)`` published. Links must spell the file exactly, including case and Unicode normalization.
 	- Parameter additionalLinks: More links of pages, by the path of the page, which are checked like the navigation links in its HTML, like the links of content that the page does not show today. A link that the HTML has too is reported once.
 	*/
 	public func brokenLinks(in routes: [Route], published: PublishedSite, additionalLinks: [RoutePath: [String]] = [:]) async -> [BrokenLink] {
@@ -117,7 +117,7 @@ public struct LinkValidator: Sendable {
 			previousPages = Dictionary(pages.map { ($0.html, $0.markup) }, uniquingKeysWith: { first, _ in first })
 		}
 
-		let idsByFile = Dictionary(uniqueKeysWithValues: pages.map { ($0.outputFile, $0.markup.ids) })
+		let fragmentTargetsByFile = Dictionary(uniqueKeysWithValues: pages.map { ($0.outputFile, $0.markup.fragmentTargets) })
 		let pagePathsByFile = Dictionary(uniqueKeysWithValues: routes.compactMap { route -> (PublishedFilePath, RoutePath)? in
 			switch route.output {
 			case .page, .redirect:
@@ -128,15 +128,28 @@ public struct LinkValidator: Sendable {
 		})
 		// Sorted, so a suggestion is the same on each build, as the files are a set.
 		let sitePaths = files.map(\.sitePath).sorted()
+		let fileSuggestions = Mutex<[String: String?]>([:])
+
+		// A missing shared asset can appear on every page. Reuse its suggestion for this check.
+		@Sendable func suggestFile(for path: String) -> String? {
+			if let cached = fileSuggestions.withLock({ $0[path] }) {
+				return cached
+			}
+
+			let suggestion = path.closestSitePath(in: sitePaths)
+			fileSuggestions.withLock { $0[path] = .some(suggestion) }
+			return suggestion
+		}
+
 		let brokenLinks = await pages.concurrentMap { page in
 			brokenLinks(
 				in: page.markup,
 				on: page.path,
 				additionalLinks: additionalLinks[page.path] ?? [],
-				idsByFile: idsByFile,
+				fragmentTargetsByFile: fragmentTargetsByFile,
 				pagePathsByFile: pagePathsByFile,
 				files: files,
-				sitePaths: sitePaths
+				suggestFile: suggestFile
 			)
 		}.flatMap { $0 }
 
@@ -168,7 +181,7 @@ public struct LinkValidator: Sendable {
 				guard
 					kind == .hyperlink,
 					let resolved = internalURL(for: link, relativeTo: base),
-					let target = resolved.path(percentEncoded: true).servedFileCandidates.first(where: files.contains),
+					let target = resolved.path(percentEncoded: true).servedFileCandidates.first(where: files.containsExactSpelling),
 					let path = pagePathsByFile[target],
 					resolved.path(percentEncoded: false) != "/\(target.description)",
 					path != page.path
@@ -194,6 +207,9 @@ public struct LinkValidator: Sendable {
 	*/
 	private static let previousPages = Mutex<[Data: PageMarkup]>([:])
 
+	private static let urlBoundaryWhitespace = CharacterSet(charactersIn: "\u{0}"..."\u{20}")
+	nonisolated(unsafe) private static let urlLineWhitespace = /[\t\r\n]/.matchingSemantics(.unicodeScalar)
+
 	/**
 	The published file and its current route. Pages with the same HTML share parsed IDs and links.
 	*/
@@ -217,9 +233,11 @@ public struct LinkValidator: Sendable {
 	Resolves a link on this site that the web server can serve.
 	*/
 	private func internalURL(for link: String, relativeTo base: URL) -> URL? {
+		// Match browser URL parsing while keeping the authored spelling in diagnostics.
+		let destination = link.trimmingCharacters(in: Self.urlBoundaryWhitespace).replacing(Self.urlLineWhitespace, with: "")
 		guard
-			!link.hasPrefix("//"),
-			let url = URL(string: link, relativeTo: base)?.absoluteURL,
+			!destination.hasPrefix("//"),
+			let url = URL(string: destination, relativeTo: base)?.absoluteURL,
 			// The default HTTP and HTTPS ports serve the same site, including HTTP links that redirect to HTTPS.
 			site.matchesWebHostAndPort(of: url)
 		else {
@@ -233,10 +251,10 @@ public struct LinkValidator: Sendable {
 		in markup: PageMarkup,
 		on path: RoutePath,
 		additionalLinks: [String],
-		idsByFile: [PublishedFilePath: [Data: String]],
+		fragmentTargetsByFile: [PublishedFilePath: [Data: String]],
 		pagePathsByFile: [PublishedFilePath: RoutePath],
 		files: Set<PublishedFilePath>,
-		sitePaths: [String]
+		suggestFile: (String) -> String?
 	) -> [BrokenLink] {
 		let base = path.absoluteURL(site: site)
 		var brokenLinks = markup.idProblems.map { BrokenLink(page: path, problem: $0) }
@@ -249,8 +267,8 @@ public struct LinkValidator: Sendable {
 				continue
 			}
 
-			guard let target = resolved.path(percentEncoded: true).servedFileCandidates.first(where: files.contains) else {
-				let suggestion = resolved.path().closestSitePath(in: sitePaths)
+			guard let target = resolved.path(percentEncoded: true).servedFileCandidates.first(where: files.containsExactSpelling) else {
+				let suggestion = suggestFile(resolved.path())
 				brokenLinks.append(BrokenLink(page: path, problem: .missingFile(link, suggestion: suggestion)))
 				continue
 			}
@@ -267,25 +285,22 @@ public struct LinkValidator: Sendable {
 
 			guard
 				kind != .resource,
-				// Only the ID, without the instructions for the browser after it, like a text fragment (`#:~:text=Velja`). Strip the raw directive before decoding, as a percent-encoded delimiter is part of the ID.
-				let fragment = resolved.fragment?.split(separator: LinkDestination.fragmentDirectiveDelimiter, maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init)?.removingPercentEncoding,
-				!fragment.isEmpty,
-				// The browser scrolls to the top for `#top` when no element has that ID.
+				// Strip the text directive before checking the raw spelling, then try the decoded spelling as browsers do.
+				let rawFragment = resolved.fragment?.split(separator: LinkDestination.fragmentDirectiveDelimiter, maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init),
+				!rawFragment.isEmpty,
+				let targets = fragmentTargetsByFile[target],
+				targets[Data(rawFragment.utf8)] == nil,
+				let fragment = rawFragment.removingPercentEncoding,
+				// The browser scrolls to the top for `#top` when no element has that target.
 				fragment.lowercased() != "top",
-				target.description.hasSuffix(".html")
+				targets[Data(fragment.utf8)] == nil
 			else {
 				continue
 			}
 
-			// Public HTML files are not checked, so their IDs are not known.
-			if
-				let targetIDs = idsByFile[target],
-				targetIDs[Data(fragment.utf8)] == nil
-			{
-				// Sort the original spellings so a suggestion is the same on each build.
-				let suggestion = fragment.closest(in: targetIDs.values.sorted()).map { "#\($0)" }
-				brokenLinks.append(BrokenLink(page: path, problem: .missingFragment(link, suggestion: suggestion)))
-			}
+			// Sort the original spellings so a suggestion is the same on each build.
+			let suggestion = fragment.closest(in: targets.values.sorted()).map { "#\($0)" }
+			brokenLinks.append(BrokenLink(page: path, problem: .missingFragment(link, suggestion: suggestion)))
 		}
 
 		return brokenLinks
@@ -297,9 +312,9 @@ What the check reads from the HTML of a page, with the escapes of the values dec
 */
 private struct PageMarkup: Sendable {
 	/**
-	The IDs of the document itself, by their original UTF-8 bytes. Browsers match literal IDs, while Swift strings equate canonically equivalent spellings.
+	The fragment targets of the document itself, by their original UTF-8 bytes. Browsers match literal names, while Swift strings equate canonically equivalent spellings.
 	*/
-	let ids: [Data: String]
+	let fragmentTargets: [Data: String]
 	let idProblems: [LinkValidator.BrokenLink.Problem]
 
 	/**
@@ -341,6 +356,7 @@ private struct PageMarkup: Sendable {
 	init(html: Data) {
 		let fragment = HTMLFragment(rawValue: String(decoding: html, as: UTF8.self))
 		var scopes = [String.Index?: IDScope]()
+		var namedAnchors = [Data: String]()
 		var links = [(link: String, kind: LinkKind)]()
 
 		for tag in fragment.startTags {
@@ -350,6 +366,9 @@ private struct PageMarkup: Sendable {
 				switch attribute.name {
 				case "id":
 					scopes[tag.enclosingTemplate, default: IDScope()].insert(attribute.value)
+				case "name" where tag.name == "a" && tag.enclosingTemplate == nil:
+					let name = attribute.value
+					namedAnchors[Data(name.utf8)] = name
 				case "href":
 					links.append((attribute.value, kind: tag.name == "a" || tag.name == "area" ? .hyperlink : .metadata))
 				case "src":
@@ -379,9 +398,18 @@ private struct PageMarkup: Sendable {
 			links.append((content, kind: .metadata))
 		}
 
-		self.ids = scopes[nil]?.ids ?? [:]
+		self.fragmentTargets = (scopes[nil]?.ids ?? [:]).merging(namedAnchors) { id, _ in id }
 		self.idProblems = scopes.values.flatMap(\.problems)
 		self.links = links
+	}
+}
+
+private extension Set<PublishedFilePath> {
+	/**
+	Checks the file as a URL spells it. Swift string equality also accepts canonically equivalent spellings.
+	*/
+	func containsExactSpelling(_ path: PublishedFilePath) -> Bool {
+		firstIndex(of: path).map { self[$0].description.utf8.elementsEqual(path.description.utf8) } ?? false
 	}
 }
 

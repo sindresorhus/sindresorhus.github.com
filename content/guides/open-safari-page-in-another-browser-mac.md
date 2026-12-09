@@ -21,7 +21,7 @@ apps: [
 1. Click the browser, like Chrome or Firefox. The page opens in it.
 }
 
-“Open In…” works in all apps with a share button, so you can also open a photo from Photos or a note from Notes in another app. [How to add Copy and Save As to the share menu.](guide:add-copy-save-to-share-menu-mac)
+“Open In…” works in all apps with a share button, so you can also open a photo from Photos or a note from Notes in another app. <guide:add-copy-save-to-share-menu-mac>
 
 If you cannot find “Open In…”, restart the Mac. [More help.](/shareful#the-share-services-do-not-show-up-in-system-settings)
 

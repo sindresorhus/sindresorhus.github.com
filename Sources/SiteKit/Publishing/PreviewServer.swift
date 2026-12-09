@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /**
 Serves a published site like GitHub Pages, on `127.0.0.1`, or on all IPv4 addresses with `servesLocalNetwork`: `/about` serves `about.html`, a directory serves its `index.html`, and a missing file serves `404.html` with status 404.
 
-It is for previewing only. It handles `GET` requests and closes the connection after each response. It answers a request for one range of bytes of a file, as Safari asks for the bytes of a video in parts.
+It is for previewing only. It handles `GET` and `HEAD` requests and closes the connection after each response. It answers a request for one range of bytes of a file, as Safari asks for the bytes of a video in parts.
 
 With `reloadsPages`, served pages reload after ``reload()``, and show the error of ``show(error:)``: the server adds a small script to each page that asks it for changes with a long-polling request.
 
@@ -174,14 +174,16 @@ public struct PreviewServer: Sendable {
 
 		guard
 			requestLine.count == 3,
-			requestLine[0] == "GET"
+			requestLine[0] == "GET" || requestLine[0] == "HEAD"
 		else {
-			return Self.response(status: .methodNotAllowed, contentType: .plainText, body: Data("Only GET is supported.".utf8))
+			return Self.response(status: .methodNotAllowed, contentType: .plainText, body: Data("Only GET and HEAD are supported.".utf8))
 		}
 
+		let isHead = requestLine[0] == "HEAD"
 		let target = URLComponents(string: String(requestLine[1]))
 
 		if
+			!isHead,
 			reloadsPages,
 			target?.path == Self.statePath
 		{
@@ -190,6 +192,7 @@ public struct PreviewServer: Sendable {
 		}
 
 		if
+			!isHead,
 			reloadsPages,
 			target?.path == Self.openPath
 		{
@@ -202,10 +205,13 @@ public struct PreviewServer: Sendable {
 
 		// The version is read before the file, so a rebuild in between makes the page reload, instead of showing the old file with the new version.
 		let version = state.snapshot.version
+		let range = isHead ? nil : ByteRange(request: request)
+		// The publisher replaces files rather than rewriting them in place. A mapped video only reads the pages needed by a byte range, or none for a HEAD response.
+		let readOptions: Data.ReadingOptions = isHead || range != nil ? .mappedIfSafe : []
 
 		if
 			let file = target.flatMap({ directory.servedFile(forPath: $0.percentEncodedPath) }),
-			var body = try? Data(contentsOf: file)
+			var body = try? Data(contentsOf: file, options: readOptions)
 		{
 			let contentType = Self.contentType(of: file)
 
@@ -213,11 +219,16 @@ public struct PreviewServer: Sendable {
 				body = addingReloadScript(to: body, version: version, includesOpenToken: includesOpenToken)
 			}
 
-			return FileResponse(body, range: ByteRange(request: request)).render(contentType: contentType)
+			return FileResponse(body, range: range).render(contentType: contentType, includesBody: !isHead)
 		}
 
 		let notFound = directory.servedFile(forPath: "/404.html").flatMap { try? Data(contentsOf: $0) } ?? Data("Not found".utf8)
-		return Self.response(status: .notFound, contentType: .html, body: addingReloadScript(to: notFound, version: version, includesOpenToken: includesOpenToken))
+		return Self.response(
+			status: .notFound,
+			contentType: .html,
+			body: addingReloadScript(to: notFound, version: version, includesOpenToken: includesOpenToken),
+			includesBody: !isHead
+		)
 	}
 
 	private enum HTTPStatus: String {
@@ -269,10 +280,16 @@ public struct PreviewServer: Sendable {
 		/**
 		Renders the status, range headers, and selected body as one response.
 		*/
-		func render(contentType: MediaType) -> Data {
+		func render(contentType: MediaType, includesBody: Bool) -> Data {
 			switch self {
 			case .complete(let data):
-				PreviewServer.response(status: .ok, contentType: contentType, body: data, fileResponse: self)
+				PreviewServer.response(
+					status: .ok,
+					contentType: contentType,
+					body: data,
+					fileResponse: self,
+					includesBody: includesBody
+				)
 			case .partial(let data, let bytes):
 				PreviewServer.response(status: .partialContent, contentType: contentType, body: data[bytes], fileResponse: self)
 			case .unsatisfied:
@@ -359,7 +376,47 @@ public struct PreviewServer: Sendable {
 	}
 
 	private static func contentType(of file: URL) -> MediaType {
-		UTType(filenameExtension: file.pathExtension)?.preferredMIMEType.flatMap { try? MediaType(validating: $0) } ?? .octetStream
+		let pathExtension = file.pathExtension.lowercased()
+
+		// Serve the site's file formats even when Launch Services is unavailable.
+		return switch pathExtension {
+		case "html", "htm":
+			.html
+		case "txt":
+			.plainText
+		case "md":
+			.markdown
+		case "css":
+			.css
+		case "js", "mjs":
+			.javascript
+		case "json":
+			.json
+		case "xml":
+			MediaType("application/xml")
+		case "rss":
+			.rss
+		case "png":
+			.png
+		case "jpg", "jpeg":
+			.jpeg
+		case "jxl":
+			.jpegXL
+		case "gif":
+			MediaType("image/gif")
+		case "svg":
+			MediaType("image/svg+xml")
+		case "ico":
+			MediaType("image/vnd.microsoft.icon")
+		case "mp4":
+			.mpeg4
+		case "m4a":
+			MediaType("audio/mp4")
+		case "woff2":
+			MediaType("font/woff2")
+		default:
+			UTType(filenameExtension: pathExtension)?.preferredMIMEType.flatMap { try? MediaType(validating: $0) } ?? .octetStream
+		}
 	}
 
 	/**
@@ -369,12 +426,17 @@ public struct PreviewServer: Sendable {
 		status: HTTPStatus,
 		contentType: MediaType,
 		body: Data,
-		fileResponse: FileResponse? = nil
+		fileResponse: FileResponse? = nil,
+		includesBody: Bool = true
 	) -> Data {
-		let headers = fileResponse?.headers ?? []
+		var headers = fileResponse?.headers ?? []
+		if status == .methodNotAllowed {
+			headers.append("Allow: GET, HEAD")
+		}
+
 		let contentType = contentType.rawValue + (contentType.rawValue.hasPrefix("text/") || contentType == .javascript ? "; charset=utf-8" : "")
 		let header = "HTTP/1.1 \(status.rawValue)\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.count)\r\n\(headers.map { "\($0)\r\n" }.joined())Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n"
-		return Data(header.utf8) + body
+		return includesBody ? Data(header.utf8) + body : Data(header.utf8)
 	}
 }
 
@@ -402,7 +464,13 @@ extension PreviewServer {
 		The range of the request, or `nil` without a `Range` header, or with a header that is not one range of bytes, like several ranges, which then gets the whole file.
 		*/
 		init?(request: Data) {
-			guard let match = String(decoding: request, as: UTF8.self).split(separator: "\r\n").lazy.compactMap({ $0.wholeMatch(of: Self.header) }).first else {
+			let lines = String(decoding: request, as: UTF8.self).split(separator: "\r\n")
+
+			// A preview response has no validator to match If-Range, so send the current file in full.
+			guard
+				!lines.contains(where: { $0.prefix(9).lowercased() == "if-range:" }),
+				let match = lines.lazy.compactMap({ $0.wholeMatch(of: Self.header) }).first
+			else {
 				return nil
 			}
 

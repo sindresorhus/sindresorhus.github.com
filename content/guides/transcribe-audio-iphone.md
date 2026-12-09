@@ -27,7 +27,7 @@ For a recording of Voice Memos, see [how to transcribe a voice memo on iPhone](g
 
 ## Without an app
 
-- **Shortcuts:** The “Transcribe Audio” action of the Shortcuts app transcribes an audio file. [How to transcribe audio in Shortcuts.](guide:transcribe-audio-shortcuts)
-- **Voice Memos and Notes:** They show a transcript of the recordings that you make in them, in some languages. [How to transcribe a voice memo.](guide:transcribe-voice-memo-iphone)
+- **Shortcuts:** The “Transcribe Audio” action of the Shortcuts app transcribes an audio file. <guide:transcribe-audio-shortcuts>
+- **Voice Memos and Notes:** They show a transcript of the recordings that you make in them, in some languages. <guide:transcribe-voice-memo-iphone>
 
 For a file that you already have, in a language that the Shortcuts action knows, the action can be all you need. Aiko is for the other languages and for subtitles.

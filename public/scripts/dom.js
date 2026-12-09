@@ -177,9 +177,12 @@ export async function share(page) {
 			return false;
 		}
 
-		if (error.name !== 'AbortError') {
-			console.error('Share failed:', error.message);
+		if (error.name === 'AbortError') {
+			return true;
 		}
+
+		console.error('Share failed:', error.message);
+		return false;
 	}
 
 	return true;

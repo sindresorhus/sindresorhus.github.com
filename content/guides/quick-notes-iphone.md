@@ -27,8 +27,8 @@ Scratchpad has only one note, in plain text, so you do not need to make or find 
 
 @Tips {
 - To add text from another app, select it, tap “Share”, and choose “Add to Scratchpad”. The text goes at the end of the note.
-- To have the same note on your Mac and iPad, turn on “iCloud Sync” in the settings on each device. On Mac, the note is in the menu bar. [Quick notes on Mac.](guide:quick-notes-mac)
-- On Apple Watch, you can add text to the same note. [Notes on Apple Watch.](guide:notes-apple-watch)
+- To have the same note on your Mac and iPad, turn on “iCloud Sync” in the settings on each device. On Mac, the note is in the menu bar. <guide:quick-notes-mac>
+- On Apple Watch, you can add text to the same note. <guide:notes-apple-watch>
 }
 
 ## Without an app
