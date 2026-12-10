@@ -369,9 +369,16 @@ struct GuidePage: Page {
 			return log(Double(topicGuides.count + 1) / Double(guideCount + 1))
 		}
 
-		return otherGuides
+		let scoredGuides = otherGuides
 			.filter { !linkedPaths.contains($0.guide.path) }
-			.map { (guide: $0.guide, score: zip($0.wordPoints, wordWeights).map { Double($0) * $1 }.reduce(0, +)) }
+			.map { otherGuide -> (guide: Guide, score: Double) in
+				let score = zip(otherGuide.wordPoints, wordWeights)
+					.map { Double($0) * $1 }
+					.reduce(0, +)
+				return (guide: otherGuide.guide, score: score)
+			}
+
+		return scoredGuides
 			// The sort is stable, so the same score keeps the order after this guide.
 			.sorted(using: KeyPathComparator(\.score, order: .reverse))
 			.prefix(4)
