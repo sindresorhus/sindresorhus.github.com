@@ -2,6 +2,7 @@
 title: 'How to Clear All Notifications on Mac at Once'
 description: 'Clear all notifications in Notification Center, or clear them all, also the banners on the screen, with one menu item or keyboard shortcut in Supercharge.'
 publicationDate: 2026-11-09
+updateDate: 2026-12-20
 topic: 'mac'
 apps: [
 	'supercharge'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	Click the date and time in the menu bar to open Notification Center, and click “Clear All”. On macOS 26 and earlier, you clear each stack: hold the pointer over the clear button of its top notification, and click “Clear All”. macOS has no keyboard shortcut for it. [Supercharge](/supercharge) clears all notifications, also the banners on the screen, from its menu or with a keyboard shortcut.
+	Click the date and time in the menu bar to open Notification Center, click the clear button (x) at the bottom of it, and choose “Clear All Notifications”. On macOS 26 and earlier, you clear each stack: hold the pointer over the clear button of its top notification, and click “Clear All”. macOS has no keyboard shortcut for it. [Supercharge](/supercharge) clears all notifications, also the banners on the screen, from its menu or with a keyboard shortcut.
 }
 
 ## With Supercharge
@@ -26,8 +27,10 @@ apps: [
 
 @Steps {
 1. Click the date and time in the menu bar, or swipe left with two fingers from the right edge of the trackpad.
-1. Click “Clear All” or “Clear All Notifications”. On macOS 26 and earlier, hold the pointer over the clear button of the top notification of each stack, and click “Clear All”.
+1. Click the clear button (x) at the bottom of Notification Center, and choose “Clear All Notifications”. On macOS 26 and earlier, hold the pointer over the clear button of the top notification of each stack, and click “Clear All”.
 }
+
+On macOS 27, the “Clear All” button next to a heading in the list clears only the older notifications, not the new ones.
 
 To clear one notification, hold the pointer over it, and click its clear button. <source:https://support.apple.com/guide/mac-help/get-notifications-mchl2fb1258f/mac>
 

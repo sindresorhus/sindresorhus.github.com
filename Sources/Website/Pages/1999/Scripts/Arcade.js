@@ -1,5 +1,5 @@
 // Sindre’s Arcade of the 1999 page: a cabinet with six games in one, drawn on a screen of 224 × 288 pixels, like the arcade machines of 1981: Unicorn Invaders, Paperclip Pong, Waffle Stacker, the Information Superhighway, 88×31 Breakout, and SkiFri. It takes coins, has an attract mode, a “CONTINUE?” countdown, high scores with three initials, and tickets for the Prize Counter. The games run only while the screen of the cabinet is in view and the tab is visible. With reduced motion, the games move a few steps for each key or tap, so nothing moves by itself. The arcade keeps the coins, the tickets, and the sound for the Game Room too (`GameRoom.js`), whose coin games take the same coins. What the visitor wins is kept in the browser.
-import GeoCitiesElement, {randomItem, randomInteger, clamp, plural, shuffled} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, randomInteger, clamp, plural, shuffled, hasModifier} from '/scripts/geocities-element.js';
 
 const count = value => Math.max(Math.round(Number(value) || 0), 0);
 
@@ -2441,7 +2441,7 @@ const setUpArcade = (arcade, {cabinet, screen, start, credits: creditDisplay, in
 
 	// The keys only work while the focus is on the screen, so they do not reach the other games of the page.
 	arcade.on(screen, 'keydown', event => {
-		if (event.altKey || event.ctrlKey || event.metaKey) {
+		if (hasModifier(event)) {
 			return;
 		}
 

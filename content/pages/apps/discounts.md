@@ -16,7 +16,9 @@ searchKeywords: [
 
 Many of my paid apps are on sale each year around Black Friday.
 
+@Scheduled(from: 2027-11-24, until: 2027-11-30, sale: "Black Friday") {
 The 2027 sale runs from November 24 to November 30.
+}
 
 <!-- 2026 sale: @Scheduled(from: 2026-11-23, until: 2026-12-01, sale: "Black Friday") {
 Apps are on sale from November 24 to November 30:
@@ -47,25 +49,27 @@ Apps are on sale from November 24 to November 30:
 
 ## Power User Bundle
 
-Get [Default Browser](/default-browser), [Shortcutie](/shortcutie), and [Supercharge](/supercharge) together for 30% off with the [Power User Bundle](https://sindresorhus.gumroad.com/l/power-user).
+@Bundle(apps: "/default-browser /shortcutie /supercharge", link: "https://sindresorhus.gumroad.com/l/power-user") {
+[Default Browser](/default-browser), [Shortcutie](/shortcutie), and [Supercharge](/supercharge) together for 30% off.
+}
 
 ## Lower Prices in Many Countries
 
 On Gumroad, the price is automatically lower in many countries with a lower cost of living ([purchasing power parity](https://gumroad.com/help/article/327-purchasing-power-parity)). It does not add to a discount code: [you get the larger of the two](https://gumroad.com/help/article/128-discount-codes).
 
-## Students and Open Source Maintainers
-
-*Update: I’m pausing the free promo codes for students and open source maintainers for now. I get 20–30 emails daily about promo codes and need time to focus on work. I’ll resume sharing promo codes in the future. Thanks for understanding.*
-
-## Student App Centre
+## Students
 
 Students can get [Supercharge](/supercharge) 50% off at [Student App Centre](https://www.studentappcentre.com/App/Supercharge).
+
+*Update: I’m pausing the free promo codes for students and open source maintainers for now. I get 20–30 emails daily about promo codes and need time to focus on work. I’ll resume sharing promo codes in the future. Thanks for understanding.*
 
 ## Educational Institutions
 
 For my [apps on the App Store](https://apps.apple.com/developer/id328077650), educational institutions get a 50% discount when they purchase 20 or more copies of one of my macOS or iOS apps through [Apple School Manager](https://support.apple.com/guide/apple-school-manager/welcome/web).
 
-For my [apps on Gumroad](https://sindresorhus.gumroad.com), educational institutions get a 50% discount when they purchase 10 or more copies. Promo code: `LD13WY0`
+For my [apps on Gumroad](https://sindresorhus.gumroad.com), educational institutions get a 50% discount when they purchase 10 or more copies.
+
+@PromoCode(code: "LD13WY0")
 
 ## Companies
 

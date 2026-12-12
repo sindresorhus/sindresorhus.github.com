@@ -44,4 +44,4 @@ To keep other people out, put the folder in an encrypted disk image:
 1. Check that the disk image opens with the password. Then delete the original folder.
 }
 
-You cannot open the disk image if you forget the password. For a folder that still grows, choose “Blank Image…” in step 1, set “Image Format” to “Sparse Bundle Image”, and copy your files to it.
+You cannot open the disk image if you forget the password. For a folder that still grows, choose “Blank Image…” in step 1, set “Image Format” to “Sparse Bundle Image (UDSB)”, and copy your files to it.

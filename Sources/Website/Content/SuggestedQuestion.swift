@@ -112,17 +112,15 @@ struct SuggestedQuestion: Encodable {
 	*/
 	static func isForm(_ first: String, of second: String) -> Bool {
 		let (shorter, longer) = first.count <= second.count ? (first, second) : (second, first)
-		var stems = [
-			(stem: shorter, endings: wordForms.endings),
-			(stem: shorter + String(shorter.suffix(1)), endings: wordForms.endings),
-		]
 
-		// Without its last “e”, a word only takes an ending that starts with a vowel, so “one” does not match “only”.
-		if shorter.hasSuffix("e") {
-			stems.append((stem: String(shorter.dropLast()), endings: wordForms.vowelEndings))
+		func hasEnding(_ stem: String, endings: [String] = wordForms.endings) -> Bool {
+			longer.hasPrefix(stem) && endings.contains(String(longer.dropFirst(stem.count)))
 		}
 
-		return stems.contains { longer.hasPrefix($0.stem) && $0.endings.contains(String(longer.dropFirst($0.stem.count))) }
+		// Without its last “e”, a word only takes an ending that starts with a vowel, so “one” does not match “only”.
+		return hasEnding(shorter)
+			|| hasEnding(shorter + shorter.suffix(1))
+			|| (shorter.hasSuffix("e") && hasEnding(String(shorter.dropLast()), endings: wordForms.vowelEndings))
 			|| stem(of: first) == stem(of: second)
 	}
 

@@ -223,7 +223,7 @@ extension PageMetadata {
 	/**
 	Creates article metadata with the publication day of the document, and the same modification day as the structured data.
 
-	- Parameter modifiedOn: The day that the page says the article changed, like the “Updated” date of a guide, or the publication day of a blog post, which shows only its month, and has its updates in its text (``ContentDocument/lastModified`` is the last commit of the file, which can be only a fix of its frontmatter). Google asks for the same dates as the page, and the sitemap has the same day too.
+	- Parameter modifiedOn: The day that the page says the article changed. A guide uses its “Updated” date (``ContentDocument/lastModified``). A blog post uses its publication day, as it shows only its month and has its updates in its text. The last commit can be only a fix of the frontmatter. Google asks for the same dates as the page, and the sitemap has the same day too.
 	- Parameter feeds: The feeds of the page (``feeds``), like the new guides on a guide.
 	*/
 	init<Document: ContentDocument>(

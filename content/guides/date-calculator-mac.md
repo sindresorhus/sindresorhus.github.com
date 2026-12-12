@@ -2,6 +2,7 @@
 title: 'How to Calculate the Time Between Two Dates on Mac'
 description: 'See the time between two dates, the working days until a deadline, or the date 90 days from today, with the date calculator of Dato, or with Numbers.'
 publicationDate: 2026-11-11
+updateDate: 2026-12-20
 topic: 'mac'
 apps: [
 	'dato'
@@ -37,5 +38,7 @@ Numbers, the spreadsheet app of Apple, has a function for this. In a spreadsheet
 The cell shows 364. <source:https://support.apple.com/guide/functions/days-fd13ea8d75/web>
 
 The `DATEDIF` function gives the months or the years between two dates, and `NETWORKDAYS` gives the working days.
+
+In a shortcut, use the “Get Time Between Dates” action of the Shortcuts app. It can give the result in one unit, like days or weeks.
 
 Numbers always gives the total number of days, and it is good when you have many dates. For one quick answer, Dato is faster, as its calculator is one click and one key away.

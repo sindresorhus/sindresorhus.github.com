@@ -67,9 +67,13 @@ struct AppListing {
 
 	/**
 	The four newest reviews, which the app page shows. They fill two rows of two, so none is alone in a row. The wall of love has more.
+
+	The longest review is first, as the cards of a row have one height, so the two cards of a row have texts of about the same length, and a short review is not next to a long one with a large empty space in its card. Each card shows its month, so the order of the dates does not help the visitor.
 	*/
 	var newestReviews: [StoreReview] {
-		Array(reviews.prefix(4))
+		reviews
+			.prefix(4)
+			.sorted(using: KeyPathComparator(\.displayText.count, order: .reverse))
 	}
 
 	/**
@@ -241,21 +245,53 @@ struct AppListing {
 	The price for the app page (``price``), like “$4.99, one-time purchase” or “Free”. A paid app that is free to download has an in-app purchase. A universal purchase says that the purchase is for all the platforms, like “$4.99, one-time purchase for all platforms”. Gumroad adds tax at checkout where it must, like VAT in the EU and the UK and sales tax in some US states, so its price says “plus tax where applicable”.
 	*/
 	var priceText: String? {
+		priceParts?.text
+	}
+
+	/**
+	The ``priceText`` in two parts, so the page can show the amount in stronger text than the words after it.
+	*/
+	struct PriceParts {
+		/**
+		The amount of a paid app, like “$4.99”, or `nil` for a free app.
+		*/
+		let amount: String?
+
+		/**
+		The words after the amount, like “, one-time purchase”, or the whole text of a free app, like “Free”.
+		*/
+		let details: String
+
+		var text: String {
+			(amount ?? "") + details
+		}
+	}
+
+	/**
+	The ``priceText`` with the amount apart from the words after it.
+	*/
+	var priceParts: PriceParts? {
 		guard let resolvedPrice else {
 			return nil
 		}
 		let price = resolvedPrice.value
 
-		let text = if price.isFree {
-			app.isPaid ? "Free to download, with an in-app purchase" : "Free"
-		} else if case .gumroad = resolvedPrice {
-			// The price of `gumroad`, as a paid price that is not from the App Store is from Gumroad.
-			"\(price.oneTimePurchaseText), plus tax where applicable"
+		var details: String
+		if price.isFree {
+			details = app.isPaid ? "Free to download, with an in-app purchase" : "Free"
 		} else {
-			price.oneTimePurchaseText
+			details = ", one-time purchase"
+			// Gumroad adds tax at checkout where applicable.
+			if case .gumroad = resolvedPrice {
+				details += ", plus tax where applicable"
+			}
 		}
 
-		return app.isUniversalPurchase ? "\(text) for all platforms" : text
+		if app.isUniversalPurchase {
+			details += " for all platforms"
+		}
+
+		return PriceParts(amount: price.isFree ? nil : price.formatted, details: details)
 	}
 
 	/**

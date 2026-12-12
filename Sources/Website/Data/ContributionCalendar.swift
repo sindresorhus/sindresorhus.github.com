@@ -3,13 +3,13 @@ import SiteKit
 import SOML
 
 /**
-The GitHub contributions of the last year, by day, like the calendar on a GitHub profile.
+The GitHub contributions of a span of days, like the last year, by day, like the calendar on a GitHub profile.
 */
 struct ContributionCalendar: Decodable {
 	/**
 	The fields shared by queries that decode a contribution calendar.
 	*/
-	static let selection = "contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } }"
+	static let selection = "contributionCalendar { weeks { contributionDays { date contributionCount } } }"
 
 	/**
 	The weekdays in the site's Sunday-first calendar, with Foundation's values and an explicit zero-based plotting index.
@@ -96,7 +96,7 @@ struct ContributionCalendar: Decodable {
 		Whether the two contributions are on consecutive calendar days.
 		*/
 		func immediatelyPrecedes(_ next: Self) -> Bool {
-			Calendar.site.date(byAdding: .day, value: 1, to: date.foundationDate) == next.date.foundationDate
+			next.date.days(since: date) == 1
 		}
 	}
 
@@ -106,17 +106,30 @@ struct ContributionCalendar: Decodable {
 		*/
 		let days: [Day]
 
+		/**
+		The total for this column of the calendar, including partial weeks.
+		*/
+		var contributionCount: Int {
+			days.map(\.count).sum
+		}
+
 		enum CodingKeys: String, CodingKey {
 			case days = "contributionDays"
 		}
 	}
 
-	let totalCount: Int
 	let weeks: [Week]
 
-	enum CodingKeys: String, CodingKey {
-		case totalCount = "totalContributions"
-		case weeks
+	/**
+	The calendar with only the days that are included. A week without any of them is left out.
+	*/
+	func filter(_ isIncluded: (Day) -> Bool) -> Self {
+		Self(
+			weeks: weeks.compactMap { week in
+				let days = week.days.filter(isIncluded)
+				return days.isEmpty ? nil : Week(days: days)
+			}
+		)
 	}
 
 	/**
@@ -127,32 +140,63 @@ struct ContributionCalendar: Decodable {
 	}
 
 	/**
-	The number of days in a row with contributions, up to the last day. The last day is today, which may not have contributions yet, so then the streak ends the day before.
+	The contributions of all the days, so the total is of the same days as the squares.
 	*/
-	var currentStreak: Int {
-		let days = days
-		var followingDay = days.last?.count == 0 ? days.last : nil
-		let pastDays = followingDay == nil ? days[...] : days.dropLast()
-
-		return pastDays.reversed().prefix { day in
-			guard
-				day.count > 0,
-				followingDay.map(day.immediatelyPrecedes) ?? true
-			else {
-				return false
-			}
-
-			followingDay = day
-			return true
-		}.count
+	var totalCount: Int {
+		weeklyCounts.sum
 	}
 
 	/**
-	The contributions of each 7 days in a row, oldest first, up to the last day, like the 52 weeks of the last year. The last week is the last 7 days, not a calendar week, so it is a whole week. The days before the first whole week are left out.
+	The number of days in a row with contributions, up to the last day, which is a whole day.
+	*/
+	var currentStreak: Int {
+		days.streaks.current
+	}
+
+	/**
+	The contributions of each week (``weeks``), oldest first, so each count is the sum of a column of squares of the calendar. The first and the last week can have fewer days.
 	*/
 	var weeklyCounts: [Int] {
-		let counts = days.map(\.count)
-		return stride(from: counts.count % 7, to: counts.count, by: 7).map { counts[$0..<($0 + 7)].sum }
+		weeks.map(\.contributionCount)
+	}
+}
+
+extension [ContributionCalendar.Day] {
+	/**
+	The days with the most contributions, in their order: more than one when days have the same count. Empty without contributions.
+	*/
+	var busiestDays: [Element] {
+		let highest = map(\.count).max() ?? 0
+		return highest > 0 ? filter { $0.count == highest } : []
+	}
+
+	/**
+	The most consecutive days with contributions, like 97. The days are oldest first. A missing day ends a streak.
+	*/
+	var longestStreak: Int {
+		streaks.longest
+	}
+
+	/**
+	The streak through the last whole day and the longest streak. Both end at a day without contributions or a gap in the calendar.
+	*/
+	fileprivate var streaks: (current: Int, longest: Int) {
+		var longest = 0
+		var current = 0
+		var previousDay: Element?
+
+		for day in self {
+			if day.count > 0 {
+				current = (previousDay?.immediatelyPrecedes(day) == true ? current : 0) + 1
+				longest = Swift.max(longest, current)
+			} else {
+				current = 0
+			}
+
+			previousDay = day
+		}
+
+		return (current, longest)
 	}
 }
 

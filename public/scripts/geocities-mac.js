@@ -1,6 +1,6 @@
 // My iMac on the 1999 page: Mac OS 8.6 in Bondi Blue, with the startup and its keys, the Finder with its windows, menus, icons, and Trash, the extensions that conflict, the memory that runs out, the control panels, the desk accessories, the applications, and the game. The shared toys of `geocities.js`, like the toast, are used through events on the document. Nothing makes a sound until the visitor turns on the speakers, or presses a button that says it plays a sound. Loops run only while their part is on the screen and the tab is visible. The settings, the notes, and the clippings are kept in the browser.
 // The storage can be missing or full, like in a private window, so the iMac also works without it.
-import {load, save, showToast as toast, celebratePage as celebrate, cheerPage as cheer, cloneTemplate, randomItem, randomInteger, clamp, playTone, nextFrame, wait, prerendered} from '/scripts/geocities-element.js';
+import {load, save, showToast as toast, celebratePage as celebrate, cheerPage as cheer, cloneTemplate, randomItem, randomInteger, clamp, playTone, announce, wait, prerendered} from '/scripts/geocities-element.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -9,13 +9,7 @@ await prerendered;
 
 const formatK = kilobytes => `${Math.round(kilobytes).toLocaleString('en-US')}K`;
 
-// Sets the text of a status a frame after it is cleared, so screen readers announce it, also when it is the same text again.
-const announce = async (element, text) => {
-	element.textContent = '';
-	await nextFrame();
-	element.textContent = text;
-};
-
+// The shared announce function clears the status for one frame so screen readers can repeat the same message.
 // Calls back with whether the element is on screen while the tab is visible, so timers and loops only run then.
 const watchVisibility = (element, onChange) => {
 	let isOnScreen = false;
@@ -4186,14 +4180,8 @@ const sherlockResults = part(sherlock, 'results');
 const sherlockSummary = part(sherlock, 'summary');
 const sherlockFill = part(sherlock, 'fill');
 
-// Clear the live region before repeating a message. A newer status replaces the pending text node.
-const announceSherlock = message => {
-	const text = document.createTextNode('');
-	sherlockSummary.replaceChildren(text);
-	requestAnimationFrame(() => {
-		text.data = message;
-	});
-};
+// Clear the live region before repeating a message. A newer status replaces the pending message.
+const announceSherlock = message => announce(sherlockSummary, message);
 
 const setSherlockMode = mode => {
 	sherlockMeter = undefined;
@@ -4306,7 +4294,7 @@ const searchInternet = async query => {
 	for (const site of sites) {
 		const templates = siteTemplates[site] ?? resultTemplates;
 		for (let index = 0; index < randomInteger(1, 2); index++) {
-			results.push({title: randomItem(templates).replaceAll('{q}', query), relevance: randomInteger(31, 96), site});
+			results.push({title: randomItem(templates).replaceAll('{q}', () => query), relevance: randomInteger(31, 96), site});
 		}
 	}
 
@@ -4364,11 +4352,12 @@ const searchContent = async query => {
 		return;
 	}
 
-	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	const words = new Set(query.toLowerCase().split(/\s+/).filter(Boolean));
 	const countWords = text => {
+		const content = text.toLowerCase();
 		let count = 0;
 		for (const word of words) {
-			count += text.toLowerCase().split(word).length - 1;
+			count += content.split(word).length - 1;
 		}
 
 		return count;
@@ -4409,7 +4398,7 @@ const functions = {sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt,
 
 // Reads an expression like `2x^2 + sin(x)/x` into a function of x, with the usual order of operations, and multiplication without a sign, like `2x` or `3(x + 1)`.
 const parseEquation = source => {
-	const text = source.toLowerCase().replace(/^\s*y\s*=/, '').replaceAll('×', '*').replaceAll('π', 'pi');
+	const text = source.toLowerCase().replace(/^\s*y\s*=/, '').replaceAll('×', '*').replaceAll('÷', '/').replaceAll('−', '-').replaceAll('π', ' pi ');
 	const tokens = text.match(/\d+(?:\.\d*)?|\.\d+|[a-z]+|\S/g) ?? [];
 	let position = 0;
 	const peek = () => tokens[position];
@@ -4453,10 +4442,10 @@ const parseEquation = source => {
 	};
 
 	const unary = () => {
-		if (peek() === '-') {
-			next();
+		if (peek() === '-' || peek() === '+') {
+			const sign = next();
 			const value = unary();
-			return x => -value(x);
+			return sign === '-' ? x => -value(x) : value;
 		}
 
 		return power();
@@ -4566,23 +4555,20 @@ const graph = () => {
 	context.strokeStyle = '#cc2222';
 	context.lineWidth = 2;
 	context.beginPath();
-	let isDrawing = false;
 	let previous;
 	for (let pixel = 0; pixel <= width; pixel++) {
 		const x = (pixel / scale) - 10;
 		const y = compute(x);
 		const screenY = (height / 2) - (y * scale);
-		if (!Number.isFinite(y) || Math.abs(screenY) > height * 4 || (previous !== undefined && Math.abs(screenY - previous) > height)) {
-			isDrawing = false;
+		if (!Number.isFinite(screenY) || Math.abs(screenY) > height * 4) {
 			previous = undefined;
 			continue;
 		}
 
-		if (isDrawing) {
-			context.lineTo(pixel, screenY);
-		} else {
+		if (previous === undefined || Math.abs(screenY - previous) > height) {
 			context.moveTo(pixel, screenY);
-			isDrawing = true;
+		} else {
+			context.lineTo(pixel, screenY);
 		}
 
 		previous = screenY;

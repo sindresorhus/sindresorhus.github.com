@@ -13,7 +13,6 @@ categories: [
 	'notes'
 ]
 sharedQuestions: [
-	'widget-missing'
 	'lock-screen-widget-disappears'
 	'lock-screen-centered'
 	'lock-screen-text-color'
@@ -35,13 +34,13 @@ pressQuotes: [
 ]
 ---
 
-Write a short note and see it as a sticky note on your Home Screen, Lock Screen, StandBy, or desktop.
+Add a sticky note to your Home Screen, Lock Screen, StandBy, or desktop. Tap it to write or edit your note. Changes save automatically.
 
 The app is simple by design.
 
 **Features**
 
-- Each widget is its own note, so you can add a widget for each thing to remember. Tap a widget to write or change its note
+- Each widget has its own note. Add one for each thing you want to remember
 - Choose the background color (7 colors), the font (10 fonts), and the text alignment when you edit the widget
 
 For macOS, it’s only available for Apple silicon Macs running macOS 26 or later.
@@ -50,8 +49,47 @@ For macOS, it’s only available for Apple silicon Macs running macOS 26 or late
 
 ### How do I add the widget? {#how-do-i-add-the-widget}
 
-- [iOS](https://support.apple.com/118610)
-- [macOS](https://support.apple.com/guide/mac-help/mchl52be5da5/mac)
+**On your iPhone or iPad**
+
+1. Open Memo Widget once, then return to the Home Screen.
+2. Touch and hold an empty area until the icons jiggle.
+3. Tap “Edit › Add Widget”, search for “Memo Widget”, choose a size, and tap “Add Widget”.
+4. In the widget settings, tap “Note” on the right and select “New Note”. On older versions, tap the text on the right and select the number shown.
+5. Tap outside the widget and finish editing the Home Screen. Tap the widget to write your note.
+
+If you turned the app icon into a widget, setup may not open automatically. Touch and hold the widget and tap “Edit Widget”.
+
+**On the Lock Screen**
+
+Touch and hold the Lock Screen, tap “Customize”, then tap the widget area. Add Memo Widget, then tap it while customizing to set it up. <source:https://support.apple.com/118610>
+
+**On your Mac**
+
+Right-click the desktop, choose “Edit Widgets”, and add Memo Widget. Right-click the widget and choose “Edit Widget” to set it up. <source:https://support.apple.com/guide/mac-help/mchl52be5da5/mac>
+
+### Why do I need to set up each widget? {#widget-setup}
+
+Each widget has its own note. Setup connects the widget to its note. After that, just tap the widget to edit the text. If your version asks you to select a number, you only need to select it once. You don’t need to remember it.
+
+### What if “Edit Widget” is missing? {#edit-widget-missing}
+<!-- @faq.keywords hold press initialize settings -->
+
+On your iPhone or iPad, touch and hold an empty area of the Home Screen until the icons jiggle. Then tap the widget to open its settings.
+
+If the settings still don’t open, try the [troubleshooting steps](#widget-missing).
+
+### Why is the widget blank, missing, or showing gray bars? {#widget-missing}
+<!-- @faq.keywords picker gallery stuck placeholder -->
+
+1. Open Memo Widget and return to the Home Screen.
+2. If the widget still doesn’t load, restart your device.
+3. Try [adding a new widget](#how-do-i-add-the-widget) from the widget gallery. You can leave the old widget in place.
+
+[More ways to fix a widget that won’t load](/apps/faq#widget-not-showing)
+
+### How do I recover a note from a removed widget? {#recover-note}
+
+Removing a widget keeps its text in Memo Widget. Open the app, open the menu, and choose “All Notes”. Touch and hold the note and choose “Copy”. Then tap a new widget and paste the text.
 
 ### Can you add more features and settings? {#can-you-add-more-features-and-settings}
 

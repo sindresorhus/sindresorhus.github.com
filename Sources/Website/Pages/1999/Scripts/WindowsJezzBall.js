@@ -1,5 +1,5 @@
 // JezzBall on the desktop of the 1999 page, like the one of the Microsoft Entertainment Pack (Dima Pavlovsky, 1992): atoms bounce in a room, and walls that grow both ways from a click box them in. An atom that hits a wall while it grows breaks that half and takes a life. The parts of the room without atoms fill in, and `config.goal` percent cleared wins the level. Level n has n + 1 atoms, n + 1 lives, and a clock. Nothing makes a sound until the visitor turns on the sound.
-import GeoCitiesElement, {clamp, playTone} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {clamp, playTone, setText, hasModifier} from '/scripts/geocities-element.js';
 
 // The room is a grid of 40 × 25 tiles of 12 pixels. A tile is open or filled, and the atoms bounce off the filled ones.
 const tile = 12;
@@ -144,9 +144,7 @@ class GeoCitiesWindowsJezzBall extends GeoCitiesElement {
 		const text = `Level ${game.level} ★ Lives ${game.lives} ★ Cleared ${this.#percentCleared()}% ★ Time ${Math.ceil(game.time)} ★ Score ${game.score.toLocaleString('en-US')} ★ Best ${Math.max(this.#best, game.score).toLocaleString('en-US')}`;
 		const {stats} = this.parts;
 
-		if (stats.textContent !== text) {
-			stats.textContent = text;
-		}
+		setText(stats, text);
 	}
 
 	get #isSoundOn() {
@@ -155,13 +153,7 @@ class GeoCitiesWindowsJezzBall extends GeoCitiesElement {
 
 	// The sounds, made with tones, once the visitor turns them on.
 	#tone(frequency, start, duration, {type = 'square', volume = 0.06, slide} = {}) {
-		const sound = this.#isSoundOn && this.sound();
-
-		if (!sound) {
-			return;
-		}
-
-		playTone(sound, frequency, start, duration, {type, volume, slide});
+		playTone(this.#isSoundOn && this.sound(), frequency, start, duration, {type, volume, slide});
 	}
 
 	#sounds = {
@@ -725,7 +717,7 @@ class GeoCitiesWindowsJezzBall extends GeoCitiesElement {
 	}
 
 	#keyDown(event) {
-		if (event.ctrlKey || event.altKey || event.metaKey) {
+		if (hasModifier(event)) {
 			return;
 		}
 

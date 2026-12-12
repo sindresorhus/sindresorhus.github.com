@@ -31,7 +31,7 @@ On iPhone and iPad, Aiko must be open while it transcribes, so its action copies
 
 Expand the action to see its options: “Language” (Aiko finds it itself by default), “Translate to English”, and “Output Type”, like “Text”, “Text with timestamps”, or “SRT (Subtitles)”.
 
-The action takes audio files and MP4 and MOV videos. It cannot take the result of a Voice Memos action, so save the recording as a file first. To transcribe many files, get [the batch shortcut](/aiko#batch). Try Aiko free for 14 days with [the trial](/aiko#trial).
+The action takes audio files and MP4 and MOV videos. It cannot take the result of a Voice Memos action, so save the recording as a file first. To transcribe many files, get [the batch shortcut](/aiko#batch), or [transcribe them from Finder](guide:transcribe-multiple-audio-files-mac). Try Aiko free for 14 days with [the trial](/aiko#trial).
 
 ## Without an app
 

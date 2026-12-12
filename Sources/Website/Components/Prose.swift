@@ -61,6 +61,11 @@ enum ProseStyles: String, StyleSet {
 	case optionKey
 	case shiftKey
 	case commandKey
+	case functionKey
+	case returnKey
+	case tabKey
+	case escapeKey
+	case deleteKey
 	case keyboardShortcut
 	case keyboardShortcutWithPunctuation
 	case menuPathItem
@@ -70,6 +75,7 @@ enum ProseStyles: String, StyleSet {
 	case linkIconSpace
 	case linkTag
 	case shortCode
+	case colorSwatch
 	case tableContainer
 	case alert
 	case alertNote
@@ -92,6 +98,7 @@ enum ProseStyles: String, StyleSet {
 	case listSubtitle
 	case listDescription
 	case commandList
+	case describedList
 	case boldLabel
 	case leadIn
 	case sideNote
@@ -130,6 +137,16 @@ enum ProseStyles: String, StyleSet {
 			Self.modifierKeyStyle(.shift)
 		case .commandKey:
 			Self.modifierKeyStyle(.command)
+		case .functionKey:
+			Self.keyWithGlyphStyle(.function)
+		case .returnKey:
+			Self.keyWithGlyphStyle(.return)
+		case .tabKey:
+			Self.keyWithGlyphStyle(.tab)
+		case .escapeKey:
+			Self.keyWithGlyphStyle(.escape)
+		case .deleteKey:
+			Self.deleteKeyStyle
 		case .keyboardShortcut:
 			Self.keyboardShortcutStyle
 		case .keyboardShortcutWithPunctuation:
@@ -140,9 +157,13 @@ enum ProseStyles: String, StyleSet {
 			Self.menuPathSeparatorStyle
 		case .hyphenatedWord:
 			Self.hyphenatedWordStyle
-		// The icon of an app before a link to its page stays on one line with the first word of the link (``SiteKit/MarkdownElement/linkIcon``).
+		// The icon of an app before a link to its page stays on one line with the first word of the link (``SiteKit/MarkdownElement/linkIcon``). Around a link with the parenthesis before it, the text of the link after its first word can still wrap.
 		case .linkIcon:
-			Style().textWrap(.nowrap)
+			Style()
+				.textWrap(.nowrap)
+				.children("a") {
+					$0.textWrap(.wrap)
+				}
 		// The space before that icon (``SiteKit/MarkdownElement/linkIconSpace``).
 		case .linkIconSpace:
 			Style().wordSpacing(.em(0.2))
@@ -151,6 +172,13 @@ enum ProseStyles: String, StyleSet {
 		// Short inline code stays on one line (``SiteKit/MarkdownElement/shortCode``).
 		case .shortCode:
 			Style().textWrap(.nowrap)
+		// The dot of a hex color before its code (``SiteKit/MarkdownElement/colorSwatch``), about as high as the digits.
+		case .colorSwatch:
+			Style()
+				.display(.inlineBlock)
+				.frame(size: .em(0.75))
+				.margin(.trailing, .em(0.3))
+				.verticalAlign(.em(-0.05))
 		case .tableContainer:
 			Self.tableContainerStyle
 		case .alert:
@@ -195,6 +223,9 @@ enum ProseStyles: String, StyleSet {
 			Self.listDescriptionStyle
 		case .commandList:
 			Self.commandListStyle
+		// The space of its items is in the rules of the prose (``typography``), as the nested list of an item has the space of list items there.
+		case .describedList:
+			Style()
 		case .boldLabel:
 			Self.boldLabelStyle
 		// A paragraph that ends with a colon has no style of its own, but the block below it has no space above it (``Style/proseBlockMargin()``).
@@ -234,6 +265,10 @@ extension MarkdownTheme {
 			ProseStyles.keySeparator.className
 		case .modifierKey(let modifier):
 			modifier.style.className
+		case .keyWithGlyph(let key):
+			key.style.className
+		case .deleteKey:
+			ProseStyles.deleteKey.className
 		case .keyboardShortcut:
 			ProseStyles.keyboardShortcut.className
 		case .keyboardShortcutWithPunctuation:
@@ -252,6 +287,8 @@ extension MarkdownTheme {
 			ProseStyles.linkTag.className
 		case .shortCode:
 			ProseStyles.shortCode.className
+		case .colorSwatch:
+			ProseStyles.colorSwatch.className
 		case .tableContainer:
 			ProseStyles.tableContainer.className
 		case .collapsibleSections:
@@ -280,6 +317,8 @@ extension MarkdownTheme {
 			ProseStyles.listDescription.className
 		case .commandList:
 			ProseStyles.commandList.className
+		case .describedList:
+			ProseStyles.describedList.className
 		case .boldLabel:
 			ProseStyles.boldLabel.className
 		case .leadIn:

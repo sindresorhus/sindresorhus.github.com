@@ -6,6 +6,7 @@ Rewrites Markdown with the syntax of the site as plain CommonMark, for readers t
 - A keyboard shortcut, like `++Command+K++`, is its keys, `Command+K`.
 - A heading has no custom ID (`{#id}`).
 - HTML comments, like heading directives (`<!-- @faq.keywords … -->`), are removed, also in text.
+- An HTML block with a `<style>` is removed, as it is a drawing for the page, and its CSS says nothing to a reader.
 - An inline note, like `^[Spotlight](note: "The search of macOS.")`, is its text with the note in parentheses.
 - The text of other inline attributes, like a platform badge, is in parentheses, as the page shows it apart from the text around it.
 - A `: ` line of a list item (``ListLineMarker``) joins the line before it with a colon, like `- Get Active Browser Tab: Gets the URL of the tab`, and a `:: ` line is a paragraph of its own in the item.
@@ -252,8 +253,16 @@ public struct PlainMarkdownRewriter: MarkupRewriter {
 		return defaultVisit(BlockQuote(blocks))
 	}
 
+	/**
+	The HTML without its comments, or nothing for a drawing: an HTML block with a `<style>`.
+	*/
 	public mutating func visitHTMLBlock(_ html: HTMLBlock) -> (any Markup)? {
 		let rawHTML = html.rawHTML.removingHTMLComments
+
+		guard !HTMLFragment(rawValue: rawHTML).startTags.contains(where: { $0.name == "style" }) else {
+			changeCount += 1
+			return nil
+		}
 
 		guard rawHTML != html.rawHTML else {
 			return html

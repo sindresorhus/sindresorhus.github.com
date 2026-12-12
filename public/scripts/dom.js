@@ -11,6 +11,10 @@ export const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 /** @param {KeyboardEvent} event */
 export const isComposingKey = event => event.isComposing || event.keyCode === 229;
 
+// Only a plain Return opens the first result of a search or filter.
+/** @param {KeyboardEvent} event */
+export const isSearchEnter = event => event.key === 'Enter' && !event.defaultPrevented && !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !isComposingKey(event);
+
 // Whether the browser runs on a Mac, like for a link to System Settings or the steps of a file dialog of macOS. An iPad asks for desktop sites by default, so it says that it is a Mac too, but its main input is touch, even with a trackpad, while a Mac, also one with a touch screen, has a trackpad or a mouse as its main input. Read once, when the page loads.
 export const isMac = /Mac/.test(navigator.platform) && !(navigator.maxTouchPoints > 1 && matchMedia('(pointer: coarse)').matches);
 
@@ -91,9 +95,11 @@ export const prerendered = /** @type {Document & {prerendering?: boolean}} */ (d
 */
 export function elementForFragment(hash) {
 	try {
-		return document.getElementById(decodeURIComponent(hash.slice(1))) ?? undefined;
+		// HTML looks for the literal ID first, even when it contains a percent sign.
+		const fragment = hash.slice(1);
+		return document.getElementById(fragment) ?? document.getElementById(decodeURIComponent(fragment)) ?? undefined;
 	} catch {
-		// A malformed fragment, like `#%E0`, points to nothing.
+		// A malformed fragment, like `#%E0`, has no decoded spelling.
 	}
 }
 

@@ -34,9 +34,12 @@ Writing replaces everything on the tag. When a tag has a web, email, or phone UR
 To run a shortcut when your iPhone scans a tag, you do not need to write it:
 
 @Steps {
-1. In the Shortcuts app, tap “Automation”, and tap the add button.
-1. Choose “NFC”, tap “Scan”, hold the iPhone near the tag, and give the tag a name.
-1. Choose “Run Immediately”, tap “Next”, and choose the shortcut.
+1. In the Shortcuts app, make a new shortcut with the actions that you want.
+1. Tap “Edit”, then “Automation”, and choose the “NFC” trigger. <source:https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios>
+1. Hold the iPhone near the tag to scan it.
+1. Tap “Edit”, then the Info button, tap “Privacy”, and turn on “Allow Running When Locked”, so the shortcut runs without asking.
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios) This is enough when you only want a tag that runs a shortcut on your own iPhone. Writing the tag is for a tag that other phones can use too, like a link to a website or a Wi-Fi page.
+On iOS 26, an automation is not a part of the shortcut: make the automation by itself, and choose the shortcut in it.
+
+This is enough when you only want a tag that runs a shortcut on your own iPhone. Writing the tag is for a tag that other phones can use too, like a link to a website or a Wi-Fi page.

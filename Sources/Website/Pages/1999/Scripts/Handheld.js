@@ -1,5 +1,5 @@
 // My handheld game console on the 1999 page, with Super Sindre Land on its screen of 160 × 144 pixels: a platform game in three levels through Bergen, Bryggen, the fish market, and up Fløyen, with waffles to collect, lemmings to jump on, seagulls that steal waffles, rain clouds, an umbrella that keeps the rain off and lets the kid float down, and the flag of Norway at the end of each level. The jump goes higher while A is held, and forgives a press a moment too early or a moment after running off an edge, so it feels fair. The cartridge does not always start, like a real one, until the visitor blows on it. The game runs only while the game console is on the screen and the tab is visible, and it pauses by itself when either goes away.
-import GeoCitiesElement, {randomInteger, clamp, plural} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomInteger, clamp, plural, hasModifier} from '/scripts/geocities-element.js';
 import {drawPixelText} from '/scripts/geocities-canvas.js';
 
 // Sets up the game console in the element, and gives what it does when the screen comes and goes.
@@ -932,7 +932,7 @@ const setUp = (handheld, {screen, power, led, blow}) => {
 
 	handheld.on(screen, 'keydown', event => {
 		const name = keyButtons[event.key];
-		if (!name || event.metaKey || event.ctrlKey || event.altKey) {
+		if (!name || hasModifier(event)) {
 			return;
 		}
 

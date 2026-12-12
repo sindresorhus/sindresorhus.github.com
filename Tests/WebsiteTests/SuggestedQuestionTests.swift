@@ -6,6 +6,49 @@ import Testing
 
 struct SuggestedQuestionTests {
 	@Test
+	func `search includes subsections of a tip but the preview stops at the first subheading`() async throws {
+		let app = try await App(body: """
+		## Tips
+
+		### Troubleshooting {#troubleshooting}
+
+		Restart the app.
+
+		#### Blocked shortcuts
+
+		Check for `loginwindow`.
+
+		### Another tip {#another}
+
+		Unrelated text.
+		""")
+		let tip = try #require(app.tipPreviews.first)
+		#expect(tip.snippet == "Restart the app.")
+		#expect(tip.searchText.contains("loginwindow"))
+		#expect(!tip.searchText.contains("Unrelated"))
+	}
+
+	@Test
+	func `word forms match in either direction with the same rules as the browser`() async throws {
+		let words = ["copy", "copied", "pin", "pinning", "freeze", "freezing", "free", "nice", "nicely", "one", "only", "ads", "added", "crashes", "crashing"]
+		let matches = words.map { first in
+			words.filter { SuggestedQuestion.isForm(first, of: $0) }
+		}
+		try await runNode("""
+		import assert from 'node:assert/strict';
+		import {wordMatcher} from './public/scripts/words.js';
+
+		const words = \(JSONEncoder.pageJSON(words));
+		const {wordsMatch} = wordMatcher({
+			stopwords: [],
+			wordPatterns: \(JSONEncoder.pageJSON(SuggestedQuestion.wordPatterns)),
+			wordForms: \(JSONEncoder.pageJSON(SuggestedQuestion.wordForms)),
+		});
+		assert.deepEqual(words.map(first => words.filter(second => wordsMatch(first, second))), \(JSONEncoder.pageJSON(matches)));
+		""")
+	}
+
+	@Test
 	func `words are lowercase, at least three letters, and without stopwords or apostrophes`() {
 		#expect(SuggestedQuestion.words(in: "Why doesn't the iCloud-sync work on my iPhone?") == ["doesnt", "icloud", "sync", "work", "iphone"])
 		#expect(SuggestedQuestion.words(in: "The widget can’t load") == ["widget", "cant", "load"])
@@ -143,9 +186,32 @@ struct SuggestedQuestionTests {
 
 	@Test(arguments: ["-", "‐", "‑"])
 	func `search indexes joined names with typographic hyphens`(hyphen: String) {
-		let entry = SiteSearch.Index.Entry(title: "Wi\(hyphen)Fi Settings", detail: nil, url: .path(.apps), keywords: ["E\(hyphen)Mail"])
+		let entry = SiteSearch.Index.Entry(
+			title: "Wi\(hyphen)Fi Settings",
+			detail: nil,
+			url: .path(.apps),
+			keywords: ["E\(hyphen)Mail"],
+			text: "Configure Wi\(hyphen)Fi and Air\(hyphen)Drop."
+		)
 		#expect(entry.words.contains("wifi"))
 		#expect(entry.words.contains("email"))
+		#expect(entry.textWords?.contains("airdrop") == true)
+		#expect(entry.textWords?.contains("wifi") == false)
+	}
+
+	@Test(arguments: [
+		("shortcut: 'Shift+Command+.'", ".+command+shift"),
+		("command: 'sudo killall Finder'", "killall"),
+	])
+	func `search includes the command or shortcut shown only above the quick answer`(frontmatter: String, word: String) async throws {
+		let app = try await App()
+		let guide = try await Guide(markdown: Guide.testMarkdown(frontmatter: frontmatter).replacing("How to Test", with: "How to Test on Mac"))
+		let resolved = try #require(Guide.Resolved(guide: guide, apps: [app]))
+		let content = SiteContent.test(apps: [app], guides: [resolved])
+		let index = SiteSearch.Index(site: Site(content: content))
+		let entry = try #require(index.groups.first { $0.kind == .guides }?.entries.first)
+
+		#expect(entry.words.contains(word))
 	}
 
 	/**
@@ -214,23 +280,30 @@ struct SuggestedQuestionTests {
 		#expect(results(for: "convert a video to a gif", in: "Top Hit") == ["/guides/convert-video-to-gif-mac"])
 		// On an app page, its own questions are first, in a group of their own.
 		#expect(results(for: "missing", in: "On This Page", on: "/dato").first?.hasPrefix("/dato#") == true)
+		// The detail of a question starts with its app on other pages, but not in the group “On This Page”, whose title already says it.
+		#expect(context.evaluateScript("""
+		const detailOf = page => search('missing calendars', page).groups[0].entries[0].detail;
+		detailOf('/').startsWith('Dato · ') && !detailOf('/dato').startsWith('Dato · ');
+		""")?.toBool() == true)
 		// An alias finds what the visitor means, and a query that is only a keyboard shortcut finds the guides whose short answer has it.
 		#expect(results(for: "md5", in: "Guides").contains { $0.contains("checksum") })
 		#expect(results(for: "cmd shift 5", in: "Guides").first == "/guides/change-screenshot-location-mac")
+		#expect(context.evaluateScript("shortcutWord('fn+control+f')")?.toString() == "control+f+fn")
+		#expect(results(for: "fn q", in: "Guides").contains("/guides/quick-notes-mac"))
 		// Two words find one word of the site, and the other way around.
 		#expect(results(for: "timezone", in: "Guides").contains { $0.contains("time-zones") })
-		// Without a match, the app with the closest name, for a word too short to correct.
-		#expect(results(for: "daot", in: "App with the Closest Name") == ["/dato"])
+		// Without a match, the app with the closest name, for a word of 4 letters with a typo that is not two swapped letters.
+		#expect(results(for: "datp", in: "App with the Closest Name") == ["/dato"])
 		#expect(context.evaluateScript("""
-		const closestApp = search('daot', '/');
-		closestApp.fallback === 'closest' && closestApp.effectiveQuery === 'daot' && closestApp.queryWords.length === 0;
+		const closestApp = search('datp', '/');
+		closestApp.fallback === 'closest' && closestApp.effectiveQuery === 'datp' && closestApp.queryWords.length === 0;
 		""")?.toBool() == true)
 
 		// The matcher finds the apps by their identity, wherever the group appears.
 		let closestWithReorderedGroups = context.evaluateScript("""
 		const reorderedIndex = {...index, groups: index.groups.toReversed()};
 		const reorderedSearch = searchMatcher(reorderedIndex, {...wordMatcher(reorderedIndex), closest, searchKey});
-		reorderedSearch('daot', '/').groups[0]?.entries[0]?.url;
+		reorderedSearch('datp', '/').groups[0]?.entries[0]?.url;
 		""")?.toString()
 		#expect(closestWithReorderedGroups == "/dato")
 		// A typo in a word of 5 or more letters is corrected to the closest word of the index, but not a word that the visitor is still typing.
@@ -240,6 +313,26 @@ struct SuggestedQuestionTests {
 		corrected.effectiveQuery === 'calendar' && corrected.queryWords.includes('calendar') && corrected.fallback === undefined;
 		""")?.toBool() == true)
 		#expect(results(for: "gifksi", in: "Apps").first == "/gifski")
+		// A word of 4 letters is only corrected when two letters are swapped.
+		#expect(context.evaluateScript("search('daot', '/').effectiveQuery")?.toString() == "dato")
+		// The name of an app by its sound.
+		#expect(context.evaluateScript("search('pholder peek', '/').effectiveQuery")?.toString() == "folder peek")
+		// A word that only the answer has finds the question, but it does not change a query that finds its words without the whole texts.
+		#expect(context.evaluateScript("search('unhide an event', '/').groups[0]?.entries[0]?.url")?.toString() == "/dato#hide-event")
+		// The Wi-Fi trigger appears only in the body of the printer guide.
+		for query in ["printer wifi", "printer Wi-Fi", "printer wi fi"] {
+			context.setObject(query, forKeyedSubscript: "query" as NSString)
+			#expect(context.evaluateScript("""
+			{
+				const result = search(query, '/');
+				result.fallback === undefined && result.groups[0]?.entries[0]?.url === '/guides/change-default-printer-mac';
+			}
+			""")?.toBool() == true, "\(query)")
+		}
+		// A word that only a whole text has is not a typo of a word in a title, like “item”.
+		#expect(context.evaluateScript("search('iterm', '/').effectiveQuery")?.toString() == "iterm")
+		// A stopword is not a form of another word, so “macs” does not find each title with “Mac”.
+		#expect(!results(for: "macs", in: "Guides").contains("/guides/convert-heic-to-jpg"))
 		// A name with a hyphen or a short part in any spelling.
 		#expect(results(for: "p limit", in: "Top Hit") == ["https://github.com/sindresorhus/p-limit"])
 		#expect(results(for: "ds store", in: "Apps").first == "/ds-store-inspector")
@@ -256,6 +349,8 @@ struct SuggestedQuestionTests {
 		#expect(results(for: "wifi", in: "Guides").first?.contains("wi-fi") == true, "\(results(for: "wifi", in: "Guides"))")
 		// The marks in the titles allow a hyphen between the letters, like the joined words.
 		#expect(context.evaluateScript("highlightPattern('wifi', ['wifi']).test('Wi-Fi') && highlightPattern('e-mail', ['email']).test('Email')")?.toBool() == true)
+		#expect(context.evaluateScript("!highlightPattern('Q', ['q']).test('Quitting') && highlightPattern('Q', ['q']).test('Command+Q')")?.toBool() == true)
+		#expect(context.evaluateScript("highlightPattern('calendar', ['calendar']).exec('Calendars')?.[0]")?.toString() == "Calendars")
 		// A question of the general FAQ also matches a query that names an app.
 		#expect(results(for: "supercharge refund", in: "Top Hit") == ["/apps/faq#refund"])
 		#expect(results(for: "DS_Store Inspector refund", in: "Top Hit") == ["/apps/faq#refund"])

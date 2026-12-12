@@ -30,6 +30,13 @@ struct SiteLayout<Content: Page>: HTMLDocument {
 		[#path("/scripts/site.js")] + resources.scripts
 	}
 
+	/**
+	The comment at the top of each page. It has no `&`, `<`, or `--`, as the comment would escape or end there. A computed property, as a generic type cannot store a static property.
+	*/
+	private static var viewSourceGreeting: String {
+		" Hi! You opened “View Source”. That is how I learn too: I take things apart to see how they work. I made this site with Swift, and its source code is on GitHub: \(Site.sourceURL.absoluteString) 🦄 "
+	}
+
 	var title: String {
 		page.metadata.documentTitle
 	}
@@ -39,6 +46,9 @@ struct SiteLayout<Content: Page>: HTMLDocument {
 	}
 
 	var head: some HTML {
+		// A greeting for the people who open “View Source”, as the about page tells that this is how the owner learns. As near the top as the document allows, right after the title, which Elementary writes first.
+		HTMLComment(Self.viewSourceGreeting)
+
 		// First, as an import map must come before any module script. Browsers other than Chrome and Safari only use one import map.
 		if let importMap = publishedScripts.importMap(loading: scripts) {
 			script(.type(.importmap)) {
@@ -132,7 +142,7 @@ struct SiteBody<Content: Page>: HTML {
 				}
 		}
 
-		SiteHeader(variant: page.navigation, background: page.headerBackground)
+		SiteHeader(variant: page.navigation, background: page.headerBackground, parents: page.parents)
 
 		// The layout holds only a reference to the body, so the levels of its render stay small (``SiteKit/AnyHTML``).
 		main(.id(Self.mainID)) {
@@ -142,6 +152,7 @@ struct SiteBody<Content: Page>: HTML {
 		SiteFooter(app: page.feedbackApp, parents: page.parents, pageTitle: page.breadcrumbTitle)
 
 		UnicornEasterEgg()
+		SiteShortcuts()
 		LinkPreview()
 	}
 }
@@ -236,6 +247,9 @@ private struct MetadataHead: HTML {
 		}
 
 		link(.rel("describedby"), .href(Site.llmsPath))
+
+		// Who made the site, as https://humanstxt.org suggests, so tools and curious developers find the file.
+		link(.rel("author"), .href(Site.humansPath))
 
 		// The search of the site, which a browser can add to its address bar (``SiteSearch/openSearchPath``).
 		link(

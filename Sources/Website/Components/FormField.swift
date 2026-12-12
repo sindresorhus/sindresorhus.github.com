@@ -147,7 +147,7 @@ enum FormFieldStyles: String, StyleSet {
 			// The parent state: the label and the message turn red when the control is invalid.
 			Style()
 				.margin(.bottom, .rootEm(1.5))
-				.nested("&:has(:user-invalid)") {
+				.hasDescendant(":user-invalid") {
 					$0
 						.nested(Self.label.selector) {
 							$0.color(.red(600), dark: .red(400))
@@ -244,12 +244,30 @@ struct FilterField: HTML {
 
 extension Style {
 	/**
-	The box around the filter field of a long list, like the apps of the feedback page and the npm packages of the open source page, which stays below the header of the site while the list scrolls (``stickyBelowSiteHeader()``), so a visitor far down the list can change the words without scrolling back. The space above and below the field is in the box, so the rows scroll under it, and not next to the field. A line below it keeps it apart from the rows that scroll under it, like the sticky titles of the sections of the guides (``stickySectionTitle()``). It keeps the field where it would be without it, with the space of 1rem below.
+	The box around the filter field of a long list, like the apps of the feedback page and the npm packages of the open source page, which stays below the header of the site while the list scrolls (``stickyBelowSiteHeader()``), so a visitor far down the list can change the words without scrolling back. The space above and below the field is in the box, so the rows scroll under it, and not next to the field. Below the box, the rows fade out under it, so they are not cut. The fade is as tall as the space below the box, so at rest, it covers no row, and the field has no line below it, as a line would show also before the visitor scrolls. It keeps the field where it would be without it, with the space of 1rem below.
 	*/
 	func stickyFilterField() -> Self {
-		stickyBelowSiteHeader()
+		let spaceBelow = LengthPercentage.rootEm(0.5)
+
+		return stickyBelowSiteHeader()
 			.padding(.vertical, .rootEm(0.5))
-			.margin(top: .rootEm(-0.5), bottom: .rootEm(0.5))
-			.border(.bottom, .separator)
+			.margin(top: .rootEm(-0.5), bottom: .length(spaceBelow))
+			.after {
+				$0
+					.content("")
+					.position(.absolute)
+					.top(.percent(100))
+					.leading(.zero)
+					.trailing(.zero)
+					.frame(height: .length(spaceBelow))
+					.backgroundImage(
+						.linearGradient(
+							.angle(.degrees(180)),
+							Color.pageBackground.at(.percent(0)),
+							Color.transparent.at(.percent(100))
+						)
+					)
+					.allowsHitTesting(false)
+			}
 	}
 }

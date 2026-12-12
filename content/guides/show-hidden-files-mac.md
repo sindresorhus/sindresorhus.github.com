@@ -41,6 +41,6 @@ To hide them again, turn off the setting.
 defaults write com.apple.finder AppleShowAllFiles -bool true && killall Finder
 ```
 
-To hide them again, run the same command with `false` instead of `true`.
+To hide them again, run the same command with `false` instead of `true`. If you only need the Library folder of your account, you can [show that folder alone](guide:show-library-folder-mac#without-an-app).
 
 The keyboard shortcut is enough if you need hidden files sometimes. Use the setting of Supercharge or the command if you often work with them, like with the config files of developer tools.

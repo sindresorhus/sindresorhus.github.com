@@ -32,7 +32,7 @@ QuickTime Player can play the microphone in its recording window:
 @Steps {
 1. Connect your headphones.
 1. Open QuickTime Player, and choose “File › New Audio Recording”.
-1. Drag the volume control in the window to the right to hear the microphone.
+1. Drag the volume control in the window to the right to hear the microphone. <source:https://support.apple.com/guide/quicktime-player/qtpf25d6f827/mac>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/quicktime-player/qtpf25d6f827/mac) Close the window to stop. It works only while the window is open, so it is good for a quick test of the microphone. Recordia monitors from the menu bar while you use other apps, and starts with a keyboard shortcut.
+Close the window to stop. It works only while the window is open, so it is good for a quick test of the microphone. Recordia monitors from the menu bar while you use other apps, and starts with a keyboard shortcut.

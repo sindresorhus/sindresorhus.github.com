@@ -2,6 +2,7 @@
 title: 'How to Maximize a Window on Mac Without Fullscreen'
 description: 'Fill the screen with a window, without fullscreen, with Fn+Control+F or Fill in the green button menu, or with a click on the green button with Supercharge.'
 publicationDate: 2026-11-09
+updateDate: 2026-12-20
 topic: 'windows-apps-and-dock'
 isForWindowsUsers: true
 shortcut: 'Fn+Control+F'
@@ -28,6 +29,6 @@ Hold ++Option++ while you click the green button to go fullscreen. The tweak use
 
 - **Keyboard:** Press ++Fn+Control+F++. To get the previous size back, press ++Fn+Control+R++. <source:https://support.apple.com/guide/mac-help/mchl9674d0b0/mac>
 - **Green button:** Hold the pointer over the green button, and click “Fill” below “Fill & Arrange”. To get the previous size back, ++Option++-click the green button.
-- **Title bar:** In “[System Settings › Desktop & Dock](x-apple.systempreferences:com.apple.Desktop-Settings.extension)”, set “Window title bar double-click action” to “Fill”. Then double-click the title bar of a window.
+- **Title bar:** In “[System Settings › Desktop & Dock](x-apple.systempreferences:com.apple.Desktop-Settings.extension)”, set “Window title bar double-click action” to “Fill”. Then double-click the title bar of a window. <source:https://support.apple.com/guide/mac-help/mchlp1119/mac>
 
-[Apple’s instructions.](https://support.apple.com/guide/mac-help/work-with-app-windows-mchlp2469/mac) These are enough for most people. Supercharge is for when you click the green button by habit and do not want fullscreen.
+These are enough for most people. Supercharge is for when you click the green button by habit and do not want fullscreen.

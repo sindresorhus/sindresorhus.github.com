@@ -3,6 +3,7 @@ title: 'How to Invert a Selection in Finder on Mac'
 description: 'Finder has no command to invert a selection. Select all and deselect files by hand, or use one keyboard shortcut with Supercharge.'
 publicationDate: 2026-11-10
 topic: 'finder-and-desktop'
+isForWindowsUsers: true
 apps: [
 	'supercharge'
 ]

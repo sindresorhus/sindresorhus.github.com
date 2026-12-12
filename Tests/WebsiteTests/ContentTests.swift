@@ -13,6 +13,9 @@ struct ContentTests {
 		("command-line-tool: []", "Unknown key `command-line-tool`. Did you mean `command-line-tools`?"),
 		("command-line-tools: null", "Invalid `command-line-tools`:"),
 		("command-line-tools: []", "The group has 0 projects"),
+		("fun: [{name: 'A', repository: 'o/a', summary: 'A.', outputs: []}, {name: 'B', repository: 'o/b', summary: 'B.', outputs: ['cat']}]", "Each project with `outputs` needs at least one output"),
+		("fun: [{name: 'A', repository: 'o/a', summary: 'A.', outputs: ['cat', '  ']}, {name: 'B', repository: 'o/b', summary: 'B.', outputs: ['cat']}]", "Each project with `outputs` needs at least one output"),
+		("text: [{name: 'A', repository: 'o/a', summary: 'A.', example: {input: 'a', output: 'b'}}, {name: 'B', repository: 'o/b', summary: 'B.'}]", "Only some projects of the group have `example`."),
 	])
 	func `open source group diagnostics retain the authored key and line`(entry: String, reason: String) throws {
 		let directory = try URL.temporaryDirectory(files: ["open-source.soml": "# A catalog\n\(entry)\n"])
@@ -22,6 +25,37 @@ struct ContentTests {
 		let error = try #require(errors.errors.first { $0.reason.hasPrefix(reason) })
 
 		#expect(error.line == 2)
+	}
+
+	@Test
+	func `a single tip unwrapped from its list has no floating command button`() async throws {
+		let app = try await App(body: "@Tips {\n- `example`\n  :: A note.\n}")
+		let html = app.markdown.html.rawValue
+
+		#expect(html.contains("A note."))
+		#expect(!html.contains(#"text="example""#))
+	}
+
+	@Test
+	func `command lists copy a single command before either kind of line break`() async throws {
+		let app = try await App(body: """
+		- `first`\\
+		  :: Use `this`.
+
+		- `second`
+		  :: Use `that`.
+		  - `nested`
+		    :: Another command.
+
+		- `third` or `fourth`
+		  :: Two commands.
+		""")
+		let html = app.markdown.html.rawValue
+
+		#expect(html.contains(#"text="first""#))
+		#expect(html.contains(#"text="second""#))
+		#expect(html.contains(#"text="nested""#))
+		#expect(!html.contains(#"text="third""#))
 	}
 
 	@Test(.temporaryDirectory)
@@ -769,12 +803,18 @@ struct ContentTests {
 
 	@Test
 	func `details and tips directives look like collapsible sections and alerts`() throws {
-		let file = try MarkdownFile(contents: "@Details(summary: \"Why *not*?\") {\n  Because.\n}\n\n@Tips {\n  - One\n}", url: Project.empty.root.appending(path: "content/blog/post.md"))
+		let file = try MarkdownFile(contents: "@Details(summary: \"Why *not*?\") {\n  Because.\n}\n\n@Tips {\n  - One\n  - Two\n}", url: Project.empty.root.appending(path: "content/blog/post.md"))
 		let html = try MarkdownDocument(parsing: file, options: .content(file, project: .empty)).html
 
 		#expect(html.rawValue.contains(#"<details class="\#(ProseStyles.collapsibleSection.className)"><summary class="\#(ProseStyles.collapsibleSummary.className)"><span class="\#(ProseStyles.collapsibleTitle.className)">Why <em>not</em>?</span>"#))
 		#expect(html.rawValue.contains(#"<div class="\#(MarkdownTheme.site.classes(for: .alert(.tip)))" dir="auto"><p class="\#(ProseStyles.alertTitle.className)" dir="auto">"#))
 		#expect(html.rawValue.contains("Tips</p><ul>"))
+
+		let single = MarkdownDocument(parsing: "@Tips {\n- Use *this*.\n}", options: .gallery)
+		#expect(single.html.rawValue.contains("Tip</p><p>Use <em>this</em>.</p>"))
+
+		let described = MarkdownDocument(parsing: "@Tips {\n- One\n  :: A note.\n}", options: .gallery)
+		#expect(described.html.rawValue.contains(#"<span class="\#(ProseStyles.listDescription.className)">A note.</span></p>"#))
 	}
 
 	/**
@@ -924,10 +964,10 @@ struct ContentTests {
 
 	@Test
 	func `a tiny app is a card with its icon, a download button, the source, and the requirement`() throws {
-		let file = try MarkdownFile(contents: "@TinyApp(title: \"Copy URL\", icon: \"/apps/copy-url/icon.png\", download: \"https://example.com/Copy-URL.zip\", source: \"https://github.com/sindresorhus/Copy-URL\", macOS: \"13\") {\n  Copies *URLs*.\n}\n\n@TinyApp(title: \"Safari Private\", download: \"https://example.com/Safari-Private.zip\") {\n  Opens URLs.\n}", url: Project.empty.root.appending(path: "content/pages/tiny-apps.md"))
+		let file = try MarkdownFile(contents: "@TinyApp(title: \"Copy URL\", icon: \"/apps/copy-url/icon.png\", download: \"https://example.com/Copy-URL.zip\", source: \"https://github.com/sindresorhus/Copy-URL\", macOS: \"13\") {\n  Copies *URLs*.\n}\n\n@TinyApp(title: \"Safari Private\", download: \"https://example.com/Safari-Private.ZIP\") {\n  Opens URLs.\n}", url: Project.empty.root.appending(path: "content/pages/tiny-apps.md"))
 		let html = try MarkdownDocument(parsing: file, options: .content(file, project: .empty)).html
 
-		#expect(html.rawValue.contains(#"<section class="\#(TinyAppStyles.root.className)">"#))
+		#expect(html.rawValue.contains("<\(TinyAppCard.tagName) "))
 		#expect(html.rawValue.contains(#"<img src="/apps/copy-url/icon.png" width="128" height="128" alt="""#))
 		#expect(html.rawValue.contains(">Copy URL</h2>"))
 		#expect(html.rawValue.contains("Copies <em>URLs</em>."))
@@ -944,9 +984,14 @@ struct ContentTests {
 		#expect(html.rawValue.components(separatedBy: ">Source Code<").count - 1 == 1)
 
 		// Screen readers hear the name of the app in each link, as the links of the cards would otherwise have the same names.
-		#expect(html.rawValue.contains("> Copy URL</span></a>"))
+		#expect(html.rawValue.contains(">Download<span class=\"visually-hidden\"> Copy URL</span>"))
 		#expect(html.rawValue.contains("> of Copy URL</span></a>"))
-		#expect(html.rawValue.contains("> Safari Private</span></a>"))
+		#expect(html.rawValue.contains(">Download<span class=\"visually-hidden\"> Safari Private</span>"))
+
+		// A zip download has the steps to install the app, which the script shows after the click.
+		#expect(html.rawValue.contains("The Copy URL download started"))
+		#expect(html.rawValue.contains("The Safari Private download started"))
+		#expect(html.rawValue.contains("Move Copy URL to the “Applications” folder."))
 	}
 
 	@Test
@@ -1017,16 +1062,17 @@ struct ContentTests {
 		#expect(freeApp.markdown.headings.map(\.id.rawValue) == ["non-app-store-version", "older-versions"])
 		#expect(freeApp.markdown.html.rawValue.contains(#"<p>A special version for people who cannot use the App Store. It does not update automatically. I will update it here once a year.</p>"#))
 		#expect(freeApp.markdown.html.rawValue.contains(#"<a href="https://example.com/new.zip""#))
-		#expect(freeApp.markdown.html.rawValue.contains(">Download 3.0.0</a>"))
+		#expect(freeApp.markdown.html.rawValue.contains(">Download 3.0.0</span>"))
 		#expect(freeApp.markdown.html.rawValue.contains("Requires macOS 26 or later</span>"))
 		#expect(freeApp.overflowLinks.contains(LabeledLink("Non-App Store Version", destination: .fragment("non-app-store-version"))))
 		let olderVersionsLink = try #require(freeApp.links.first { $0.destination == .fragment("older-versions") })
 		#expect(olderVersionsLink.title == "Older Versions")
 		#expect(olderVersionsLink.accessibilityLabel == "Older Versions of \(freeApp.title)")
 		#expect(freeApp.olderVersions.map(\.macOS) == [.v15, .v10_15])
-		#expect(freeApp.markdown.html.rawValue.contains(#"<li><a href="https://example.com/a.zip?b=1&amp;c=2">2.0.0</a> for macOS 15\#u{00A0}or later</li>"#))
+		// The macOS version first, as the visitor knows it, and the download after it.
+		#expect(freeApp.markdown.html.rawValue.contains(#"<li><span>macOS 15 or later</span><a href="https://example.com/a.zip?b=1&amp;c=2">2.0.0</a></li>"#))
 		#expect(!freeApp.markdown.html.rawValue.contains("These are free for everyone"))
-		#expect(paidApp.markdown.html.rawValue.contains(#"<li><a href="https://example.com/old.zip">1.10</a> for macOS 10.15</li>"#))
+		#expect(paidApp.markdown.html.rawValue.contains(#"<li><span>macOS 10.15</span><a href="https://example.com/old.zip">1.10</a></li>"#))
 		#expect(paidApp.markdown.html.rawValue.contains("<p>These are free for everyone, but they will not run on newer macOS versions.</p>"))
 
 		// How to install the zip files, below the list, like on the download cards.
@@ -1124,11 +1170,11 @@ struct ContentTests {
 	}
 
 	@Test(.temporaryDirectory, arguments: ["test.md", "test/index.md"])
-	func `a guide heading uses the placeholder for an app without an icon`(appFile: String) throws {
+	func `a guide heading uses the placeholder for an app without an icon`(appFile: String) async throws {
 		let project = try Project.testSite(files: ["content/apps/\(appFile)": App.testMarkdown(title: "Test")])
-		var options = MarkdownDocument.Options.site
-		options.addAppHeadingIcons(project: project, iconCopies: [:], apps: ["test"])
-		let html = MarkdownDocument(parsing: "## With Test", options: options).html.rawValue
+		let body = Guide.testBody.replacing("@Steps", with: "## With Test\n\n@Steps")
+		let guide = try await Guide(markdown: Guide.testMarkdown(body: body), project: project)
+		let html = guide.markdown.html.rawValue
 		#expect(html.contains(#"src="\#(App.placeholderIconPath)""#))
 		#expect(!html.contains(#"src="/test/icon.png""#))
 	}
@@ -1601,6 +1647,17 @@ struct ContentTests {
 			try await Guide(markdown: Guide.testMarkdown(frontmatter: "shortcut: ' '").replacing("How to Test", with: "How to Test on Mac"), slug: "how-to-test")
 		}
 		#expect(blank.errors.map(\.line) == [7])
+	}
+
+	@Test
+	func `a guide cannot show both a keyboard shortcut and a command above its answer`() async throws {
+		let markdown = Guide.testMarkdown(frontmatter: "shortcut: 'Command+K'\ncommand: 'echo test'").replacing("How to Test", with: "How to Test on Mac")
+		let errors = try await #require(throws: ContentErrors.self) {
+			try await Guide(markdown: markdown)
+		}
+
+		#expect(errors.errors.map(\.line) == [8])
+		#expect(errors.errors.first?.reason.contains("a `shortcut` or a `command`") == true)
 	}
 
 	@Test
@@ -2819,10 +2876,10 @@ struct ContentTests {
 	func `the trial of an app page shows the requirement, how to install it, and Setapp`() async throws {
 		let app = try await App(frontmatter: "isPaid: true\nsetappID: 1\ntrial: {url: 'https://example.com/App-trial.zip', macOS: '26.4'}", body: "The app.\n")
 
-		#expect(app.markdown.html.rawValue.contains("Download Free Trial</a>"))
+		#expect(app.markdown.html.rawValue.contains(">Download Free Trial</span>"))
 		#expect(app.markdown.html.rawValue.contains("Requires macOS 26.4 or later</span>"))
 		#expect(app.markdown.html.rawValue.contains("Download the zip file to the Downloads folder, <span class=\"prose-hyphenated-word\">double-click</span> it to unzip, and then move the app to the “Applications” folder.</p>"))
-		#expect(app.markdown.html.rawValue.contains(#"<p>You can also <a href="https://go.setapp.com/stp181?refAppID=1&amp;utm_medium=vendor_program&amp;utm_content=button">try it on Setapp</a> for 7 days for free.</p>"#))
+		#expect(app.markdown.html.rawValue.contains(#"<p>You can also <a href="https://go.setapp.com/stp181?refAppID=1&amp;utm_medium=vendor_program&amp;utm_content=button">try it free for 7 days on Setapp</a>.</p>"#))
 	}
 
 	/**
@@ -2918,24 +2975,30 @@ struct ContentTests {
 		// A trial before the app is on the App Store has nothing to buy yet.
 		let testFlightAppWithoutStore = try await App(frontmatter: "isPaid: true\ntrial: {url: 'https://testflight.apple.com/join/example'}", body: "The app.\n")
 
-		#expect(appStoreApp.markdown.html.rawValue.contains(#"<p>The trial of the macOS app is fully functional. The only limitation is a reminder to buy the app every 12\#u{00A0}hours, and no automatic updates. All data and settings carry over if you buy it on the <a href="https://apps.apple.com/app/id123">App Store</a>. Move the trial to the Trash before you install the app you bought.</p>"#))
-		#expect(gumroadApp.markdown.html.rawValue.contains(#"<p>The trial is fully functional. The only limitation is a reminder to buy the app every 12\#u{00A0}hours, and no automatic updates. All data and settings carry over if you <a href="https://sindresorhus.gumroad.com/l/test?wanted=true">buy it</a>. Move the trial to the Trash before you install the app you bought.</p>"#))
-		#expect(testFlightApp.markdown.html.rawValue.contains("free for 14\u{00A0}days with TestFlight."))
-		#expect(testFlightApp.markdown.html.rawValue.contains("Simply purchase it from the App Store after the trial"))
+		#expect(appStoreApp.markdown.html.rawValue.contains("The trial of the macOS app has these limits:</p>"))
+		#expect(gumroadApp.markdown.html.rawValue.contains("The trial has these limits:</p>"))
+		#expect(gumroadApp.markdown.html.rawValue.contains("A reminder to buy the app every 12\u{00A0}hours"))
+		#expect(gumroadApp.markdown.html.rawValue.contains("No automatic updates"))
+		#expect(appStoreApp.markdown.html.rawValue.contains(#"<p>All data and settings carry over if you buy it on the <a href="https://apps.apple.com/app/id123">App Store</a>. Move the trial to the Trash before you install the app you bought.</p>"#))
+		#expect(gumroadApp.markdown.html.rawValue.contains(#"<p>All data and settings carry over if you <a href="https://sindresorhus.gumroad.com/l/test?wanted=true">buy it</a>. Move the trial to the Trash before you install the app you bought.</p>"#))
+		#expect(testFlightApp.markdown.html.rawValue.contains("The TestFlight version is the full app for 14\u{00A0}days, without limits."))
+		#expect(testFlightApp.markdown.html.rawValue.contains("after the trial, buy it on the App Store."))
 		#expect(testFlightApp.markdown.html.rawValue.contains("Try on TestFlight</a>"))
 		#expect(!testFlightApp.markdown.html.rawValue.contains("Requires macOS"))
-		#expect(testFlightAppWithoutStore.markdown.html.rawValue.contains("No auto-charges or commitment."))
-		#expect(!testFlightAppWithoutStore.markdown.html.rawValue.contains("purchase it from the App Store"))
+		#expect(testFlightAppWithoutStore.markdown.html.rawValue.contains("Nothing is charged.</p>"))
+		#expect(!testFlightAppWithoutStore.markdown.html.rawValue.contains("buy it on the App Store"))
 	}
 
 	@Test
-	func `a trial with limitations names them instead of promising one limitation`() async throws {
-		let app = try await App(frontmatter: "isPaid: true\ngumroad: {id: 'test', price: 6}\ntrial: {url: 'https://example.com/App-trial.zip', limitations: 'The inspector works 4 times.'}", body: "The app.\n")
+	func `a trial with limitations lists them after the limits of every trial`() async throws {
+		let app = try await App(frontmatter: "isPaid: true\ngumroad: {id: 'test', price: 6}\ntrial: {url: 'https://example.com/App-trial.zip', limitations: 'The inspector works 4 times'}", body: "The app.\n")
 
-		#expect(app.markdown.html.rawValue.contains(#"<p>The trial has a reminder to buy the app every 12\#u{00A0}hours, and no automatic updates. The inspector works 4\#u{00A0}times. All data and settings carry over if you <a href="https://sindresorhus.gumroad.com/l/test?wanted=true">buy it</a>. Move the trial to the Trash before you install the app you bought.</p>"#))
-		#expect(!app.markdown.html.rawValue.contains("The only limitation"))
+		#expect(app.markdown.html.rawValue.contains(#"The trial has these limits:</p>"#))
+		#expect(app.markdown.html.rawValue.contains(#"No automatic updates"#))
+		#expect(app.markdown.html.rawValue.contains(#"The inspector works 4\#u{00A0}times<"#))
+		#expect(app.markdown.html.rawValue.contains(#"<p>All data and settings carry over if you <a href="https://sindresorhus.gumroad.com/l/test?wanted=true">buy it</a>. Move the trial to the Trash before you install the app you bought.</p>"#))
 
-		let errors = await loadingErrors(frontmatter: "isPaid: true\nappStoreID: 123\ntrial: {url: 'https://testflight.apple.com/join/example', limitations: 'The inspector works 4 times.'}", body: "The app.\n")
+		let errors = await loadingErrors(frontmatter: "isPaid: true\nappStoreID: 123\ntrial: {url: 'https://testflight.apple.com/join/example', limitations: 'The inspector works 4 times'}", body: "The app.\n")
 		#expect(errors.map { "\($0.line?.rawValue ?? 0): \($0.reason)" } == ["8: `trial.limitations` is only for a trial that is not on TestFlight, as a TestFlight trial is the full app."])
 	}
 
@@ -2974,7 +3037,7 @@ struct ContentTests {
 		let info = try AppStoreInfo(json: #"{"trackId": 123, "fileSizeBytes": "\#(bytes)"}"#)
 		let html = AppFacts(listing: AppListing(app: app, appStoreInfo: info), buildDate: .now).render()
 
-		#expect(html.contains(">\(expected)</dd>"))
+		#expect(html.contains(">\(expected)</span></dd>"))
 	}
 
 	@Test
@@ -2983,7 +3046,7 @@ struct ContentTests {
 		let info = try AppStoreInfo(json: #"{"trackId": 123, "price": 0, "currency": "USD", "currentVersionReleaseDate": "2026-09-10T22:21:32Z", "primaryGenreName": "Productivity"}"#)
 		let html = AppFacts(listing: AppListing(app: app, appStoreInfo: info), buildDate: .now).render()
 
-		for fact in ["<dt class=\"app-facts-label\">Requires</dt>", "macOS or iOS 26 or later", "Productivity", "July 2019", #"<a href="/test/privacy-policy" class="app-facts-link">No data collected</a>"#, "<dt class=\"app-facts-label\">Updated</dt>", #"<dd class="app-facts-value">September 2026</dd>"#] {
+		for fact in ["<dt class=\"app-facts-label\">Requires</dt>", "macOS or iOS 26 or later", "Productivity", "July 2019", #"<a href="/test/privacy-policy" class="app-facts-link">No data collected</a>"#, "<dt class=\"app-facts-label\">Updated</dt>", "September 2026</span></dd>"] {
 			#expect(html.contains(fact), "\(fact)")
 		}
 
@@ -3178,6 +3241,22 @@ struct ContentTests {
 		let publicationDay = try #require(SOML.Date("2026-10-28"))
 		#expect(schema.datePublished == publicationDay)
 		#expect(schema.dateModified == publicationDay)
+	}
+
+	/**
+	The page shows the version and its date, which change without a commit, so the sitemap must have the later date.
+	*/
+	@Test
+	func `the sitemap date of an app page includes the release of its current version`() async throws {
+		let app = try await App(publicationDate: "2026-10-28", frontmatter: "appStoreID: 123")
+		let info = try AppStoreInfo(json: #"{"trackId": 123, "price": 0, "currency": "USD", "currentVersionReleaseDate": "2026-12-13T16:57:13Z"}"#)
+
+		func lastModified(_ appData: SiteContent.AppData) -> SOML.Date? {
+			AppPage(app: app, content: SiteContent.test(apps: [app], appData: appData)).sitemapEntry.lastModified
+		}
+
+		#expect(lastModified(SiteContent.AppData(appStoreInfo: [123: info])) == SOML.Date("2026-12-13"))
+		#expect(lastModified(SiteContent.AppData()) == app.lastModified)
 	}
 
 	/**

@@ -39,6 +39,9 @@ Unlike just checking if Wi-Fi is connected, the app verifies actual internet con
 
 The app can also show a red border around the screen while you are offline, keep a history of the status changes that you can export as CSV, and run a shortcut when the status changes. In the Shortcuts app, it has the actions “Is Online”, “Get Enabled State”, and “Set Enabled State”.
 
+> [!NOTE] Good to know before you buy
+> The history is lost when the app quits. To keep it, export it as CSV first. <section:can-you-make-the-history-persistent>
+
 ## Tips
 
 ### Connect to other Wi-Fi when status is offline

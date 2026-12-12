@@ -84,7 +84,7 @@ Go to “[System Settings › General › Language & Region](x-apple.systemprefe
 <!-- @faq.keywords home lock screen -->
 <!-- @faq.first -->
 
-The iOS widget system is quite buggy and can fail a lot. This is not a problem with the app and is out of my control. See [how to fix a widget that does not show up](/apps/faq#widget-not-showing).
+Open the app once, then check the widget again. If it still doesn’t load, try [these troubleshooting steps](/apps/faq#widget-not-showing).
 
 ### Can you make the widget background transparent? {#widget-transparent-background}
 

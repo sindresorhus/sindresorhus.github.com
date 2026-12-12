@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import {hoursMinutesAndSeconds} from '../../public/scripts/geocities-time.js';
 
 const source = fs.readFileSync(new URL('../../Sources/Website/Pages/1999/Scripts/WindowsTerminal.js', import.meta.url), 'utf8');
 const downloads = source.slice(source.indexOf('function pickProtocol(file)'), source.indexOf('function whoIsOnline()'));
@@ -12,6 +13,7 @@ for (const [key, name] of [['Z', 'Zmodem'], ['X', 'Xmodem'], ['K', 'Kermit']]) {
 		let menu;
 		let progress;
 		const pickProtocol = vm.runInNewContext(`let mode; let liveTimer; ${downloads}\npickProtocol`, {
+			hoursMinutesAndSeconds,
 			println: line => lines.push(line),
 			printLive: () => (progress = {}),
 			scrollToEnd() {},
@@ -30,5 +32,6 @@ for (const [key, name] of [['Z', 'Zmodem'], ['X', 'Xmodem'], ['K', 'Kermit']]) {
 		choice.action();
 		assert.ok(lines.includes(`|11${name.toUpperCase()}: sending |15WAFFLES.TXT|11 (2400 bytes)`));
 		assert.match(progress.textContent, /0\.0%/);
+		assert.match(progress.textContent, /ETA 0:00:11$/);
 	});
 }

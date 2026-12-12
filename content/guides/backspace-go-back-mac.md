@@ -26,8 +26,8 @@ The Finder setting cannot be on together with the setting that [moves files to t
 
 ## Without an app
 
-- **Keyboard:** Press ++Command+[++ to go back, and ++Command+]++ to go forward. This works in Safari, in Finder, and in most browsers.
+- **Keyboard:** Press ++Command+[++ to go back, and ++Command+]++ to go forward. This works in Safari, in Finder, and in most browsers. <source:https://support.apple.com/102650>
 - **Trackpad:** In Safari, swipe left or right with two fingers.
 - **Toolbar:** Click the back and forward buttons.
 
-[Apple’s keyboard shortcuts.](https://support.apple.com/102650) ++Command+[++ is the way of the Mac, and it is good to learn. Supercharge is for when your fingers expect ++⌫++, like when you also use Windows. To go to the folder above the current folder, not back, see [how to go up one folder in Finder](guide:go-up-folder-finder-mac).
+++Command+[++ is the way of the Mac, and it is good to learn. Supercharge is for when your fingers expect ++⌫++, like when you also use Windows. To go to the folder above the current folder, not back, see [how to go up one folder in Finder](guide:go-up-folder-finder-mac).

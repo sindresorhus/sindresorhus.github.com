@@ -1,5 +1,5 @@
 // 3D Pinball for Windows, Space Cadet, on the desktop of the 1999 page: a table in space with a plunger, two flippers, three attack bumpers, slingshots, the re-entry lanes, drop targets, a launch ramp, and a hyperspace hole. Missions promote the player from Cadet to Fleet Admiral, like in Space Cadet. The ball moves in small fixed steps, many for each frame, so it never goes through a flipper or a wall. The table runs only while its window is open, on the screen, and the tab is visible.
-import GeoCitiesElement, {clamp, playTone} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {clamp, playTone, setText, hasModifier} from '/scripts/geocities-element.js';
 
 const formatScore = number => number.toLocaleString('en-US');
 
@@ -144,13 +144,6 @@ const missions = [
 	{name: 'Doomsday Machine', task: 'Shoot the ball into the hyperspace hole', event: 'hole', goal: 3},
 ];
 
-// The panel is shown every frame, so it only writes the texts that changed.
-const setText = (element, text) => {
-	if (element.textContent !== text) {
-		element.textContent = text;
-	}
-};
-
 // The collisions. Each pushes the ball out of what it hit, and bounces it off with the speed of the surface, like the flippers that move.
 const closestOnSegment = (point, a, b) => {
 	const dx = b.x - a.x;
@@ -275,7 +268,7 @@ class GeoCitiesWindowsPinball extends GeoCitiesElement {
 		const isTableFocused = event => event.target === canvas || event.target === appWindow;
 
 		this.on(appWindow, 'keydown', event => {
-			if (!isTableFocused(event) || event.ctrlKey || event.altKey || event.metaKey) {
+			if (!isTableFocused(event) || hasModifier(event)) {
 				return;
 			}
 

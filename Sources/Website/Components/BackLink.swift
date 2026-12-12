@@ -67,7 +67,7 @@ struct BackLinkRow<Accessory: HTML>: HTML {
 			accessory
 		}
 		// One line high, so an accessory, like the larger RSS feed button, does not move the back link down, and the back link is at the same place on all the pages of an app.
-		// On phones, the accessory goes below the back link when the two do not fit on one line, like a long app name and the date of a guide. The back link can wrap when it is wider than the row, like with enlarged text. The row is then taller, and also a little taller with the RSS feed button.
+		// On phones, the accessory goes below the back link when the two do not fit on one line, like with a long app name. The back link can wrap when it is wider than the row, like with enlarged text. The row is then taller, and also a little taller with the RSS feed button.
 		.style {
 			$0
 				.hstack(alignment: .center, justification: .spaceBetween)

@@ -27,14 +27,18 @@ pressQuotes: [
 ]
 ---
 
-Build one fast, personal menu for everything you open often, like your project folders, your work apps, a few websites, and the shortcuts and scripts you run every day.
+Build one fast, personal menu for everything you open often, including project folders, work apps, websites, and the shortcuts and scripts you run every day.
 
 @Feature(title: "Arranged your way") {
 Add files, folders, apps, links, shortcuts, and scripts from anywhere, and arrange them in sections and nested submenus, or show apps as icons, like a small Dock. Show groups only in the apps they are for, or only while you hold Option, and turn a group into a workspace that opens its files, folders, apps, and links with one click. Open the menu from the menu bar, or at the pointer with a keyboard shortcut. [Drag items into the organizer](#tips) to fill the menu in a minute. <guide:add-apps-to-menu-bar-mac>
+
+![The organizer of Super Menu with folders, files, apps, and groups, and its “Add” menu](screenshot2.jpg)
 }
 
 @Feature(title: "Browse folders without opening Finder") {
 Hover over a folder to browse it, and preview files with Quick Look right in the menu. Give each folder its own [sorting, filter, and item limit](#folder-settings), make smart folders, like all the PDFs in your Documents, or show a [Finder Saved Search](#saved-searches). Paste copied files into a folder, and eject drives.
+
+![Super Menu, with the files of the “Projects” folder in a submenu](screenshot1.jpg)
 }
 
 @Feature(title: "Your shortcuts, scripts, and recent files too") {
@@ -43,7 +47,7 @@ Run shortcuts and [scripts](#scripts), or add a Shortcuts folder that stays in s
 
 ## User Guide {#guide}
 
-To open the organizer, choose “Manage Menu” from the `…` submenu, or press ++Shift+Command+,++ while the menu is open. Use the Add button in the toolbar to add an item, a group, or a separator, or [drag items into the organizer](#tips).
+To open the organizer, choose “Manage Menu” from the `…` submenu, or press ++Shift+Command+,++ while the menu is open. Use the Add button in the toolbar to add an item, a group, or a separator, or [drag items into the organizer](#tips). With the organizer list focused, press ++Shift+Command+N++ to add a group or ++Command+L++ to add a link.
 
 Drag rows to reorder them. Create groups for related items, and show each group as a section of the menu or as a submenu. A group of only apps can show them as icons, like a small Dock.
 
@@ -91,19 +95,19 @@ Hold ++Option++ in a submenu to show more actions:
 
 Each folder has its own browsing settings:
 
-- **File icon size:** Small, medium, or large
-- **Sort order:** Name, date added, modified, created, last opened, or accessed, kind, tags, or size
-- **Sort direction:** Ascending or descending
-- **Layout:** Hierarchy, or Flattened to show the items of subfolders in one list, up to 5 levels deep
-- **Show:** Files and folders, files only, or folders only
-- **Details:** Show the date or size of each item below its name
-- **Show hidden items:** Include hidden files
-- **Browse package contents:** Treat app and document packages as folders
-- **Keep folders on top:** Show folders before files
+- **File icon size:** Small, medium, or large.
+- **Sort order:** Name, date added, modified, created, last opened, or accessed, kind, tags, or size.
+- **Sort direction:** Ascending or descending.
+- **Layout:** Hierarchy, or Flattened to show the items of subfolders in one list, up to 5 levels deep.
+- **Show:** Files and folders, files only, or folders only.
+- **Details:** Show the date or size of each item below its name.
+- **Show hidden items:** Include hidden files.
+- **Browse package contents:** Treat app and document packages as folders.
+- **Keep folders on top:** Show folders before files.
 - **Browse folder contents:** Show folders as submenus. Turn this off to only open folders directly.
-- **Show file preview:** Show a Quick Look preview in file submenus
+- **Show file preview:** Show a Quick Look preview in file submenus.
 - **Run scripts when clicked:** Run scripts in the folder and its subfolders. Other files open normally. This is enabled by the “Script Folder…” preset.
-- **Item limit:** The maximum number of items to show. Use a low limit for very large folders. The last row then shows how many more there are.
+- **Item limit:** Choose how many items the menu shows, up to 5,000. Use a lower limit for faster opening. If the item limit leaves entries out, “More in Finder” opens the folder.
 - **Hide when empty:** Leave the folder out of the menu while it lists nothing. For example, Downloads with the filter “Added Within 1 day” shows only when you downloaded something today.
 - **Filter:** Show only the items that match a name, extension, kind, Finder tag, date, or size. In Hierarchy, the filter applies only to files, so you can still open the folders. Choose “Kind Is” and “Script” to list script files without other files.
 
@@ -132,7 +136,7 @@ Add Clipboard to show what you copied, like “3 Files”, a link, an image, or 
 - **Keyboard shortcut:** Open the menu from anywhere, at its menu bar icon or at the pointer. Then use the arrow keys and Return.
 - **Max menu width:** Make the menu wider, so long names are not cut off.
 - **Text size:** Make the text in the menu larger.
-- **Menu bar icon:** Choose from a set of icons.
+- **Menu bar icon:** Choose from a set of icons, or choose “Custom…” to use your own image.
 - **Launch at login**
 
 ### Privacy {#privacy}
@@ -156,6 +160,7 @@ The fastest way to fill your menu is to drag items into the organizer, many at o
 - To add a web link, copy it and choose “Add Copied Link” in the `…` submenu. You can also use the “Add to Super Menu” action in Shortcuts, for example from the Share menu in Safari.
 - The “Add” menu has presets: “Latest Downloads”, “Recent Screenshots”, “Apps”, like the Applications stack in the Dock, and “Volumes”, which lists your drives and ends with “Eject All”, to eject all of them before you unplug your Mac from a dock.
 - Use a group as a workspace for a project, like a “Client A” group with the project folder, the app you work in, the Figma file, and the issue tracker. Open all of it at once with “Open All” (hold ++Option++ in the submenu of the group), or [with one click on the group](#open-group-on-click).
+- For a retro look, use the classic rainbow Apple logo as the menu bar icon. Download a PNG of it from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Apple_Computer_Logo_rainbow.svg) (choose a size below the image), choose “Custom…” in the “Menu bar icon” setting, and turn off “Template image”.
 }
 
 ### Links {#links}
@@ -176,37 +181,61 @@ Many apps have a URL scheme like this. Look in the documentation of the app.
 
 Add a placeholder to a link, or to an argument of a [script](#scripts), to insert a value when the link opens or the script runs:
 
-- `{clipboard}`: The copied text
-- `{clipboard url}`, `{clipboard email}`, `{clipboard address}`, `{clipboard phone}`, `{clipboard date}`: The first web address, email address, street address, phone number, or date in the copied text, like “next Friday at 3 pm”
-- `{clipboard path}`: The path of a copied file, or a copied path
-- `{clipboard paths}`: The paths of all copied files, one per line. Use `{clipboard paths | each}` in a script argument to run it once per copied file. More than 50 lines runs nothing. This line-based format does not preserve paths containing line breaks or leading or trailing whitespace.
-- `{clipboard text-in-image}`, `{clipboard qr}`: The text in a copied image, like a screenshot, or what a QR code in it contains
-- `{input}`: Text you enter when you open the link, like a search query. Use `{input multiline}` for several lines, and `{input password}` for hidden text, like a token, which is not stored. With `| shortcut`, it is in a temporary file while the shortcut runs.
-- `{input date}`, `{input datetime}`, `{input number}`, `{input file}`: A date, a date and time, a whole number, or a file or folder that you choose
-- `{date}`, `{time}`, `{datetime}`: Today’s date (2026-10-18), the time (14:05), or both with the time zone
-- `{day}`, `{weekday}`, `{month}`, `{year}`, `{week}`: Parts of today’s date, like Monday for `{weekday}`. `{week}` is the ISO week, so `{year}-W{week}` can be wrong for a few days around 1 January.
-- `{timestamp}`: The Unix time in seconds, or `{timestamp milliseconds}`
-- `{uuid}`, `{random}`: A new unique ID, or a random number from 1 to 100
-- `{app}`, `{app-id}`, `{app-version}`: The name, bundle identifier, or version of the app you were in
-- `{os-version}`, `{mac-model}`: The version of macOS and the model of your Mac
+- `{clipboard}`
+	:: The copied text.
+- `{clipboard url}`, `{clipboard email}`, `{clipboard address}`, `{clipboard phone}`, `{clipboard date}`
+	:: The first web address, email address, street address, phone number, or date in the copied text, like “next Friday at 3 pm”.
+- `{clipboard path}`
+	:: The path of a copied file, or a copied path.
+- `{clipboard paths}`
+	:: The paths of all copied files, one per line. Use `{clipboard paths | each}` in a script argument to run it once per copied file. More than 50 lines runs nothing. This line-based format does not preserve paths containing line breaks or leading or trailing whitespace.
+- `{clipboard text-in-image}`, `{clipboard qr}`
+	:: The text in a copied image, like a screenshot, or what a QR code in it contains.
+- `{input}`
+	:: Text you enter when you open the link, like a search query. Use `{input multiline}` for several lines, and `{input password}` for hidden text, like a token, which is not stored. With `| shortcut`, it is in a temporary file while the shortcut runs.
+- `{input date}`, `{input datetime}`, `{input number}`, `{input file}`
+	:: A date, a date and time, a whole number, or a file or folder that you choose.
+- `{date}`, `{time}`, `{datetime}`
+	:: Today’s date (2026-10-18), the time (14:05), or both with the time zone.
+- `{day}`, `{weekday}`, `{month}`, `{year}`, `{week}`
+	:: Parts of today’s date, like Monday for `{weekday}`. `{week}` is the ISO week, so `{year}-W{week}` can be wrong for a few days around 1 January.
+- `{timestamp}`
+	:: The Unix time in seconds, or `{timestamp milliseconds}`.
+- `{uuid}`, `{random}`
+	:: A new unique ID, or a random number from 1 to 100.
+- `{app}`, `{app-id}`, `{app-version}`
+	:: The name, bundle identifier, or version of the app you were in.
+- `{os-version}`, `{mac-model}`
+	:: The version of macOS and the model of your Mac.
 
 @Details(summary: "Options") {
 Dates and times, also `{clipboard date}` and `{input date}`:
 
-- `format="d MMMM"`: Your own [format](https://www.unicode.org/reports/tr35/tr35-dates.html#Date_Field_Symbol_Table), like 18 October
-- `style="long"`: The format of your region, in the style `short`, `medium`, `long`, or `full`
-- `time-zone="UTC"`: Another time zone, like `America/New_York`
-- `locale="en"`: The language of names, like months and weekdays
-- `offset="+7d"`: Move the date by minutes (`m`), hours (`h`), days (`d`), weeks (`w`), months (`M`), or years (`y`), like `-1d` for yesterday
-- `start="month"`: The start of the `day`, `week`, `month`, or `year`, before the offset, so `start="month" offset="-1d"` is the last day of the previous month
+- `format="d MMMM"`
+	:: Your own [format](https://www.unicode.org/reports/tr35/tr35-dates.html#Date_Field_Symbol_Table), like 18 October
+- `style="long"`
+	:: The format of your region, in the style `short`, `medium`, `long`, or `full`
+- `time-zone="UTC"`
+	:: Another time zone, like `America/New_York`
+- `locale="en"`
+	:: The language of names, like months and weekdays
+- `offset="+7d"`
+	:: Move the date by minutes (`m`), hours (`h`), days (`d`), weeks (`w`), months (`M`), or years (`y`), like `-1d` for yesterday
+- `start="month"`
+	:: The start of the `day`, `week`, `month`, or `year`, before the offset, so `start="month" offset="-1d"` is the last day of the previous month
 
 `{input}`:
 
-- `name="To"`: A label, so a link can ask for several things at once. Inputs with the same name and style reuse one answer; text and multiline text share a style. Two unnamed `{input}` placeholders also reuse one answer.
-- `options="en, de, ja"`: Choices, shown as a pop-up menu. The first choice is selected unless `| default` names another value.
-- `labels="English, German, Japanese"`: Optional display labels for those choices. For example, `{input name="Language" options="en,de,ja" labels="English,German,Japanese"}` shows the language names and returns `en`, `de`, or `ja`. The lists must have equal numbers of entries and the values must be unique. Entries are trimmed, empty entries are left out, and commas separate entries, so an entry cannot contain a comma. A default names the returned value, like `| default "de"`, not its label. An invalid mapping or default stops the link or script before it asks for input.
-- `required`: Require a value, like `{input name="Project" required}`. The confirmation button stays disabled while a required field is empty or only whitespace. Inputs are optional by default. A prefilled default counts, but clearing the field blocks submission. Required checks the entered value before modifiers run; a later modifier can still make it empty. If any occurrence of a shared input is required, its field is required. This also applies to number, multiline, and password fields. A dropdown’s initial selection counts; dates and chosen files already supply values. Cancel always remains available.
-- `hint="123"`: Gray example text in the empty field
+- `name="To"`
+	:: A label, so a link can ask for several things at once. Inputs with the same name and style reuse one answer; text and multiline text share a style. Two unnamed `{input}` placeholders also reuse one answer.
+- `options="en, de, ja"`
+	:: Choices, shown as a pop-up menu. The first choice is selected unless `| default` names another value.
+- `labels="English, German, Japanese"`
+	:: Optional display labels for those choices. For example, `{input name="Language" options="en,de,ja" labels="English,German,Japanese"}` shows the language names and returns `en`, `de`, or `ja`. The lists must have equal numbers of entries and the values must be unique. Entries are trimmed, empty entries are left out, and commas separate entries, so an entry cannot contain a comma. A default names the returned value, like `| default "de"`, not its label. An invalid mapping or default stops the link or script before it asks for input.
+- `required`
+	:: Require a value, like `{input name="Project" required}`. The confirmation button stays disabled while a required field is empty or only whitespace. Inputs are optional by default. A prefilled default counts, but clearing the field blocks submission. Required checks the entered value before modifiers run; a later modifier can still make it empty. If any occurrence of a shared input is required, its field is required. This also applies to number, multiline, and password fields. A dropdown’s initial selection counts; dates and chosen files already supply values. Cancel always remains available.
+- `hint="123"`
+	:: Gray example text in the empty field.
 
 `{random}`: `min=1 max=6` for the range, or `options="Run, Bike, Swim"` to pick one of them.
 }
@@ -214,26 +243,46 @@ Dates and times, also `{clipboard date}` and `{input date}`:
 @Details(summary: "Modifiers") {
 Add modifiers after `|` to change the value, like `{input | slug | raw}`. They apply in order. Arguments go in quotes or as one word, like `| replace "-" " "` or `| truncate 80`, and can use `\n`, `\t`, and `\"`.
 
-- `| default "none"`: The text to use when the value is empty. For `{input}`, it fills in the field, except `{input date}` and `{input datetime}`, which start at today.
-- `| edit`: Change the value in a dialog before the link opens
-- `| choose`: Pick one line of the value in a pop-up menu
-- `| each`: Open the link once for each line of the value. Put `| shortcut` and `| edit` before it, as they run once. A value with more than 50 lines opens nothing. Only the first `| each` in a link counts.
-- `| shortcut "Translate"`: Run a shortcut on the value and use its output, like a translation or a summary. It runs after the dialog for `{input}`, so put `| edit` and `| choose` before it. A `| match` after it does not hide the link, and gives an empty value when it finds nothing.
-- `| match "#(\d+)"`, `| match-all "…"`: The first part, or all the parts, one on each line, that match a [regular expression](https://developer.apple.com/documentation/foundation/nsregularexpression), or its first group
-- `| replace-match "(\w+), (\w+)" "$2 $1"`: Replace each match of a regular expression, where `$1` is its first group
-- `| replace "a" "b"`: Replace each `a` with `b`. Use `""` to remove it.
-- `| json-value "repository.full_name"`: A value in copied JSON. Use `items.0.id` for a position in a list.
-- `| lowercase`, `| uppercase`, `| capitalize-words`, `| capitalize`: Change the case
-- `| slug`, `| camel-case`, `| snake-case`, `| safe-filename`: Make a URL slug (`my-new-note`), a name (`myNewNote`, `my_new_note`), or a safe file name
-- `| truncate 80`, `| truncate-words 8`: At most 80 characters, or 8 words
-- `| unwrap`: Join the lines of each paragraph, like in text copied from a PDF
-- `| first-line`, `| after-first-line`, `| line 2`: The first line, the text after it, or the second line. `| line -1` is the last line.
-- `| join-lines ","`, `| unique-lines`, `| sort-lines`: Join the lines, remove duplicate lines, or sort them
-- `| digits`, `| add 1`: Only the digits, or a whole number plus 1
-- `| url-host`, `| url-path`, `| url-parameter "v"`, `| url-decode`: The host, path, or a query parameter of a URL, or decode percent-encoded text
-- `| filename`, `| stem`, `| extension`, `| parent`: The file name, the name without the extension, the extension, or the folder of a path or URL
-- `| json-escape`, `| base64-encode`, `| sha256`: Encode or hash the text
-- `| raw`: Insert the value without encoding `/`, `?`, `&`, and the like, so it can change the link, like a copied `owner/repo` in a path. Otherwise, the value is encoded.
+- `| default "none"`
+	:: The text to use when the value is empty. For `{input}`, it fills in the field, except `{input date}` and `{input datetime}`, which start at today.
+- `| edit`
+	:: Change the value in a dialog before the link opens.
+- `| choose`
+	:: Pick one line of the value in a pop-up menu.
+- `| each`
+	:: Open the link once for each line of the value. Put `| shortcut` and `| edit` before it, as they run once. A value with more than 50 lines opens nothing. Only the first `| each` in a link counts.
+- `| shortcut "Translate"`
+	:: Run a shortcut on the value and use its output, like a translation or a summary. It runs after the dialog for `{input}`, so put `| edit` and `| choose` before it. A `| match` after it does not hide the link, and gives an empty value when it finds nothing.
+- `| match "#(\d+)"`, `| match-all "…"`
+	:: The first part, or all the parts, one on each line, that match a [regular expression](https://developer.apple.com/documentation/foundation/nsregularexpression), or its first group.
+- `| replace-match "(\w+), (\w+)" "$2 $1"`
+	:: Replace each match of a regular expression, where `$1` is its first group.
+- `| replace "a" "b"`
+	:: Replace each `a` with `b`. Use `""` to remove it.
+- `| json-value "repository.full_name"`
+	:: A value in copied JSON. Use `items.0.id` for a position in a list.
+- `| lowercase`, `| uppercase`, `| capitalize-words`, `| capitalize`
+	:: Change the case.
+- `| slug`, `| camel-case`, `| snake-case`, `| safe-filename`
+	:: Make a URL slug (`my-new-note`), a name (`myNewNote`, `my_new_note`), or a safe file name.
+- `| truncate 80`, `| truncate-words 8`
+	:: At most 80 characters, or 8 words.
+- `| unwrap`
+	:: Join the lines of each paragraph, like in text copied from a PDF.
+- `| first-line`, `| after-first-line`, `| line 2`
+	:: The first line, the text after it, or the second line. `| line -1` is the last line.
+- `| join-lines ","`, `| unique-lines`, `| sort-lines`
+	:: Join the lines, remove duplicate lines, or sort them.
+- `| digits`, `| add 1`
+	:: Only the digits, or a whole number plus 1.
+- `| url-host`, `| url-path`, `| url-parameter "v"`, `| url-decode`
+	:: The host, path, or a query parameter of a URL, or decode percent-encoded text.
+- `| filename`, `| stem`, `| extension`, `| parent`
+	:: The file name, the name without the extension, the extension, or the folder of a path or URL.
+- `| json-escape`, `| base64-encode`, `| sha256`
+	:: Encode or hash the text.
+- `| raw`
+	:: Insert the value without encoding `/`, `?`, `&`, and the like, so it can change the link, like a copied `owner/repo` in a path. Otherwise, the value is encoded.
 }
 
 A link that needs something copied, like `{clipboard path}` when no file is copied, is hidden until you copy something it can use. Add `| default "…"` or `| edit` to show it anyway. A copied password never goes into a link.
@@ -396,7 +445,7 @@ A shell script that copies the name of a file, with “Show in file submenus” 
 | ++Command+▼++ | Open the selected group |
 | ++Command+▲++ | Go back to the enclosing group |
 | ++Option+Command+▲++ / ++Option+Command+▼++ | Move the selected items up/down |
-| ++Delete++ | Remove the selected items from the menu. The files stay where they are. |
+| ++⌫++ | Remove the selected items from the menu. The files stay where they are. |
 | ++Command+I++ | Edit the selected item |
 | ++Command+O++ | Open the selected items |
 | ++Command+R++ | Show the selected items in Finder |
@@ -410,7 +459,7 @@ A shell script that copies the name of a file, with “Show in file submenus” 
 ### How is this different from Folder Peek? {#folder-peek}
 <!-- @faq.compares Folder Peek -->
 
-[Folder Peek](/folder-peek) is for folders only: it shows them in the menu bar, either as a separate menu bar item for each folder or as one shared menu, where each folder is a submenu or a section. You can drag files out of its menus.
+[Folder Peek](/folder-peek) is for folders only: it shows them in the menu bar, either as a separate menu bar item for each folder or as one shared menu, where each folder is a submenu or a section.
 
 Super Menu is one menu for everything, and super customizable:
 
@@ -493,9 +542,11 @@ No. macOS does not let an App Store app read the system’s recent files, so the
 Yes, with a group. In the organizer, choose “Group…” in the Add menu, give it a name, and set “Show as” to “Section”. Its items then show directly in the menu, below the name of the group as a title.
 
 ### Can I have more than one menu? {#multiple-menus}
-<!-- @faq.keywords multiple several -->
+<!-- @faq.keywords multiple several icons -->
 
-No. Super Menu is deliberately one menu, but groups and submenus give you as many sections as you want. For several folders in the menu bar, use [Folder Peek](/folder-peek).
+No, and it is not planned. Most people have little space in the menu bar, and I know from [Folder Peek](/folder-peek) that supporting several menu bar items causes many problems and a lot of support requests.
+
+Instead, use groups as submenus, so each one works like its own menu. You can also [show a group only in some apps](#workflows). If you only need folders, Folder Peek can show each one as its own menu bar item.
 
 ### Can I have different menus for different workflows? {#workflows}
 <!-- @faq.keywords context work home profile automation -->
@@ -527,7 +578,7 @@ No. The keyboard shortcut opens the menu. Then use the arrow keys and Return.
 
 ### Can I drag a file out of the menu? {#drag-out}
 
-No. ++Option++-click it to show it in Finder, and drag it from there, or use “Copy File” in its submenu.
+Yes. Drag a file, folder, app, link, or text snippet out of the menu, for example to Finder or into a document. Dropping a file or folder in Finder creates a copy and leaves the original in place. A link with placeholders cannot be dragged.
 
 ### Can I drop files into a folder in the menu? {#drop-into-folder}
 <!-- @faq.keywords drag -->

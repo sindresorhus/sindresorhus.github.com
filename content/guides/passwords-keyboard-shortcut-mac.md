@@ -25,7 +25,7 @@ apps: [
 In the small window, you can search for a password and add one.
 
 @Tips {
-- The same section has shortcuts for the Weather and Now Playing menu bar items.
+- The same section has shortcuts for the Weather and Now Playing menu bar items. <guide:weather-menu-bar-mac>
 - In the Shortcuts app, the “Toggle Passwords Menu Bar Window” action of Supercharge does the same.
 }
 

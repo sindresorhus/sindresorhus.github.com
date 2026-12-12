@@ -22,7 +22,12 @@ struct DraftGuidePreviewTests {
 
 		let content = try await SiteContent.load(from: project, externalData: .none, includesDrafts: isPreview)
 		let draftPaths: Set<RoutePath> = isPreview ? [#path("/guides/ready"), #path("/og/guides/ready.jpg")] : []
-		#expect(Set(Site(content: content).draftRoutes.map(\.path)) == draftPaths)
+		let routes = Site(content: content).draftRoutes
+		#expect(Set(routes.map(\.path)) == draftPaths)
+		if isPreview {
+			let route = try #require(routes.first { $0.path == #path("/guides/ready") })
+			#expect(try !route.renderedHTML().contains(#"href="/guides/mac""#))
+		}
 		#expect(content.draftFile(ofLink: "/guides/ready")?.lastPathComponent == "ready.md")
 		#expect(content.draftFile(ofLink: "/guides/unfinished")?.lastPathComponent == "unfinished.md")
 		#expect(content.draftFile(ofLink: "/guides/unresolved")?.lastPathComponent == "unresolved.md")

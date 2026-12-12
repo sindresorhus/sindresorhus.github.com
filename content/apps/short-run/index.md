@@ -36,7 +36,7 @@ pressQuotes: [
 ]
 ---
 
-Run your shortcuts from the menu bar, without opening the [Shortcuts](https://support.apple.com/guide/shortcuts-mac/intro-to-shortcuts-apdf22b0444c/mac) app.
+Group your [shortcuts](https://support.apple.com/guide/shortcuts-mac/intro-to-shortcuts-apdf22b0444c/mac) in sections and submenus, and show different ones for each app, without opening the Shortcuts app.
 
 Since shortcuts can open URLs, folders, apps, and run shell scripts or AppleScript, you can put virtually any action in your menu bar.
 
@@ -61,24 +61,26 @@ Since shortcuts can open URLs, folders, apps, and run shell scripts or AppleScri
 
 #### Common use cases
 
+@Cards {
 - Essential Folders
-	:: Instantly jump to Desktop, Downloads, current project, or that deeply nested work directory
+	- Instantly jump to Desktop, Downloads, current project, or that deeply nested work directory
 - Daily Websites
-	:: One-click access to X, Gmail, GitHub, or your company dashboard
+	- One-click access to X, Gmail, GitHub, or your company dashboard
 - File Management
-	:: Bulk rename photos, compress for email, convert between formats, organize screenshots
+	- Bulk rename photos, compress for email, convert between formats, organize screenshots
 - System Shortcuts
-	:: Toggle Dark Mode, empty trash, force-quit apps
+	- Empty trash, force-quit apps, toggle Dark Mode
 - Developer Workflows
-	:: Open terminal here, restart local server, run build scripts, push to Git
+	- Open terminal here, restart local server, run build scripts, push to Git
 - Text & Clipboard
-	:: Create meeting summary, clean text
+	- Create meeting summary, clean text
 - Quick Actions
-	:: Take annotated screenshots, start screen recording, set focus modes, create calendar events
+	- Take annotated screenshots, start screen recording, set focus modes, create calendar events
+}
 
 #### URL scheme {#url-scheme}
 
-Supports the `shortrun://` URL scheme for running shortcuts silently in the background without opening the Shortcuts app. Works exactly like the standard [Shortcuts URL scheme](https://support.apple.com/guide/shortcuts-mac/apd624386f42/mac) `shortcuts://` but executes silently. Perfect for automation workflows and third-party integrations.
+Supports the `shortrun://` URL scheme for running shortcuts silently in the background without opening the Shortcuts app. Works exactly like the standard [Shortcuts URL scheme](https://support.apple.com/guide/shortcuts-mac/apd624386f42/mac) `shortcuts://` but executes silently. Perfect for automation workflows and third-party integrations. <guide:run-shortcut-from-terminal-mac>
 
 Examples:
 

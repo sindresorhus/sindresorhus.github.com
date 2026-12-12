@@ -1,5 +1,6 @@
 // My Discman and my Walkman on the 1999 page. The music is made in the browser: each song is a list of notes, written by a small composer from chords and a seed, and a sequencer plays the notes that are due, a moment ahead, through the speakers. Nothing plays out loud until the visitor puts on the headphones, with a button that says it plays sound. The Discman skips when it is shaken, unless the ESP buffer has music in it; the Walkman eats its tape, is wound back with a pencil, and slows down as its batteries die.
-import GeoCitiesElement, {clamp, seededRandom, midiFrequency} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {clamp, seededRandom, midiFrequency, whiteNoise} from '/scripts/geocities-element.js';
+import {minutesAndSeconds} from '/scripts/geocities-time.js';
 import {canvasPoint, fillShape, fillEllipse, fillPolygon, drawPixelText} from '/scripts/geocities-canvas.js';
 
 // Sets up the headphones, the Discman, and the Walkman in the element, and gives the function that pauses them when another toy starts a tune.
@@ -168,15 +169,7 @@ const setUp = (music, {sound: soundButton, discmanCanvas, discmanStatus, walkman
 		}
 
 		if (note.instrument === 'snare' || note.instrument === 'hat') {
-			sound.noise ??= (() => {
-				const buffer = new AudioBuffer({length: context.sampleRate, sampleRate: context.sampleRate});
-				const data = buffer.getChannelData(0);
-				for (let index = 0; index < data.length; index++) {
-					data[index] = (Math.random() * 2) - 1;
-				}
-
-				return buffer;
-			})();
+			sound.noise ??= whiteNoise(context);
 			const source = new AudioBufferSourceNode(context, {buffer: sound.noise, playbackRate: rate});
 			const filter = new BiquadFilterNode(context, {type: note.instrument === 'hat' ? 'highpass' : 'bandpass', frequency: (note.instrument === 'hat' ? 7000 : 1800) * rate});
 			gain.gain.setValueAtTime(note.volume, start);
@@ -369,8 +362,6 @@ const setUp = (music, {sound: soundButton, discmanCanvas, discmanStatus, walkman
 			state.skipTimers = [];
 		};
 
-		const format = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
-
 		const draw = () => {
 			context.clearRect(0, 0, canvas.width, canvas.height);
 			context.save();
@@ -410,7 +401,7 @@ const setUp = (music, {sound: soundButton, discmanCanvas, discmanStatus, walkman
 			context.fill();
 			const track = String(sequencer.track + 1).padStart(2, '0');
 			const isSkipping = performance.now() < state.skipUntil;
-			drawPixelText(context, sequencer.isPlaying || sequencer.position > 0 ? `${track} ${format(sequencer.position)}` : `${track} --:--`, 120, 200, '#1a2a1a', {align: 'center', scale: 2});
+			drawPixelText(context, sequencer.isPlaying || sequencer.position > 0 ? `${track} ${minutesAndSeconds(sequencer.position)}` : `${track} --:--`, 120, 200, '#1a2a1a', {align: 'center', scale: 2});
 			if (isSkipping) {
 				drawPixelText(context, 'SKIP!', 120, 214, '#aa0000', {align: 'center', scale: 2});
 			} else if (state.hasESP) {

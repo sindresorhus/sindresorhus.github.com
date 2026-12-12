@@ -143,17 +143,61 @@ struct PageTests {
 		let review = StoreReview(title: "Useful", text: "Works well.", author: "A reader", rating: .five, date: .now)
 		// The wall of love has more only when the app has more reviews than the page shows.
 		let fewReviews = try #require(AppReviews(listing: AppListing(app: app, storeReviews: [review])))
-		#expect(fewReviews.app == nil)
+		#expect(!fewReviews.hasMoreOnWallOfLove)
 		#expect(!fewReviews.render().contains("Wall of Love"))
 
 		let reviews = try #require(AppReviews(listing: AppListing(app: app, storeReviews: Array(repeating: review, count: 5))))
-		#expect(reviews.app?.slug == app.slug)
+		#expect(reviews.hasMoreOnWallOfLove)
 		#expect(reviews.render().contains("Wall of Love"))
 
 		let archived = try await App(frontmatter: "isArchived: true")
 		let archivedReviews = try #require(AppReviews(listing: AppListing(app: archived, storeReviews: Array(repeating: review, count: 5))))
-		#expect(archivedReviews.app == nil)
+		#expect(!archivedReviews.hasMoreOnWallOfLove)
 		#expect(!archivedReviews.render().contains("Wall of Love"))
+	}
+
+	@Test
+	func `reviews link to the reviews in the store and to rate the app`() async throws {
+		let review = StoreReview(title: "Useful", text: "Works well.", author: "A reader", rating: .five, date: .now)
+
+		let app = try await App(frontmatter: "appStoreID: 123")
+		let html = try #require(AppReviews(listing: AppListing(app: app, storeReviews: [review]))).render()
+		#expect(html.contains("/id123?see-all=reviews"))
+		#expect(html.contains("/id123?action=write-review"))
+
+		let archived = try await App(frontmatter: "isArchived: true\nappStoreID: 123")
+		let archivedHTML = try #require(AppReviews(listing: AppListing(app: archived, storeReviews: [review]))).render()
+		#expect(!archivedHTML.contains("apps.apple.com"))
+	}
+
+	@Test
+	func `an app set keeps its order and requires every app to have an active page`() async throws {
+		let apps = try await [App(slug: "zone-bar"), App(slug: "dato"), App(slug: "camera-preview")]
+		#expect(AppSet.meetings.apps(in: .test(apps: apps))?.map(\.slug) == ["dato", "camera-preview", "zone-bar"])
+		#expect(AppSet.meetings.apps(in: .test(apps: Array(apps.dropLast()))) == nil)
+	}
+
+	@Test
+	func `category reviews need three different apps with a suitable review`() async throws {
+		func app(_ title: String, id: Int) async throws -> App {
+			try await App(title: title, frontmatter: "appStoreID: \(id)\ncategories: ['notes']", slug: title.lowercased())
+		}
+
+		func review(_ title: String) -> StoreReview {
+			StoreReview(title: title, text: String(repeating: "A helpful app. ", count: 8), author: "A reader", rating: .five, date: .now)
+		}
+
+		let apps = [try await app("First", id: 1), try await app("Second", id: 2), try await app("Third", id: 3)]
+		var reviews: [AppStoreID: [StoreReview]] = [1: [review("First review"), review("Another review")], 2: [review("Second review")]]
+		let tooFew = SiteContent.test(apps: apps, appData: .init(appStoreReviews: reviews))
+		#expect(try !AppCategoryPage(category: .notes, content: tooFew).renderedHTML().contains("What Users Say"))
+
+		reviews[3] = [review("Third review")]
+		let content = SiteContent.test(apps: apps, appData: .init(appStoreReviews: reviews))
+		let html = try AppCategoryPage(category: .notes, content: content).renderedHTML()
+		#expect(html.contains("First review") != html.contains("Another review"))
+		#expect(html.contains("Second review"))
+		#expect(html.contains("Third review"))
 	}
 
 	@Test
@@ -828,6 +872,35 @@ struct PageTests {
 		#expect(GuideTopicPage(group: menuBarGuides, content: content).parents.map(\.title) == ["Guides"])
 	}
 
+	@Test(arguments: [("mac", "Mac"), ("iphone", "Apple Watch")])
+	func `more guides prioritizes backlinks then the same device and skips links already in the guide`(topic: String, device: String) async throws {
+		let app = try await App()
+
+		func guide(_ slug: String, task: String, link: String = "") async throws -> Guide.Resolved {
+			let markdown = Guide.testMarkdown(body: Guide.testBody + link)
+				.replacing("How to Test", with: "How to \(task)")
+				.replacing("topic: 'mac'", with: "topic: '\(topic)'")
+			let guide = try await Guide(markdown: markdown, slug: slug)
+			return try #require(Guide.Resolved(guide: guide, apps: [app]))
+		}
+
+		let current = try await guide("current", task: "Rename Files on \(device)", link: " See [another guide](/guides/linked).")
+		let guides = try await [
+			current,
+			guide("linked", task: "Rename Documents on \(device)"),
+			guide("phone", task: "Rename Files on iPhone"),
+			guide("same-device", task: "Sort Folders on \(device)"),
+			guide("backlink", task: "Organize Photos on iPhone", link: " See [the steps](/guides/current#without-an-app)."),
+		]
+		let page = GuidePage(guide: current, content: .test(apps: [app], guides: guides))
+		let html = try page.renderedHTML()
+		let heading = try #require(html.range(of: ">More Guides</h2>"))
+		let destinations = HTMLFragment(rawValue: String(html[heading.upperBound...])).anchorLinks.filter { $0.hasPrefix("/guides/") }
+
+		#expect(Array(destinations.prefix(3)) == ["/guides/backlink", "/guides/same-device", "/guides/phone"])
+		#expect(!destinations.contains("/guides/linked"))
+	}
+
 	@Test
 	func `guide topics keep the same membership and order in pages and Markdown`() async throws {
 		let app = try await App(slug: "test")
@@ -855,6 +928,11 @@ struct PageTests {
 		let index = try #require(site.textFileRoutes.first { $0.path == Site.llmsPath })
 		let markdown = String(decoding: try await index.renderedFile(), as: UTF8.self)
 		#expect(markdown.split(separator: "\n").filter { $0.hasPrefix("## Guides: ") } == ["## Guides: Menu Bar", "## Guides: More for the Mac"])
+
+		let copy = try #require(site.textFileRoutes.first { $0.path == RoutePath.guides.markdownCopy })
+		let copyMarkdown = String(decoding: try await copy.renderedFile(), as: UTF8.self)
+		#expect(copyMarkdown.split(separator: "\n").filter { $0.hasPrefix("## ") } == ["## Menu Bar", "## More for the Mac"])
+		#expect(copyMarkdown.contains("/guides/second.md): Use Test."))
 	}
 
 	/**
@@ -1159,6 +1237,46 @@ struct PageTests {
 		#expect(document.problems.first?.reason.hasSuffix("or `yaml`, not “swfit”. Did you mean `swift`?") == true)
 	}
 
+	@Test(arguments: ["file:///tmp/test", "http://localhost:4321/test", "javascript:alert(1)"])
+	func `code file and bundle links follow the same rules as prose links`(link: String) {
+		let code = MarkdownDocument(parsing: "text\n\n```swift Test.swift \(link)\nlet a = 1\n```", options: .gallery)
+		let bundle = MarkdownDocument(parsing: "@Bundle(apps: \"/dato /aiko\", link: \"\(link)\") {\nTwo apps.\n}", options: .gallery)
+
+		#expect(code.problems.map(\.line) == [3])
+		#expect(bundle.problems.map(\.line) == [1])
+	}
+
+	@Test
+	func `a bundle must contain distinct apps`() {
+		let document = MarkdownDocument(parsing: "@Bundle(apps: \"/dato /aiko /dato\", link: \"https://example.com/bundle\") {\nTwo apps.\n}", options: .gallery)
+		#expect(document.problems.map(\.line) == [1])
+		#expect(document.problems.first?.reason.contains("/dato") == true)
+	}
+
+	@Test
+	func `code file names keep spaces with or without a link`() {
+		let document = MarkdownDocument(parsing: "```swift My File.swift  https://example.com/file\nlet a = 1\n```\n\n```swift My File.swift\nlet b = 2\n```", options: .gallery)
+
+		#expect(document.problems.isEmpty)
+		#expect(document.html.rawValue.contains(#"href="https://example.com/file""#))
+		#expect(document.links.map(\.destination) == ["https://example.com/file"])
+		#expect(document.links.map(\.line) == [1])
+		#expect(document.html.rawValue.ranges(of: "My File.swift").count == 2)
+
+		let file = MarkdownDocument(parsing: "```swift Snapshot 12:30.swift\nlet a = 1\n```", options: .gallery)
+		#expect(file.problems.isEmpty)
+		#expect(file.html.rawValue.contains("Snapshot 12:30.swift"))
+	}
+
+	@Test(arguments: ["x-apple.systempreferences", "X-Apple.SystemPreferences"])
+	func `the settings button preserves the query of the first settings link`(scheme: String) {
+		let link = "\(scheme):com.apple.Keyboard-Settings.extension?first=1&second=2"
+		let html = MarkdownDocument(parsing: "@QuickAnswer {\nOpen [Keyboard](\(link)).\n}", options: .gallery).html.rawValue
+
+		#expect(html.contains("Open Keyboard Settings"))
+		#expect(html.ranges(of: "first=1&amp;second=2").count == 2)
+	}
+
 	@Test
 	func `the bar shows the name of the language, and the long lines of a console block and of a block without a language wrap`() {
 		let console = CodeBlock(source: "ls\n", language: .console).render()
@@ -1166,7 +1284,7 @@ struct PageTests {
 		let swift = CodeBlock(source: "let a = 1\n", language: .swift).render()
 
 		#expect(console.contains(">Terminal</span>"))
-		#expect(plain.contains(#"<code class="code-block-code code-block-wrapped">https://<wbr>example.com"#))
+		#expect(plain.contains(#"<code class="code-block-code code-block-wrapped">https://<wbr>example<wbr>.com"#))
 		#expect(swift.contains(#"<code class="code-block-code">"#))
 	}
 
@@ -1181,13 +1299,13 @@ struct PageTests {
 		#expect(CodeBlock(source: "let a = 1\n", language: .swift, fileName: "Example").render().contains("code-block-language"))
 	}
 
-	@Test
-	func `a diff of JavaScript code has the colors of the code and keeps its markers`() {
-		let html = CodeBlock(source: "-const a = 1;\n+const b = 1;\n", language: .diffJS).render()
+	@Test(arguments: [(CodeBlock.Language.diffJS, "JavaScript"), (.diffTS, "TypeScript")])
+	func `a highlighted diff has the language name and keeps its markers`(language: Website.CodeBlock.Language, title: String) {
+		let html = CodeBlock(source: "-const a = 1;\n+const b = 1;\n", language: language).render()
 
-		#expect(html.contains(">JavaScript</span>"))
-		#expect(html.contains(#"<span class="code-block-removed">-<span class="code-block-changed-code"><span class="code-block-keyword">const</span>"#))
-		#expect(html.contains(#"<span class="code-block-added">+<span class="code-block-changed-code"><span class="code-block-keyword">const</span>"#))
+		#expect(html.contains(">\(title)</span>"))
+		#expect(html.contains(#"<span class="code-block-removed"><span class="code-block-marker">-</span><span class="code-block-changed-code"><span class="code-block-keyword">const</span>"#))
+		#expect(html.contains(#"<span class="code-block-added"><span class="code-block-marker">+</span><span class="code-block-changed-code"><span class="code-block-keyword">const</span>"#))
 	}
 
 	@Test
@@ -1195,6 +1313,11 @@ struct PageTests {
 		let html = CodeBlock(source: "defaults write NSShowAppCentric -bool\n", language: .console).render()
 
 		#expect(html.contains("<span>NSShow<wbr>App<wbr>Centric</span>"))
+
+		// A long last word, like a URL, is inline, so it starts on the line of its command.
+		let url = "'velja://open?url=https%3A%2F%2Fexample.com%2Fa%2Fvery%2Flong%2Fpath&browser=com.apple.Safari'"
+		#expect(CodeBlock(source: "open \(url)\n", language: .console).render().contains(#"<span class="code-block-long-word">"#))
+		#expect(!html.contains("code-block-long-word"))
 	}
 
 	@Test
@@ -1233,7 +1356,7 @@ struct PageTests {
 	}
 
 	/**
-	The blocks of the file keep their source, and the build only adds blocks and joins a list item with its description line, except for the feedback question, which gets its ID. Lines with links, also the tags of guides and sections (`<guide:slug>` and `<section:id>`), are left out, as the links are absolute. A block with the syntax of the site is formatted without it, so its lines with the syntax, indented lines, and table rows are left out, and smart punctuation makes its quotes typographic. HTML comments are removed.
+	The blocks of the file keep their source, and the build only adds blocks and joins a list item with its description line, except for the feedback question, which gets its ID. Lines with links, also the tags of guides, sections, and sources (`<guide:slug>`, `<section:id>`, and `<source:url>`), are left out, as the links are absolute. A block with the syntax of the site is formatted without it, so its lines with the syntax, indented lines, and table rows are left out, and so is the first line of an alert with a title, like `> [!NOTE] Update`, which has its title in bold in a paragraph of its own, and smart punctuation makes its quotes typographic. HTML comments are removed, and so are the drawings, the HTML blocks with a `<style>`.
 	*/
 	@Test
 	func `llms-full.txt has each line of the app files`() async throws {
@@ -1241,12 +1364,14 @@ struct PageTests {
 		let lines = Set(String(decoding: try await route.renderedFile(), as: UTF8.self).replacing("’", with: "'").split(separator: "\n"))
 
 		for app in try await SiteContent.website.activeAppsWithPages {
-			let body = app.file.body.replacing(/(?s)<!--.*?-->/, with: "")
+			let body = app.file.body
+				.replacing(/(?s)<!--.*?-->/, with: "")
+				.replacing(/(?s)<div>\n\t<style>.*?\n<\/div>/, with: "")
 
 			let bodyLines = body.split(separator: "\n", omittingEmptySubsequences: false)
 
 			// A list item with a description line (`: `) below it is one line in the file, like “- Name: Description”.
-			for (line, nextLine) in zip(bodyLines, bodyLines.dropFirst() + [""]) where !line.allSatisfy(\.isWhitespace) && !line.contains("](") && !line.contains("<\(LinkTagScheme.guide.rawValue):") && !line.contains("<\(LinkTagScheme.section.rawValue):") && !line.contains(#"="/"#) && !line.hasPrefix("### \(App.Section.feedbackQuestion.title)") && line.firstMatch(of: /^[\s|}@]|\+\+|\^\[|\{#/) == nil && !nextLine.trimmingPrefix(while: \.isWhitespace).hasPrefix(": ") {
+			for (line, nextLine) in zip(bodyLines, bodyLines.dropFirst() + [""]) where !line.allSatisfy(\.isWhitespace) && !line.contains("](") && !LinkTagScheme.allCases.contains(where: { line.contains("<\($0.rawValue):") }) && !line.contains(#"="/"#) && !line.hasPrefix("### \(App.Section.feedbackQuestion.title)") && line.firstMatch(of: /^[\s|}@]|^> \[![A-Za-z]+\] \S|\+\+|\^\[|\{#/) == nil && !nextLine.trimmingPrefix(while: \.isWhitespace).hasPrefix(": ") {
 				#expect(lines.contains(Substring(line.replacing("’", with: "'"))), "\(app.file.slug): \(line)")
 			}
 		}
@@ -1261,10 +1386,13 @@ struct PageTests {
 		let text = String(decoding: try await route.renderedFile(), as: UTF8.self)
 		#expect(BlockDirectiveName.allCases.allSatisfy { name in text.firstMatch(of: Regex { "@\(name.rawValue)"; Anchor.wordBoundary }) == nil })
 		#expect(text.firstMatch(of: /\+\+[A-Z]\w*\+/) == nil)
-		#expect(!text.contains("^["))
+		// Not `^[[`, which is a bracket expression at the start of a pattern in code, like `grep -v '^[[:space:]]*$'`.
+		#expect(text.firstMatch(of: /\^\[[^\[]/) == nil)
 		// Only headings, as a code block can have the syntax of an app, like `[Ana]{#00ff00}` for colored text.
 		#expect(text.firstMatch(of: /^#{1,6} .*\{#[\w-]+\}$/.anchorsMatchLineEndings()) == nil)
 		#expect(!text.contains("<!-- @"))
+		#expect(!text.contains("<source:"))
+		#expect(text.contains("[Apple’s instructions](https://support.apple.com/"))
 		#expect(text.contains("## Rules: Open each link in the right place\n"))
 		#expect(text.contains("Shift+Command+N"))
 		#expect(text.contains("## Copy URL\n\nAdds copy functionality to browser picker apps.\n\n"))
@@ -1274,7 +1402,7 @@ struct PageTests {
 		for resolved in try await SiteContent.website.guides {
 			let guide = resolved.guide
 			let appLines = resolved.apps.map { "- [\($0.title)](\($0.path.markdownCopy.absoluteURL.absoluteString)): \($0.subtitle). " }
-			#expect(text.contains("# \(guide.title)\n\nUpdated: \(guide.lastModified.foundationDate.formatted(.siteDay))\n\n\(appLines[0])"))
+			#expect(text.contains("# \(guide.title)\n\n\(guide.lastModified == guide.publicationDate ? "Published" : "Updated"): \(guide.lastModified.foundationDate.formatted(.siteDay))\n\n\(appLines[0])"))
 			#expect(appLines.allSatisfy { text.contains("\n\($0)") })
 			#expect(text.contains("\nURL: \(guide.path.absoluteURL.absoluteString)\n\n"))
 		}
@@ -1519,7 +1647,7 @@ struct PageTests {
 		#expect(dato.contains(" Free trial: [download](https://sindresorhus.com/dato#trial)."))
 		#expect(try await text(#path("/jiffy.md")).contains("The app is archived, so it is no longer available."))
 		#expect(try await text(#path("/blog/small-focused-modules.md")).contains("Published: October 2018"))
-		#expect(try await text(#path("/llms.txt")).contains("](https://sindresorhus.com/blog/small-focused-modules.md): Make small focused modules for reusability and to make it possible to build larger more advanced things that are easier to reason about. (2018)"))
+		#expect(try await text(#path("/llms.txt")).contains("](https://sindresorhus.com/blog/small-focused-modules.md): Why I make small Node.js modules: each one hides complexity like a Lego block, and a fix in one helps every project that uses it. (2018)"))
 
 		for path in [RoutePath.apps] + AppCategory.allCases.map(\.path) {
 			let copy = try await text(path.markdownCopy)
@@ -1527,6 +1655,11 @@ struct PageTests {
 			#expect(copy.contains(source))
 			#expect(!fullText.contains(source))
 		}
+
+		// The parts of the pages after the cards of the apps.
+		#expect(try await text(#path("/apps.md")).contains("\n\n## Better Together\n\n- For Meetings: Meeting alerts, a camera check, and time zones. [Dato](https://sindresorhus.com/dato.md), "))
+		#expect(try await text(#path("/apps/paid.md")).contains("\n- [Pay once](https://sindresorhus.com/apps/faq#purchases): "))
+		#expect(try await text(#path("/apps/free.md")).contains("\n\nLike one of the apps? A rating or a review "))
 
 		let about = try await text(#path("/about.md"))
 		#expect(about.contains("](https://sindresorhus.com/dato.md)"))
@@ -1551,13 +1684,15 @@ struct PageTests {
 	A named sale is announced before its first day, shows its content through its last day, and disappears afterwards, both on the page and in its Markdown copy.
 	*/
 	@Test(arguments: [
-		(lastDay: "2026-11-30", day: "2026-11-26", announcement: Optional("The sale runs from November 27 to November 30. The apps and the discounts show here when it starts."), showsContent: false),
+		(lastDay: "2026-11-30", day: "2026-11-26", announcement: Optional("November 27 to November 30"), showsContent: false),
 		(lastDay: "2026-11-30", day: "2026-11-27", announcement: nil, showsContent: true),
 		(lastDay: "2026-11-30", day: "2026-11-30", announcement: nil, showsContent: true),
 		(lastDay: "2026-11-30", day: "2026-12-01", announcement: nil, showsContent: false),
-		(lastDay: "2026-11-27", day: "2026-11-26", announcement: Optional("The sale is on November 27. The apps and the discounts show here when it starts."), showsContent: false),
+		(lastDay: "2026-11-27", day: "2026-11-26", announcement: Optional("November 27"), showsContent: false),
 		(lastDay: "2026-11-27", day: "2026-11-27", announcement: nil, showsContent: true),
 		(lastDay: "2026-11-27", day: "2026-11-28", announcement: nil, showsContent: false),
+		// A sale that ends in a later year has the year of its last day.
+		(lastDay: "2027-01-02", day: "2026-11-26", announcement: Optional("November 27 to January 2, 2027"), showsContent: false),
 	])
 	func `sale announcements and content follow the same boundaries in HTML and Markdown`(
 		lastDay: String,
@@ -1590,13 +1725,15 @@ struct PageTests {
 			#expect(text.contains("Secret discount.") == showsContent)
 
 			if let announcement {
-				// The name is the title of the alert, or in bold before the sentence in the Markdown copy.
-				#expect(text.contains(announcement))
-				#expect(text.contains("Summer Sale"))
+				// The dates are the title of the alert, or in bold before the sentence in the Markdown copy.
+				#expect(text.contains("\(announcement)</p>") || text.contains("**\(announcement):**"))
+				#expect(text.contains(SaleAnnouncement.message))
 			} else {
-				#expect(!text.contains("The apps and the discounts show here"))
-				#expect(!text.contains("Summer Sale"))
+				#expect(!text.contains(SaleAnnouncement.message))
 			}
+
+			// The page never shows the name of the sale, as a heading above the block usually has it.
+			#expect(!text.contains("Summer Sale"))
 		}
 	}
 
@@ -1755,8 +1892,26 @@ struct PageComponentTests {
 
 		// Without the newline at the end of the source. The newline that stays is the added blank line.
 		#expect(html.contains("text=\"let greeting = &quot;Hello&quot;\nprint(&quot;🦄&quot;)\n\tprint(greeting)\n\""))
-		#expect(html.contains(#"<span class="code-block-removed">-print(greeting)</span>"#))
-		#expect(html.contains(#"<span class="code-block-added">+print("🦄")</span>"#))
+		#expect(html.contains(#"<span class="code-block-removed"><span class="code-block-marker">-</span>print(greeting)</span>"#))
+		#expect(html.contains(#"<span class="code-block-added"><span class="code-block-marker">+</span>print("🦄")</span>"#))
+		// The marker is in the space at the side of the code, so a line that did not change has no space at its start.
+		#expect(html.contains(#"code-block-diff">let greeting"#))
+	}
+
+	@Test
+	func `a diff copies unmarked context without dropping its first character`() {
+		for language in [CodeBlock.Language.diff, .diffJS, .diffTS] {
+			let html = CodeBlock(source: "-old\n+new\nconst x = 1;\n  indented\n", language: language).render()
+			#expect(html.contains("text=\"new\nconst x = 1;\n indented\""))
+		}
+	}
+
+	@Test
+	func `a diff that starts with a removed line copies the new code without the empty line after it`() {
+		let source = "-import {Buffer} from 'node:buffer';\n\n-export function getSize(input: string | Buffer) {}\n+export function getSize(input: string | Uint8Array) {}\n"
+		let html = CodeBlock(source: source, language: .diff).render()
+
+		#expect(html.contains(#"text="export function getSize(input: string | Uint8Array) {}""#))
 	}
 
 	@Test
@@ -1853,8 +2008,9 @@ struct PageComponentTests {
 
 		let index = SiteSearch.Index(site: Site(content: content))
 		let questions = try #require(index.groups.first { $0.kind == .questions })
-		let detail = questions.entries.first { $0.url.description == "/test#how-do-i-use-it" }?.detail
-		#expect(detail == "Test · First answer.")
+		let entry = questions.entries.first { $0.url.description == "/test#how-do-i-use-it" }
+		#expect(entry?.source == "Test")
+		#expect(entry?.detail == "First answer.")
 	}
 
 	@Test
@@ -1886,6 +2042,8 @@ struct PageComponentTests {
 
 		#expect(previews["/apps/faq#billing"]?["subtitle"] == "The receipt has the purchase details.")
 		#expect(previews["/apps/faq#currency"] == nil)
-		#expect(questions.entries.first { $0.url.description == "/apps/faq#currency" }?.detail == "General FAQ · The store sets the currency.")
+		let currency = questions.entries.first { $0.url.description == "/apps/faq#currency" }
+		#expect(currency?.source == "General FAQ")
+		#expect(currency?.detail == "The store sets the currency.")
 	}
 }

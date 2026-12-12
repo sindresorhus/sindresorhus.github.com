@@ -30,7 +30,7 @@ Call recording is not available in all countries and regions, like the EU. Ask t
 @Steps {
 1. Record the call like in the first step above.
 1. In the Notes app, open the “Call Recordings” folder, tap the note, and tap the recording. The transcript shows who says each line.
-1. To copy it, tap the More button, and tap “Copy Transcript”.
+1. To copy it, tap the More button, and tap “Copy Transcript”. <source:https://support.apple.com/guide/iphone/iph57c6590e9/ios>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/iphone/iph57c6590e9/ios) The transcript can take some time to show. If your language has a transcript, it is all you need. Aiko is for the other languages, and for subtitles.
+The transcript can take some time to show. If your language has a transcript, it is all you need. Aiko is for the other languages, and for subtitles.

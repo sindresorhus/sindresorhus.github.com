@@ -477,7 +477,7 @@ struct ContentWarningTests {
 		privacyNote: 'The the text stays here.'
 		trial: {
 			url: 'https://example.com/Test.zip'
-			limitations: 'The the inspector works four times.'
+			limitations: 'The the inspector works four times'
 		}
 		announcement: {
 			text: 'The the app is ready'
@@ -505,7 +505,7 @@ struct ContentWarningTests {
 	*/
 	@Test
 	func `footnotes, raw scripts and styles, localized Apple links, and blocks in a paragraph are warnings at their lines`() async throws {
-		let body = "Text with a footnote.[^1]\n\n[^1]: The note.\n\n<span style=\"color: red\">Red</span> and [the app](https://apps.apple.com/us/app/dato/id1234).\n\n<style>p {}</style>\n\nText <div>block</div> more.\n\n<script>alert(1)</script>\n\n<!-- <script> -->\n\n```xml\n<script></script>\n```\n"
+		let body = "Text with a footnote.[^1]\n\n[^1]: The note.\n\n<span style=\"color: red\">Red</span> and [the app](https://apps.apple.com/us/app/dato/id1234).\n\n<style>p {}</style>\n\n<div><style>@scope { p {} }</style></div>\n\nText <div>block</div> more.\n\n<script>alert(1)</script>\n\n<!-- <script> -->\n\n```xml\n<script></script>\n```\n"
 		let app = try await App(body: body)
 		let content = SiteContent.test(apps: [app])
 
@@ -513,9 +513,9 @@ struct ContentWarningTests {
 			"content/apps/test.md:8: Write the footnote `[^1]` as a note, like `^[text](note: \"The note.\")`, which needs no definition in another place.",
 			"content/apps/test.md:12: The content has a `style` attribute. Move the look into a style of a component.",
 			"content/apps/test.md:12: Link to Apple without the locale or storefront, like `https://apps.apple.com/app/…` or `https://support.apple.com/102426`, so Apple shows the page in the language of the visitor: https://apps.apple.com/us/app/dato/id1234",
-			"content/apps/test.md:14: The content has a raw `<style>`. Move the look into a style of a component.",
-			"content/apps/test.md:16: The `<div>` is inside a paragraph, which the HTML parser closes before it, so the page is not structured like the HTML. Put a blank line before and after it.",
-			"content/apps/test.md:18: The content has a raw `<script>`. Move the script into a component.",
+			"content/apps/test.md:14: The content has a raw `<style>`. Move the look into a style of a component, or start it with `@scope` in a drawing that only this page has.",
+			"content/apps/test.md:18: The `<div>` is inside a paragraph, which the HTML parser closes before it, so the page is not structured like the HTML. Put a blank line before and after it.",
+			"content/apps/test.md:20: The content has a raw `<script>`. Move the script into a component.",
 		])
 	}
 
@@ -589,15 +589,16 @@ struct ContentWarningTests {
 	}
 
 	@Test
-	func `a straight apostrophe, “e.g.”, and three periods are warnings, but not in typographic quotes or code`() async throws {
-		let body = "A folder's submenu, “kim's” in a search, and `don't`.\n\nApps (e.g. Dato) and more...\n\nApps (like Dato) and more…\n"
+	func `a straight apostrophe, “e.g.”, three periods, and double quotes in double quotes are warnings, but not in typographic quotes or code`() async throws {
+		let body = "A folder's submenu, “kim's” in a search, and `don't`.\n\nApps (e.g. Dato) and more...\n\nApps (like Dato) and more…\n\nChoose “Edit “Photos”…”, not “Edit ‘Photos’…”.\n"
 		let app = try await App(body: body)
-		let warnings = await SiteContent.test(apps: [app]).warningTexts(of: .straightApostrophe, .exampleAbbreviation, .threePeriods)
+		let warnings = await SiteContent.test(apps: [app]).warningTexts(of: .straightApostrophe, .exampleAbbreviation, .threePeriods, .nestedDoubleQuotes)
 
 		#expect(warnings == [
 			"content/apps/test.md:8: Write the apostrophe of “folder's” as ’, like the other text of the site.",
 			"content/apps/test.md:10: Write “like” or “for example” in place of “e.g.”, like the other text of the site.",
 			"content/apps/test.md:10: Write “…” in place of three periods, like the other text of the site.",
+			"content/apps/test.md:14: Write a quote inside a quote with single quotes, like “Edit ‘Photos’…”, so the reader sees where the inner quote ends.",
 		])
 	}
 

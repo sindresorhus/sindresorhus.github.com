@@ -25,6 +25,6 @@ This is good when you work with colors, like photos or a design, and must see th
 ## Without an app
 
 - **Control Center:** Click Control Center in the menu bar, click “Display”, and click “Night Shift”.
-- **Schedule:** Open “[System Settings › Displays](x-apple.systempreferences:com.apple.Displays-Settings.extension)”, click “Night Shift…”, and choose “Sunset to Sunrise” or your own times in “Schedule”.
+- **Schedule:** Open “[System Settings › Displays](x-apple.systempreferences:com.apple.Displays-Settings.extension)”, click “Night Shift…”, and choose “Sunset to Sunrise” or your own times in “Schedule”. <source:https://support.apple.com/102191>
 
-[Apple’s instructions.](https://support.apple.com/102191) The schedule is enough for most people. A keyboard shortcut is for when you turn Night Shift off and on during the evening.
+The schedule is enough for most people. A keyboard shortcut is for when you turn Night Shift off and on during the evening.

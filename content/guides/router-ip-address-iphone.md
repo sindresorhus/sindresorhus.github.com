@@ -29,7 +29,7 @@ Add the shortcut to the Home Screen to open the router page with one tap. The ac
 @Steps {
 1. Open “Settings › Wi-Fi”.
 1. Tap the info button next to the network that you are on.
-1. Find “Router”. The number next to it is the IP address of the router, like `192.168.1.1`.
+1. Find “Router”. The number next to it is the IP address of the router, like `192.168.1.1`. <source:https://support.apple.com/guide/platform-support/supc4380e13e/web>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/platform-support/supc4380e13e/web) To open the settings page, type the number in the address bar of your browser. For one look, this is all you need. Use Actions when you open the router page often.
+To open the settings page, type the number in the address bar of your browser. For one look, this is all you need. Use Actions when you open the router page often.

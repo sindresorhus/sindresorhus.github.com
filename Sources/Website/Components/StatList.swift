@@ -2,7 +2,7 @@ import Elementary
 import SiteKit
 
 /**
-A row of short facts, like “63 apps · 11 years of craft”, with dots between them from small tablets, like a window that fills half of a laptop screen, and one fact on each line on phones.
+A row of short facts, like “63 apps · 11 years of craft”, with dots between them from small tablets, like a window that fills half of a laptop screen, and one fact on each line on phones. Centered facts, which are short, are two on each line on phones.
 */
 struct StatList: HTML {
 	let stats: [String]
@@ -23,17 +23,19 @@ struct StatList: HTML {
 				span {
 					stat
 				}
-				.style(Styles.stat)
+				.style(isCentered ? Styles.centeredStat : Styles.stat)
 			}
 		}
 		.style(Styles.root)
-		.style(Styles.centered, when: isCentered)
+		.style(isCentered ? Styles.centered : Styles.leading)
 	}
 
 	enum Styles: String, StyleSet {
 		case root
+		case leading
 		case centered
 		case stat
+		case centeredStat
 
 		var style: Style {
 			switch self {
@@ -43,33 +45,84 @@ struct StatList: HTML {
 					.vstack(spacing: .rootEm(0.25))
 					.secondaryText()
 					.from(.smallTablet) {
-						// No space between the facts in a row, as the margins of the dots are the space, so the dots are in the middle.
+						// No space between the facts in a row, as the space is around the dots, so the dots are in the middle.
 						$0
 							.flexDirection(.row)
 							.flexWrap()
 							.gap(row: .rootEm(0.25), column: .zero)
 					}
+			case .leading:
+				// The dot of a fact is before it, and the dot of a fact that starts a line is outside the list, where its width (1.25 rem, with the space around it) is cut off, so no line starts or ends with a dot when the row wraps, like with the six facts of the open source page on a tablet. An offset, not a margin, as the pages set the margins of the list.
+				Style()
+					.from(.smallTablet) {
+						$0
+							.offset(x: .rootEm(-1.25))
+							.declaration(raw: .clipPath, CSSValue(raw: "inset(0 0 0 1.25rem)"))
+					}
 			case .centered:
+				// On phones, the first two facts are on the first line, and the others on the next line, like “64 apps · 13 years of craft” above “6M+ users · 10K+ support emails answered”, so the list is two lines, not four. The break is an empty item of the whole width after the second fact (`order`), and a fact that does not fit still goes to a line of its own.
 				Style()
 					.alignItems(.center)
+					.below(.smallTablet) {
+						$0
+							.flexDirection(.row)
+							.flexWrap()
+							.justifyContent(.center)
+							// The empty line of the break has a row gap above and below it, so together they are the space between the lines of the other lists.
+							.gap(row: .rootEm(0.125), column: .zero)
+							.after {
+								$0
+									.content("")
+									.frame(width: .percent(100))
+									.order(1)
+							}
+							.children(":nth-child(n + 3)") {
+								$0.order(2)
+							}
+							.children(":not(:nth-child(2), :last-child)") {
+								$0.after {
+									$0.statSeparator()
+								}
+							}
+					}
 					.from(.smallTablet) {
 						$0.justifyContent(.center)
 					}
 			case .stat:
-				// The dot is at the end of the fact before it, like in ``FactLine``, so no line starts with a dot when the row wraps, like next to the photo of the about page at 640 px. Screen readers skip the dot, as its alternative text is empty.
+				Style()
+					.from(.smallTablet) {
+						$0.before {
+							$0
+								.statSeparator()
+								.display(.inlineBlock)
+								.margin(.zero)
+								.frame(width: .rootEm(1.25))
+								.textAlign(.center)
+						}
+					}
+			case .centeredStat:
+				// The dot is at the end of the fact before it, like in ``FactLine``, so no line starts with a dot when the row wraps. Limitation: a line of a centered list that wraps ends with a dot.
 				Style()
 					.from(.smallTablet) {
 						$0.notLastChild {
 							$0.after {
-								$0
-									.content("·", alternativeText: "")
-									.margin(vertical: .zero, horizontal: .rootEm(0.5))
-									.opacity(0.5)
+								$0.statSeparator()
 							}
 						}
 					}
 			}
 		}
+	}
+}
+
+extension Style {
+	/**
+	The dot between two facts of a ``StatList``, in a pseudo-element. Screen readers skip it, as its alternative text is empty. The space between the facts is around it.
+	*/
+	fileprivate func statSeparator() -> Self {
+		content("·", alternativeText: "")
+			.margin(vertical: .zero, horizontal: .rootEm(0.5))
+			.opacity(0.5)
 	}
 }
 

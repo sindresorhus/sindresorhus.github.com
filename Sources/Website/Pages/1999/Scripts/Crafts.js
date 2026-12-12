@@ -1,7 +1,6 @@
 // The Craft Table on the 1999 page: the kitchen table on a rainy Saturday in Bergen, covered in Bergens Tidende, with Hama beads and Mamma’s iron, paper snowflakes for the kitchen window, a Spirograph, and Shrinky Dinks that shrink in the oven. Each craft is drawn on a canvas at twice the size it has on the page, so the beads and the lines are sharp. Canvases and timers run only while they are on the screen and the tab is visible. What the visitor makes is kept in the browser.
-import GeoCitiesElement, {randomItem, randomBetween, clamp, lerp, seededRandom} from '/scripts/geocities-element.js';
-
-const easeInOut = amount => amount < 0.5 ? 2 * amount * amount : 1 - (((-2 * amount) + 2) ** 2 / 2);
+import GeoCitiesElement, {randomItem, randomBetween, clamp, lerp, seededRandom, whiteNoise} from '/scripts/geocities-element.js';
+import {angleChange, canvasPoint as drawingPoint, tracePolygon, hexToRgb, easeInOut} from '/scripts/geocities-canvas.js';
 
 // Draws on the next frame, once, however many times it is asked for in the same frame.
 const makeRenderer = render => {
@@ -27,15 +26,7 @@ const makeCanvas = (width, height) => {
 };
 
 // The position of a pointer on a canvas, in the size that the crafts draw in.
-const canvasPoint = (canvas, event) => {
-	const rectangle = canvas.getBoundingClientRect();
-	const width = canvas.clientWidth || rectangle.width;
-	const height = canvas.clientHeight || rectangle.height;
-	return {
-		x: (event.clientX - rectangle.left - canvas.clientLeft) * (canvas.width / pixelRatio) / width,
-		y: (event.clientY - rectangle.top - canvas.clientTop) * (canvas.height / pixelRatio) / height,
-	};
-};
+const canvasPoint = (canvas, event) => drawingPoint(canvas, event, canvas.width / pixelRatio, canvas.height / pixelRatio);
 
 const isInPolygon = (x, y, polygon) => {
 	let isInside = false;
@@ -59,25 +50,7 @@ const polygonArea = polygon => {
 	return Math.abs(area / 2);
 };
 
-const tracePolygon = (context, polygon) => {
-	context.beginPath();
-	for (const [index, point] of polygon.entries()) {
-		if (index === 0) {
-			context.moveTo(point.x, point.y);
-		} else {
-			context.lineTo(point.x, point.y);
-		}
-	}
-
-	context.closePath();
-};
-
 const isHex = value => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
-
-const hexToRgb = hex => {
-	const value = Number.parseInt(hex.slice(1), 16);
-	return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
-};
 
 const mixColors = (from, to, amount) => {
 	const start = hexToRgb(from);
@@ -101,14 +74,7 @@ const sound = {
 			this.context = audio.context;
 			this.output = audio.output;
 			this.context.resume();
-			if (!this.noiseBuffer) {
-				const length = this.context.sampleRate;
-				this.noiseBuffer = new AudioBuffer({length, sampleRate: this.context.sampleRate});
-				const data = this.noiseBuffer.getChannelData(0);
-				for (let index = 0; index < length; index++) {
-					data[index] = (Math.random() * 2) - 1;
-				}
-			}
+			this.noiseBuffer ??= whiteNoise(this.context);
 
 			return true;
 		} catch {
@@ -2817,12 +2783,7 @@ class GeoCitiesCrafts extends GeoCitiesElement {
 			}
 
 			const angle = Math.atan2(point.y - center.y, point.x - center.x);
-			let delta = angle - dragAngle;
-			if (delta > Math.PI) {
-				delta -= Math.PI * 2;
-			} else if (delta < -Math.PI) {
-				delta += Math.PI * 2;
-			}
+			const delta = angleChange(dragAngle, angle);
 
 			const now = performance.now();
 			const seconds = Math.max((now - dragTime) / 1000, 0.008);

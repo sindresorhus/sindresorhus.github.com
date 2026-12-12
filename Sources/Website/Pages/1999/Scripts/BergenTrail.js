@@ -1,5 +1,5 @@
 // The Bergen Trail on the 1999 page: a game like The Oregon Trail on the Apple II, about the summer car trip of the family in Pappa’s old Volvo 240, from Bergen to Nordkapp. The text of each screen is built in the page, with numbered choices, and the pictures are drawn on a canvas in the six colors of the Apple II. The trip, the gravestones, and the Top Ten are kept in the browser. The canvas runs only while it is on the screen and the tab is visible, and with reduced motion, nothing moves by itself: the car drives one day for each press.
-import GeoCitiesElement, {randomItem, randomInteger, clamp, hash} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, randomInteger, clamp, hash, hasModifier} from '/scripts/geocities-element.js';
 import {pixelFont, drawPixelText} from '/scripts/geocities-canvas.js';
 
 // Picks one of the items by their `weight`.
@@ -1025,7 +1025,7 @@ class GeoCitiesBergenTrail extends GeoCitiesElement {
 
 		this.on(monitor, 'keydown', event => {
 			// A held key would otherwise race through the screens and skip the news.
-			if (event.repeat || event.target.matches('input') || event.altKey || event.ctrlKey || event.metaKey) {
+			if (event.repeat || event.target.matches('input') || hasModifier(event)) {
 				return;
 			}
 

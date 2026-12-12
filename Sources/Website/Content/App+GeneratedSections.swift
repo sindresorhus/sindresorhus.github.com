@@ -1,3 +1,4 @@
+import Elementary
 import Foundation
 import Markdown
 import SiteKit
@@ -132,7 +133,7 @@ extension LinkDestination {
 
 extension App.Frontmatter {
 	/**
-	The Markdown of the app page with what the build adds from the facts of the app: the “Trial” section, the common questions that apply to it (``CommonQuestion``), the shared questions that it picks, the “Non-App Store Version” and “Older Versions” sections, and, unless the app is archived, the feedback question in the FAQ section. The download cards become plain Markdown by default; the app renderer supplies their HTML presentation.
+	The Markdown of the app page with what the build adds from the facts of the app: the “Trial” section, the common questions that apply to it (``CommonQuestion``), the shared questions that it picks, the “Non-App Store Version” and “Older Versions” sections, and, unless the app is archived, the feedback question in the FAQ section. The components, like the download cards and the list of the older versions, become plain Markdown by default; the app renderer supplies their HTML presentation.
 
 	- Parameter faqIntroduction: Blocks directly below the heading of the FAQ section, before any text of the file there, like the links to ask an assistant that only the page shows (``AssistantLinks``).
 	*/
@@ -140,14 +141,14 @@ extension App.Frontmatter {
 		to document: Document,
 		sharedQuestions: App.SharedQuestions,
 		faqIntroduction: [any BlockMarkup] = [],
-		renderDownloadCard: (AppDownloadCard) -> [any BlockMarkup] = { $0.plainBlocks }
+		renderComponent: (any GeneratedComponent) -> [any BlockMarkup] = { $0.plainBlocks }
 	) -> Document {
 		var blocks = Array(document.blockChildren)
 
 		// Before the first level-2 heading of the file, so the trial is above the level-2 sections that the file writes, and the sections that the build adds come after it. An archived app has no trial.
 		if let trialCard {
 			let firstSectionIndex = blocks.firstIndex { ($0 as? Markdown.Heading)?.headingLevel == .h2 } ?? blocks.endIndex
-			blocks.insert(contentsOf: [App.Section.trial.heading] + renderDownloadCard(trialCard), at: firstSectionIndex)
+			blocks.insert(contentsOf: [App.Section.trial.heading] + renderComponent(trialCard), at: firstSectionIndex)
 		}
 
 		blocks.addCommonQuestions(CommonQuestion.questions(for: self, sharedQuestions: sharedQuestions))
@@ -159,11 +160,11 @@ extension App.Frontmatter {
 
 		// The newest download first, so the downloads go from the newest version to the oldest, like the release notes.
 		if let nonAppStoreCard {
-			blocks += [App.Section.nonAppStoreVersion.heading] + renderDownloadCard(nonAppStoreCard)
+			blocks += [App.Section.nonAppStoreVersion.heading] + renderComponent(nonAppStoreCard)
 		}
 
 		if !olderVersions.isEmpty {
-			blocks += olderVersions.markdownSection(isPaid: isPaid)
+			blocks += olderVersions.markdownSection(isPaid: isPaid, renderComponent: renderComponent)
 		}
 
 		// Last, so the questions are added at the same places as without it.
@@ -193,7 +194,9 @@ extension App.Frontmatter {
 			buttonTitle: trial.buttonTitle,
 			url: trial.delivery.url,
 			requirement: trial.requirement,
-			setappURL: setappURL
+			setappURL: setappURL,
+			isMenuBarApp: isMenuBarApp,
+			notes: trial.notes
 		)
 	}
 
@@ -211,35 +214,29 @@ extension App.Frontmatter {
 			text: [Paragraph(Markdown.Text("A special \(platforms.count > 1 ? "macOS " : "")version for people who cannot use the App Store. It does not update automatically. I will update it here once a year."))],
 			buttonTitle: "Download \(version.version)",
 			url: version.url,
-			requirement: .macOS(OSVersion(major: version.macOS))
+			requirement: .macOS(OSVersion(major: version.macOS)),
+			isMenuBarApp: isMenuBarApp
 		)
 	}
 
 	/**
-	The text of the trial of the app, so every app promises the same trial in the same words. A trial on TestFlight is the full app for 14 days. Another trial is only for the Mac, so an app on several platforms says “the macOS app”. Its data carries over to the purchase, which is a link to the App Store, or to Gumroad for an app that is not on the App Store. A trial that limits some features names them (``App/Trial/limitations``) instead of “The only limitation is …”.
+	The text of the trial of the app, so every app promises the same trial in the same words. A trial on TestFlight is the full app for 14 days. Another trial is only for the Mac, so an app on several platforms says “the macOS app”. Its data carries over to the purchase, which is a link to the App Store, or to Gumroad for an app that is not on the App Store. It lists all its limits, also the features that it limits (``App/Trial/limitations``), so a visitor sees in one look what the trial leaves out.
 	*/
 	private func trialText(of trial: App.Trial) -> [any BlockMarkup] {
 		switch trial.delivery {
 		case .testFlight:
-			var text = "Try \(title) free for 14 days with TestFlight. It’s the full app, no limitations. No auto-charges or commitment."
+			// The title of the trial dialog says that the visitor can try the app free, so the text starts with what the trial gives.
+			var text = "The TestFlight version is the full app for 14 days, without limits. Nothing is charged."
 
 			// A trial before the app is on the App Store has nothing to buy yet.
 			if appStoreID != nil {
-				text += " Simply purchase it from the App Store after the trial if you want to continue using it."
+				text += " To keep using \(title) after the trial, buy it on the App Store."
 			}
 
-			return [
-				Paragraph(Markdown.Text(text)),
-				Paragraph(Emphasis(Markdown.Text("If you get asked for a code, just click the “\(trial.buttonTitle)” button again instead."))),
-				Paragraph(Emphasis(Markdown.Text("Disregard where it says how many days there are left. It means the days left of the current TestFlight build, not how long you have left on your trial."))),
-			]
+			// The notes about TestFlight are below the button (``App/Trial/notes``).
+			return [Paragraph(Markdown.Text(text))]
 		case .download:
 			let subject = platforms.count > 1 ? "The trial of the macOS app" : "The trial"
-			let text = if let limitations = trial.limitations {
-				"\(subject) has a reminder to buy the app every 12 hours, and no automatic updates. \(limitations)"
-			} else {
-				"\(subject) is fully functional. The only limitation is a reminder to buy the app every 12 hours, and no automatic updates."
-			}
 
 			// The place to buy the app is a link, for a visitor who comes back to the card to buy it.
 			let purchase: [any InlineMarkup] = if let appStoreID {
@@ -250,9 +247,15 @@ extension App.Frontmatter {
 				[Markdown.Text("buy it")]
 			}
 
-			let sentences: [any InlineMarkup] = [Markdown.Text("\(text) All data and settings carry over if you ")] + purchase + [Markdown.Text(". Move the trial to the Trash before you install the app you bought.")]
+			let carryOver: [any InlineMarkup] = [Markdown.Text("All data and settings carry over if you ")] + purchase + [Markdown.Text(". Move the trial to the Trash before you install the app you bought.")]
 
-			return [Paragraph(sentences)]
+			let limits = ["A reminder to buy the app every 12 hours", "No automatic updates", trial.limitations].compactMap(\.self)
+
+			return [
+				Paragraph(Markdown.Text("\(subject) has these limits:")),
+				UnorderedList(limits.map { ListItem(Paragraph(Markdown.Text($0))) }),
+				Paragraph(carryOver),
+			]
 		}
 	}
 }
@@ -748,22 +751,11 @@ extension [App.OlderVersion] {
 	/**
 	The “Older Versions” section of an app page.
 
-	The versions of paid apps are free, but they only run on their macOS version, so they do not say “or later”. The section ends with how to install a zip file, like the download cards (``AppDownloadCard/installSentence``), in the small text of a side note.
+	The section ends with how to install a zip file, like the download cards (``AppDownloadCard/installSentence``), in the small text of a side note.
 	*/
-	func markdownSection(isPaid: Bool) -> [any BlockMarkup] {
-		let items = map { olderVersion in
-			ListItem(
-				Paragraph(
-					Markdown.Link(destination: .url(olderVersion.url), text: olderVersion.version.value),
-					Markdown.Text(" for \(isPaid ? olderVersion.macOS.title : olderVersion.macOS.requirement.description)")
-				)
-			)
-		}
-
-		var section: [any BlockMarkup] = [
-			App.Section.olderVersions.heading,
-			UnorderedList(items),
-		]
+	func markdownSection(isPaid: Bool, renderComponent: (any GeneratedComponent) -> [any BlockMarkup]) -> [any BlockMarkup] {
+		var section: [any BlockMarkup] = [App.Section.olderVersions.heading]
+		section += renderComponent(OlderVersionList(versions: self, isPaid: isPaid))
 
 		if isPaid {
 			section.append(Paragraph(Markdown.Text("These are free for everyone, but they will not run on newer macOS versions.")))
@@ -772,5 +764,88 @@ extension [App.OlderVersion] {
 		section.append(Paragraph(Emphasis(Markdown.Text(AppDownloadCard.installSentence))))
 
 		return section
+	}
+}
+
+/**
+A part of an app page that the build adds from the facts of the app, like a download card, which the page shows as HTML, and the Markdown copy of the page as plain Markdown (``App/Frontmatter/addingGeneratedSections(to:sharedQuestions:faqIntroduction:renderComponent:)``).
+*/
+protocol GeneratedComponent: HTML {
+	/**
+	The same content as plain Markdown, without the presentation of the page.
+	*/
+	var plainBlocks: [any BlockMarkup] { get }
+}
+
+extension AppDownloadCard: GeneratedComponent {}
+
+/**
+The downloads of the “Older Versions” section of an app page, with the macOS version first, as a visitor knows the version of their Mac, not the version of the app. On the page, the macOS versions and the downloads are two columns, so the downloads start at one edge. The Markdown copy is a list.
+
+The versions of paid apps are free, but they only run on their macOS version, so they do not say “or later”.
+*/
+struct OlderVersionList: GeneratedComponent {
+	let versions: [App.OlderVersion]
+	let isPaid: Bool
+
+	var body: some HTML<HTMLTag.ul> {
+		// Keep the list semantics in Safari, as the styles remove its bullets.
+		ul(.role(.list)) {
+			for version in versions {
+				li {
+					span {
+						macOSText(of: version)
+					}
+
+					a(.href(.url(version.url))) {
+						version.version.value
+					}
+				}
+			}
+		}
+		.style(Styles.root)
+	}
+
+	var plainBlocks: [any BlockMarkup] {
+		let items = versions.map { version in
+			ListItem(
+				Paragraph(
+					Markdown.Link(destination: .url(version.url), text: version.version.value),
+					Markdown.Text(" for \(macOSText(of: version))")
+				)
+			)
+		}
+
+		return [UnorderedList(items)]
+	}
+
+	/**
+	The macOS version that the download runs on, like “macOS 14”, or “macOS 13 or later” for a free app, whose older versions also run on newer macOS versions.
+	*/
+	private func macOSText(of version: App.OlderVersion) -> String {
+		isPaid ? version.macOS.title : version.macOS.requirement.description
+	}
+
+	enum Styles: String, StyleSet {
+		case root
+
+		var style: Style {
+			switch self {
+			case .root:
+				// A grid without bullets, with a row for each item, so the columns have the width of their widest text, and the downloads start at one edge.
+				Style()
+					.grid(columns: .auto, .auto)
+					.justifyContent(.start)
+					.gap(row: ProseStyles.listItemSpacing, column: .rootEm(2))
+					.padding(.zero)
+					.children("li") {
+						$0
+							.grid(rawColumns: "subgrid")
+							.gridColumnSpanAll()
+							.margin(.zero)
+							.padding(.zero)
+					}
+			}
+		}
 	}
 }

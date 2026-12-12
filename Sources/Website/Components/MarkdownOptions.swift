@@ -3,16 +3,20 @@ import Foundation
 import protocol Markdown.BlockMarkup
 import protocol Markdown.InlineMarkup
 import protocol Markdown.Markup
+import protocol Markdown.MarkupRewriter
 import struct Markdown.BlockDirective
 import struct Markdown.Document
 import struct Markdown.Emphasis
 import struct Markdown.Heading
 import struct Markdown.HTMLBlock
+import struct Markdown.InlineCode
 import struct Markdown.InlineHTML
+import struct Markdown.LineBreak
 import struct Markdown.Link
 import struct Markdown.ListItem
 import struct Markdown.OrderedList
 import struct Markdown.Paragraph
+import struct Markdown.SoftBreak
 import struct Markdown.Strong
 import struct Markdown.Text
 import struct Markdown.UnorderedList
@@ -101,7 +105,7 @@ extension MarkdownDocument.Options {
 			}
 
 			// About as large as the capital letters, on the baseline, so the line keeps its height. It is in the link, so it opens the page too, and it is an inline block, so the underline is only below the name.
-			let icon = App.IconImage(path: iconPath, jpegXL: iconCopies[iconPath])
+			let icon = App.IconImage(path: iconPath, iconCopies: iconCopies)
 			return AppIcon(decorative: icon, size: 32)
 				.style {
 					$0.linkIconPlacement()
@@ -114,15 +118,15 @@ extension MarkdownDocument.Options {
 	Shows the small icon of each app before the heading of its section, which is “With” and the title of the app, like “With Dato” in a guide (``MarkdownDocument/Options/headingIcon``), so the sections of the apps look different from the built-in way at a glance, and a guide with several apps shows which app each section uses. The titles are read from the files of the apps, as the text renders before the apps are loaded, like the titles of the guide tags (``Guide/task(slug:project:)``).
 
 	- Parameter iconCopies: The JPEG XL copies of the icons of the apps, by the path of the icon (``App/iconJPEGXLCopies(project:)``).
-	- Parameter apps: The slugs of the apps, like the `apps` of a guide.
+	- Parameter guide: The apps and device of the guide.
 	*/
-	mutating func addAppHeadingIcons(
+	mutating func addGuideHeadingIcons(
 		project: Project,
 		iconCopies: [RoutePath: JPEGXLCopy],
-		apps: [ContentSlug]
+		guide: Guide.Frontmatter
 	) {
 		let iconsByHeading = Dictionary(
-			apps.compactMap { slug -> (String, App.IconImage)? in
+			guide.apps.compactMap { slug -> (String, App.IconImage)? in
 				guard
 					let file = App.sourceFile(for: slug, in: project),
 					let title = (try? MarkdownFile(url: file).decodeFrontmatter(as: App.Frontmatter.self))?.title
@@ -130,14 +134,34 @@ extension MarkdownDocument.Options {
 					return nil
 				}
 
-				let iconPath = App.path(slug: slug).appending("icon.png")
-				let path = project.existingPublicFile(iconPath) == nil ? App.placeholderIconPath : iconPath
-				return ("With \(title)", App.IconImage(path: path, jpegXL: iconCopies[path]))
+				return ("With \(title)", App.IconImage(slug: slug, project: project, iconCopies: iconCopies))
 			}
 		) { first, _ in first }
 
+		// The built-in way has the device of the guide in the place of the icon of an app, gray like its steps, on a quiet tile with the size and the shape of an app icon, so the headings of the two ways have marks of the same size.
+		let device = guide.builtInPlatform.icon
+
+		// The icon renders while the document renders, so the document collects its style.
 		headingIcon = { text in
-			iconsByHeading[text].map { icon in
+			if text == Guide.withoutAppTitle {
+				return span {
+					device
+				}
+				.style {
+					$0
+						.combined(with: StepListStyles.headingIcon)
+						.display(.inlineFlex)
+						.alignItems(.center)
+						.justifyContent(.center)
+						.background(.card)
+						.shadow(.edge(.separator))
+						.cornerRadius(.percent(22.5))
+						.color(.secondaryText)
+				}
+				.renderFragment()
+			}
+
+			return iconsByHeading[text].map { icon in
 				AppIcon(decorative: icon, size: 32)
 					.style {
 						$0.combined(with: StepListStyles.headingIcon)
@@ -186,7 +210,7 @@ extension MarkdownDocument.Options {
 	}()
 
 	/**
-	The questions below the “Frequently Asked Questions” heading of an app page are collapsible, below links to ask an assistant about the page (``AssistantLinks``), and followed by a link to the general FAQ and, unless the app is archived, a link to send a message. A platform badge must be for a platform of the app. Each section has a link that copies its URL. The common questions that apply to the app (``CommonQuestion``), the shared questions that it picks, and, unless the app is archived, the feedback question are added to the questions, and the older versions get their section (``App/Frontmatter/addingGeneratedSections(to:sharedQuestions:renderDownloadCard:)``). A link that is alone in its paragraph or list item to one of the shortcuts is a card (``ShortcutCard``).
+	The questions below the “Frequently Asked Questions” heading of an app page are collapsible, below links to ask an assistant about the page (``AssistantLinks``), and followed by a link to the general FAQ and, unless the app is archived, a link to send a message. A platform badge must be for a platform of the app. Each section has a link that copies its URL. The common questions that apply to the app (``CommonQuestion``), the shared questions that it picks, and, unless the app is archived, the feedback question are added to the questions, and the older versions get their section (``App/Frontmatter/addingGeneratedSections(to:sharedQuestions:faqIntroduction:renderComponent:)``). A link that is alone in its paragraph or list item to one of the shortcuts is a card (``ShortcutCard``).
 	*/
 	static func appPage(
 		_ file: MarkdownFile,
@@ -198,6 +222,12 @@ extension MarkdownDocument.Options {
 	) -> Self {
 		// Download cards come from typed metadata, rather than content directives.
 		var options = content(file, project: project)
+
+		// Only on the page, so the Markdown copy has only the commands.
+		options.commandCopyButton = { command in
+			CopyButton(title: "Copy \(command)", text: command, look: .commandIcon).renderFragment()
+		}
+
 		// The page already shows the icon of its own app.
 		options.addAppLinkIcons(
 			project: project,
@@ -217,6 +247,11 @@ extension MarkdownDocument.Options {
 
 		// The feedback page suggests the questions of the FAQ section. The picked shared questions have their own directives too.
 		options.headingDirectives = FAQDirectives.all + [App.SharedQuestions.First.self]
+
+		// The actions of the app in the Shortcuts app have its icon, like in the Shortcuts app.
+		let actionIcon = App.IconImage(slug: file.slug, project: project, iconCopies: appIconCopies)
+		options.blockDirectives[BlockDirectiveName.shortcutsActions.rawValue] = ShortcutsActionsStyles.renderer(icon: actionIcon)
+
 		// The end of the questions is where a visitor who did not find the answer gives up, so it says that a message is welcome. An archived app gets no support.
 		// A note about the FAQ, like the line about the assistants below its heading (``AssistantLinks``), so it has the same look, and does not read as the start of the next section.
 		let feedbackURL = App.feedbackURL(appTitle: frontmatter.title, referrer: .faq)
@@ -238,7 +273,7 @@ extension MarkdownDocument.Options {
 		options.rewrite = { document in
 			var faqIntroduction = assistantLinks.map { [HTMLBlock($0.render())] } ?? []
 
-			// A long FAQ, like the 87 questions of Dato, gets a button that opens the search of the site with the name of the app, so a visitor finds an answer without reading the titles of all the questions. The line about the assistants is next to the button, as both are ways to find an answer, and goes below it when it does not fit, like on phones.
+			// A long FAQ, like the 87 questions of Dato, gets a button that opens the search of the site with the name of the app, so a visitor finds an answer without reading the titles of all the questions. The line about the assistants is next to the button, as both are ways to find an answer, and wraps into two short lines there before it goes below the button, so a long name of an app does not push it below the button on a wide screen. It goes below the button where it has less than 24 rem next to it, like on phones.
 			if Array(document.blockChildren).faqQuestionCount >= 20 {
 				let introduction = div {
 					SiteSearch.OpenButton(query: "\(frontmatter.title) ") {
@@ -252,7 +287,12 @@ extension MarkdownDocument.Options {
 					if let assistantLinks {
 						assistantLinks
 							.style {
-								$0.margin(.zero)
+								$0
+									.margin(.zero)
+									.flexGrow(1)
+									.flexBasis(.rootEm(24))
+									.frame(minWidth: .zero)
+									.textWrap(.balance)
 							}
 					}
 				}
@@ -272,8 +312,8 @@ extension MarkdownDocument.Options {
 					to: document.showingShortcutCards(shortcuts),
 					sharedQuestions: sharedQuestions,
 					faqIntroduction: faqIntroduction
-				) { card in
-					[HTMLBlock(card.render())]
+				) { component in
+					[HTMLBlock(component.render())]
 				}
 				.showingNumberedListsAsSteps
 		}
@@ -346,6 +386,8 @@ enum BlockDirectiveName: String, CaseIterable {
 	case feature = "Feature"
 	case quickAnswer = "QuickAnswer"
 	case tinyApp = "TinyApp"
+	case bundle = "Bundle"
+	case promoCode = "PromoCode"
 	case liveFact = "LiveFact"
 	case tips = "Tips"
 	case cards = "Cards"
@@ -357,6 +399,8 @@ enum BlockDirectiveName: String, CaseIterable {
 	case socialLinks = "SocialLinks"
 	case sponsors = "Sponsors"
 	case scheduled = "Scheduled"
+	case badgePreview = "BadgePreview"
+	case shortcutsActions = "ShortcutsActions"
 
 	/**
 	The renderer of the directive, or `nil` when the page cannot have it.
@@ -374,15 +418,21 @@ enum BlockDirectiveName: String, CaseIterable {
 			.quickAnswer()
 		case .tinyApp:
 			TinyAppArguments.cardRenderer
+		case .bundle:
+			BundleArguments.renderer()
+		case .promoCode:
+			PromoCodeArguments.renderer
 		case .liveFact:
 			LiveFactArguments.renderer
+		case .badgePreview:
+			BadgePreviewArguments.renderer
 		case .tips:
-			.init(render: renderTips) { arguments, content in
+			.init(rewriteContent: unwrappingSingleTip, render: renderTips) { arguments, content in
 				// Without a title, the box is “Tips”, which the heading above it often says already.
 				(arguments.title.map { [Paragraph(Strong(Markdown.Text($0)))] } ?? []) + content
 			}
 		case .cards:
-			.init(content: .unorderedList, rewriteContent: markingLinkCards, render: renderCards)
+			cardsRenderer
 		case .columns:
 			.init(content: .unorderedList, render: renderColumns)
 		case .chips:
@@ -408,12 +458,21 @@ enum BlockDirectiveName: String, CaseIterable {
 					case .content:
 						nil
 					case .saleAnnouncement(let announcement):
-						MarkdownTheme.site.alert(.tip, title: announcement.name, content: SaleAnnouncementNote(announcement: announcement).renderFragment())
+						// The price tag of the note of a sale on the app pages (``AnnouncementBanner``), so a sale has one sign on the whole site.
+						MarkdownTheme.site.alert(
+							.tip,
+							title: announcement.dates,
+							iconShapes: HTMLFragment(rawValue: Icon.tag.shapes),
+							content: SaleAnnouncementNote(announcement: announcement).renderFragment()
+						)
 					case .hidden:
 						.empty
 					}
 				})
 			}
+		case .shortcutsActions:
+			// An app page shows the icon of its app (``MarkdownDocument/Options/appPage(_:project:frontmatter:sharedQuestions:shortcuts:appIconCopies:)``).
+			ShortcutsActionsStyles.renderer(icon: App.IconImage(path: App.placeholderIconPath))
 		}
 	}
 }
@@ -597,7 +656,7 @@ extension FeatureArguments: BlockDirectiveDefinition {
 			}
 
 			// With an ID and the link that copies the URL of the section, like the other headings of an app page, so a reply to a question can link to a feature. A title with the ID of another heading is a problem of the page (``SiteKit/LinkValidator``).
-			h2(.id(heading.id), .custom(name: "aria-label", value: heading.text)) {
+			h2(.id(heading.id), .ariaLabel(heading.text)) {
 				title
 				MarkdownTheme.site.headingAnchor(for: heading)
 			}
@@ -641,6 +700,10 @@ private enum FeatureSectionStyles: String, StyleSet {
 				// What comes after the text has its own space above it, like “Compared with”.
 				.lastChild {
 					$0.margin(.bottom, .zero)
+				}
+				// The screenshot of a feature is as wide as the text, also when its file is a little narrower, so the pictures of the features line up. Only an image in a paragraph, not the icon in a link.
+				.descendants("p > img") {
+					$0.frame(width: .percent(100))
 				}
 		case .title:
 			// The number is in the accent of the page, like the color of the icon on an app page. Screen readers skip it, as the title says what the section is, and “zero one” before it is noise.
@@ -696,11 +759,19 @@ extension MarkdownDocument.Options.BlockDirectiveRenderer {
 	/**
 	The short answer at the top of a guide, like `@QuickAnswer { Hold Fn and click the link. }`, in a box with a “Quick Answer” label, for readers who only want the answer.
 
+	When the text links to a pane of System Settings, like “System Settings › Menu Bar”, the box ends with a button with the name of the first such pane, like “Open Menu Bar Settings”, with the same link, so the shortest answer is one click on a Mac. On another device, `site.js` turns the links to System Settings into text, so the button is hidden there.
+
 	- Parameter shortcut: The keyboard shortcut that is the whole answer, like `Shift+Command+.` (``Guide/Frontmatter/shortcut``), which the box shows in large keys above the text, so the reader sees the answer before reading.
+	- Parameter command: The Terminal command that is the whole answer (``Guide/Frontmatter/command``), which the box shows in a code block with a copy button above the text, like a shortcut.
 	*/
-	static func quickAnswer(shortcut: String? = nil) -> Self {
+	static func quickAnswer(shortcut: String? = nil, command: String? = nil) -> Self {
 		.init(render: { (content: HTMLFragment) in
-			aside {
+			// The first link to System Settings in the short answer supplies the button.
+			let settingsLink = content.anchorLinks.lazy
+				.compactMap { try? LinkDestination(validating: $0) }
+				.first { $0.systemSettingsPane != nil }
+
+			return aside {
 				p {
 					"Quick Answer"
 				}
@@ -714,11 +785,41 @@ extension MarkdownDocument.Options.BlockDirectiveRenderer {
 					.style(QuickAnswerStyles.longShortcut, when: shortcut.split(separator: "+").count > 3)
 				}
 
+				if let command {
+					div {
+						CodeBlock(source: command, language: .console)
+					}
+					.style(QuickAnswerStyles.command)
+				}
+
 				content
+
+				// After the text, as it is the next step of a reader who read the answer, which says what to do in the pane.
+				if
+					let settingsLink,
+					let settingsPane = settingsLink.systemSettingsPane
+				{
+					p {
+						a(.href(settingsLink)) {
+							"Open \(settingsPane.name) Settings"
+						}
+						.buttonStyle(.secondary, size: .small)
+					}
+					.style(QuickAnswerStyles.settingsButton)
+				}
 			}
 			.style(QuickAnswerStyles.root)
 			.renderFragment()
 		})
+	}
+}
+
+extension LinkDestination.SystemSettingsPane {
+	/**
+	The name of the pane, which is the last item of its path, like “Menu Bar”, or “Date & Time” for “General › Date & Time”.
+	*/
+	fileprivate var name: String {
+		pathItems.last ?? rawValue
 	}
 }
 
@@ -730,15 +831,26 @@ private enum QuickAnswerStyles: String, StyleSet {
 	case label
 	case shortcut
 	case longShortcut
+	case command
+	case settingsButton
+
+	/**
+	The space of the shortcut and the command to the label above and to the text below, and of the settings button to the text above.
+	*/
+	private static let blockSpacing = LengthPercentage.rootEm(1.125)
 
 	var style: Style {
 		switch self {
 		case .root:
-			// Below tablets, as wide as the screen, like the box to get the app below it, so its text starts where the paragraphs start. It has no corners there, and only the edges at its top and bottom.
+			// On phones, as wide as the screen, like the box to get the app below it, so its text starts where the paragraphs start. It has no corners there, and only the edges at its top and bottom.
 			Style()
 				.proseCard()
 				.color(.primaryText)
-				.screenWideBelowTablet()
+				.screenWideOnPhones()
+				// The button has the space between the text and itself, so the text has no space below it where the button is hidden.
+				.children(":has(+ \(Self.settingsButton.selector))") {
+					$0.margin(.bottom, .zero)
+				}
 		case .label:
 			// A block as wide as its text, not an inline block, so its margin and the margin of the answer below it collapse into one space, a little less than the padding of the box, so the label stays with the answer.
 			Style()
@@ -753,11 +865,11 @@ private enum QuickAnswerStyles: String, StyleSet {
 				// In dark mode, a dark accent gets the lightness of the selection (``Color/darkModeHighlightAccent``), so the tint shows on the dark box.
 				.background(Color.pageAccent.opacity(0.1), dark: Color.darkModeHighlightAccent.opacity(0.1))
 		case .shortcut:
-			// The space to the label and to the text is the same at each width, as the line is as high as the keys. On phones, not larger than a part of the width of the screen, so a shortcut of three keys, like “Option+Command+Esc”, stays on one line.
+			// The space to the label and to the text is the same at each width, as the line is as high as the keys. On phones, not larger than a part of the width of the screen, so a shortcut of three keys, like “Option+Command+⌫”, whose last key also shows its name, stays on one line.
 			Style()
-				.margin(.vertical, .rootEm(1.125))
+				.margin(.vertical, .length(Self.blockSpacing))
 				.lineHeight(1)
-				.font(size: .min(.em(1.4), .viewportWidth(6.4)))
+				.font(size: .min(.em(1.4), .viewportWidth(5.7)))
 				.from(.smallTablet) {
 					$0.font(size: .em(1.6))
 				}
@@ -766,6 +878,20 @@ private enum QuickAnswerStyles: String, StyleSet {
 			Style()
 				.below(.smallTablet) {
 					$0.font(size: .min(.em(1.4), .viewportWidth(5.2)))
+				}
+		case .command:
+			// The space of the large keys of a shortcut to the label and to the text.
+			Style()
+				.margin(.vertical, .length(Self.blockSpacing))
+				.children("*") {
+					$0.margin(.zero)
+				}
+		case .settingsButton:
+			// On another device than a Mac, `site.js` turns the link into text, which does nothing, so the button is hidden.
+			Style()
+				.margin(top: .length(Self.blockSpacing), bottom: .zero)
+				.nested("&:not(:has(a))") {
+					$0.hidden()
 				}
 		}
 	}
@@ -807,13 +933,13 @@ struct TinyAppArguments {
 	/**
 	The optional macOS requirement shared by the card and its Markdown copy.
 	*/
-	private var requirement: OSRequirement? {
+	var requirement: OSRequirement? {
 		macOS.map(OSRequirement.macOS)
 	}
 }
 
 /**
-A small app without a page of its own, like `@TinyApp(title: "Copy URL", download: "https://example.com/Copy-URL.zip") { What it does. }`: a card with the icon, the name, the text, a download button, and the requirement, like a small app card.
+A small app without a page of its own, like `@TinyApp(title: "Copy URL", download: "https://example.com/Copy-URL.zip") { What it does. }`: a card with the icon, the name, the text, a download button, and the requirement, like a small app card (``TinyAppCard``).
 */
 extension TinyAppArguments: BlockDirectiveDefinition {
 	typealias Arguments = Self
@@ -829,48 +955,7 @@ extension TinyAppArguments: BlockDirectiveDefinition {
 	}
 
 	static func render(arguments: Self, content: HTMLFragment, context: MarkdownDocument.Options.BlockDirectiveRenderer.Context) -> HTMLFragment {
-		section {
-			// The icons load at once, as the first one is in the first screen, and a directive does not know whether it is the first. The tiny apps page has only a few.
-			AppIcon(decorative: arguments.icon ?? App.placeholderIconPath, size: 128, isAboveFold: true)
-				.style(TinyAppStyles.icon)
-
-			h2 {
-				arguments.title
-			}
-			.style(TinyAppStyles.title)
-
-			div {
-				content
-
-				// The name of the app is in the links for screen readers, as a page has several cards, and a list of the links would have the same names.
-				div {
-					Link(destination: .url(arguments.download)) {
-						"Download"
-						VisuallyHidden(" \(arguments.title)")
-					}
-					.buttonStyle(size: .small)
-
-					if let source = arguments.source {
-						Link(destination: .url(source)) {
-							"Source Code"
-							VisuallyHidden(" of \(arguments.title)")
-						}
-						.buttonStyle(.secondary, size: .small)
-					}
-
-					if let requirement = arguments.requirement {
-						span {
-							requirement.sentence
-						}
-						.style(TinyAppStyles.requirement)
-					}
-				}
-				.style(TinyAppStyles.actions)
-			}
-			.style(TinyAppStyles.text)
-		}
-		.style(TinyAppStyles.root)
-		.renderFragment()
+		TinyAppCard(arguments: arguments, text: content).renderFragment()
 	}
 
 	/**
@@ -889,70 +974,6 @@ extension TinyAppArguments: BlockDirectiveDefinition {
 }
 
 /**
-The styles of `@TinyApp` cards.
-*/
-enum TinyAppStyles: String, StyleSet {
-	case root
-	case icon
-	case text
-	case title
-	case actions
-	case requirement
-
-	var style: Style {
-		switch self {
-		case .root:
-			// The icon is next to the title, and the text is below the title. On phones, the text is also below the icon, so it has the whole width.
-			Style()
-				.grid(columns: .auto, .fraction(1))
-				.gap(row: .rootEm(1), column: .rootEm(1))
-				.alignItems(.center)
-				.proseCard()
-				// Less padding on phones, so the text has more of the narrow width.
-				.below(.smallTablet) {
-					$0.padding(.rootEm(1.25))
-				}
-				.from(.smallTablet) {
-					$0
-						.gap(row: .rootEm(0.5), column: .rootEm(1.5))
-						.alignItems(.start)
-				}
-		case .icon:
-			// The icon is smaller on phones, where it is about as high as the title. In pixels, so it does not grow with larger text, which needs the room more than the icon.
-			Style()
-				.frame(size: .pixels(56))
-				.from(.smallTablet) {
-					$0
-						.frame(size: .pixels(72))
-						.gridRowSpan(2)
-				}
-		case .text:
-			// The paragraphs are closer than in prose, so they read as one text, which is closer to the title than to the buttons.
-			Style()
-				.frame(minWidth: .zero)
-				.children("p") {
-					$0.margin(vertical: .em(0.5), horizontal: .zero)
-				}
-				.trimmingChildMargins()
-				.below(.smallTablet) {
-					$0.gridColumnSpan(2)
-				}
-		case .title:
-			// Like the title of an app card. The margin of a heading in prose is reset.
-			AppCard.Styles.title.style.margin(.zero)
-		case .actions:
-			Style()
-				.hstack(alignment: .center, spacing: .rootEm(0.75))
-				.flexWrap()
-				.margin(.top, .rootEm(1.5))
-		case .requirement:
-			Style()
-				.secondaryText()
-		}
-	}
-}
-
-/**
 The arguments of `@Tips(title: "Hidden features") { … }`.
 */
 @Frontmatter
@@ -964,11 +985,29 @@ struct TipsArguments {
 }
 
 /**
-A box of tips, like `@Tips { - Tip }`, with the look of a tip alert.
+A box of tips, like `@Tips { - Tip }`, with the look of a tip alert. A box with one tip, which has no list (``unwrappingSingleTip(_:)``), is “Tip”, as “Tips” above one tip looks like a list that lost its other items.
 */
 @Sendable
 private func renderTips(arguments: TipsArguments, content: HTMLFragment) -> HTMLFragment {
-	MarkdownTheme.site.alert(.tip, title: arguments.title ?? "Tips", content: content)
+	MarkdownTheme.site.alert(.tip, title: arguments.title ?? (content.rawValue.hasPrefix("<ul") ? "Tips" : "Tip"), content: content)
+}
+
+/**
+The text of the one tip of a box of tips with a list of one item, like `@Tips { - Tip }`, without the list, so it has no bullet, like the text of an alert. The Markdown copy keeps the list.
+*/
+@Sendable
+private func unwrappingSingleTip(_ content: [any BlockMarkup]) -> [any BlockMarkup] {
+	guard
+		content.count == 1,
+		let list = content.first as? UnorderedList,
+		list.childCount == 1,
+		let item = list.child(at: 0)?.detachedFromParent as? ListItem
+	else {
+		return content
+	}
+
+	// Detach the item from its list so paragraphs keep their tags and the item still gives meaning to description lines.
+	return Array(item.blockChildren)
 }
 
 extension HTMLFragment {
@@ -986,7 +1025,7 @@ extension HTMLFragment {
 	/**
 	The list of a directive, like the steps of `@Steps`, with its list role (``addingListRole()``) in a box with the style of the directive.
 	*/
-	fileprivate func listDirective(style: some StyleSet) -> Self {
+	func listDirective(style: some StyleSet) -> Self {
 		div {
 			addingListRole()
 		}
@@ -1001,11 +1040,20 @@ The start of the tag of a list, like `<ol` of `<ol start="2">`, for ``HTMLFragme
 nonisolated(unsafe) private let listStartTag = /<(ol|ul)\b/
 
 /**
-A list as cards, like `@Cards { - Focus is a feature }`, so a list of short points is easy to scan. The text of each item is the title of its card, and a nested list is smaller text below it. From tablets, the cards flow through two columns, so cards of different heights fit together.
+A list as cards, like `@Cards { - Focus is a feature }`, so a list of short points is easy to scan. The text of each item is the title of its card, and a nested list is smaller text below it. From small tablets, the cards flow through two columns, so cards of different heights fit together.
 */
 @Sendable
 private func renderCards(content: HTMLFragment) -> HTMLFragment {
 	content.listDirective(style: CardListStyles.root)
+}
+
+/**
+The renderer of `@Cards`, with the icons of its links for itself, like `@TinyApp`, as a visitor reads a card alone, so a card that names an app shows its icon also when the text above it already named the app, like the card about the name of Dato below the Changelog of the about page. Limitation: the icons count for all the cards of one `@Cards`, not for each card.
+*/
+private var cardsRenderer: MarkdownDocument.Options.BlockDirectiveRenderer {
+	var renderer = MarkdownDocument.Options.BlockDirectiveRenderer(content: .unorderedList, rewriteContent: markingLinkCards, render: renderCards)
+	renderer.hasOwnLinkIcons = true
+	return renderer
 }
 
 /**
@@ -1128,13 +1176,13 @@ private enum ColumnListStyles: String, StyleSet {
 	case root
 
 	var style: Style {
-		// As many columns of at least 8 rem as fit, at most four, so a column is not wider than its names. An item is not split across two columns.
+		// As many columns of at least 7.75 rem as fit, at most four, so a column is not wider than its names, and a phone of 360 px has two columns. An item is not split across two columns.
 		Style()
 			.proseBlockMargin()
 			.children("ul") {
 				$0
 					.margin(.zero)
-					.columns(4, minimumWidth: .rootEm(8))
+					.columns(4, minimumWidth: .rootEm(7.75))
 					// The bullet of a column hangs in the gap, so the gap is the space of the bullet and 1.5 rem.
 					.gap(column: .rootEm(2.25))
 					.children("li") {
@@ -1210,9 +1258,10 @@ enum CardListStyles: String, StyleSet {
 			.widerThanProse()
 			.children("ul") {
 				$0
-					.margin(.zero)
+					// The list ends at its last card, without the margin below it, so the block below the cards has the space of a block.
+					.margin(top: .zero, horizontal: .zero, bottom: .length(-.cardSpacing))
 					.padding(.zero)
-					.from(.tablet) {
+					.from(.smallTablet) {
 						$0
 							.columns(2, minimumWidth: .rootEm(15))
 							.gap(column: .cardSpacing)
@@ -1333,7 +1382,12 @@ enum StepListStyles: String, StyleSet {
 	private static let phoneIndent = LengthPercentage.rootEm(2.5)
 
 	/**
-	The icon of the app in the heading above the steps, like “With Dato” (``SiteKit/MarkdownDocument/Options/addAppHeadingIcons(project:iconCopies:apps:)``): as large as a circle, which is as high as a line of the text (``ProseStyles/textLine``), and above it, so the text of the heading starts where the text of the steps starts, and the icon is the top of the rail. It is in the middle of the capital letters of the heading, which are about 0.7 em high. The negative margins keep the height of the line of the heading, as the icon is higher than it on phones.
+	The space between two steps, which the line from one circle to the next goes through.
+	*/
+	private static let stepSpacing = LengthPercentage.rootEm(1.75)
+
+	/**
+	The icon of the app in the heading above the steps, like “With Dato” (``SiteKit/MarkdownDocument/Options/addGuideHeadingIcons(project:iconCopies:guide:)``): as large as a circle, which is as high as a line of the text (``ProseStyles/textLine``), and above it, so the text of the heading starts where the text of the steps starts, and the icon is the top of the rail. It is in the middle of the capital letters of the heading, which are about 0.7 em high. The negative margins keep the height of the line of the heading, as the icon is higher than it on phones.
 	*/
 	static let headingIcon: Style = {
 		func style(size: LengthPercentage, indent: LengthPercentage) -> Style {
@@ -1415,8 +1469,9 @@ enum StepListStyles: String, StyleSet {
 							.counterIncrement(Counters.step)
 							.display(.block)
 							.position(.relative)
-							.margin(.zero)
-							.padding(top: .zero, horizontal: .zero, bottom: .rootEm(1.75))
+							// The space between the steps is a margin, not a padding, so the box of a step ends with its text, and the highlight of a linked step does not cover the space below it.
+							.margin(top: .zero, horizontal: .zero, bottom: .length(stepSpacing))
+							.padding(.zero)
 							.padding(.leading, indent)
 							.below(.smallTablet) {
 								$0.padding(.leading, phoneIndent)
@@ -1428,10 +1483,12 @@ enum StepListStyles: String, StyleSet {
 							.children(":last-child") {
 								$0.margin(.bottom, .zero)
 							}
-							// The step that a link goes to, like `#with-dato-step-2`, is highlighted for a moment, like a heading (``HTMLFragment/addingStepLinks(heading:)``).
+							// The step that a link goes to, like `#with-dato-step-2`, is highlighted for a moment, like a heading (``HTMLFragment/addingStepLinks(heading:)``). The highlight ends with the text of the step, and its start is round around the circle.
 							.cornerRadius(.rootEm(0.125))
 							.target {
-								$0.targetHighlight(.headingTargetHighlight)
+								$0
+									.cornerRadius(.lineHeight(0.5))
+									.targetHighlight(.headingTargetHighlight)
 							}
 							.before {
 								$0
@@ -1444,13 +1501,13 @@ enum StepListStyles: String, StyleSet {
 									.textAlign(.center)
 									.color(.accentMark)
 							}
-							// The line from the circle to the next one, so the items read as steps in order. It touches both circles, so the steps are one rail, also when a step is one line and the line is short. The next circle is at the top of the next item, so the line goes to the bottom of this one, with its padding.
+							// The line from the circle to the next one, so the items read as steps in order. It touches both circles, so the steps are one rail, also when a step is one line and the line is short. The next circle is at the top of the next item, so the line goes through the space below this one.
 							.after {
 								$0
 									.content("")
 									.position(.absolute)
 									.top(.length(.lineHeight(1)))
-									.bottom(.zero)
+									.bottom(.length(-stepSpacing))
 									.leading(.length(.lineHeight(0.5) - .pixels(1)))
 									.frame(width: .pixels(2))
 									.cornerRadius(.capsule)
@@ -1458,7 +1515,7 @@ enum StepListStyles: String, StyleSet {
 							}
 							.lastChild {
 								$0
-									.padding(.bottom, .zero)
+									.margin(.bottom, .zero)
 									.after {
 										$0.display(.none)
 									}
@@ -1735,7 +1792,7 @@ struct ScheduledArguments {
 	var until: DirectiveDate
 
 	/**
-	The name of the sale, like `sale: "Black Friday"`, when the content is the text of a sale. Then the page of each paid and active app that the content links to, like `[Dato](/dato)` or its product on Gumroad, shows a note about the sale on the same days, with a link to the page of the block (``Sale``). A free or archived app gets no note. Before the first day, the page shows the name and the dates of the sale in place of the content (``display(on:)``).
+	The name of the sale, like `sale: "Black Friday"`, when the content is the text of a sale. Then the page of each paid and active app that the content links to, like `[Dato](/dato)` or its product on Gumroad, shows a note about the sale on the same days, with a link to the page of the block (``Sale``). A free or archived app gets no note. Before the first day, the page shows the dates of the sale in place of the content (``display(on:)``).
 	*/
 	@PlainText var sale: String?
 
@@ -1753,7 +1810,7 @@ struct ScheduledArguments {
 	}
 
 	/**
-	What the HTML and Markdown show on the build day. Between the first and last day, both show the content. Before a named sale starts, both show its name, its message, and a link to its calendar event (``SaleAnnouncement``). The page shows it in an alert with the name as its title, and the Markdown copy puts the name in bold before the sentence. Otherwise the block is hidden.
+	What the HTML and Markdown show on the build day. Between the first and last day, both show the content. Before a named sale starts, both show its dates, a sentence, and a link to its calendar event (``SaleAnnouncement``). The page shows it in an alert with the dates as its title, and the Markdown copy puts the dates in bold before the sentence. Otherwise the block is hidden.
 	*/
 	func display(on day: SOML.Date) -> Display {
 		if contains(day) {
@@ -1767,7 +1824,14 @@ struct ScheduledArguments {
 			return .hidden
 		}
 
-		return .saleAnnouncement(SaleAnnouncement(name: sale, firstDay: from.date, lastDay: until.date))
+		return .saleAnnouncement(
+			SaleAnnouncement(
+				name: sale,
+				firstDay: from.date,
+				lastDay: until.date,
+				isInLaterYear: until.date.year > day.year
+			)
+		)
 	}
 }
 
@@ -1800,17 +1864,22 @@ private enum SocialLinksStyles: String, StyleSet {
 	var style: Style {
 		switch self {
 		case .root:
+			// Inline chips in a balanced block, like the chips of ``ChipNavigation``, so the rows have about the same number of links, and “GitHub” is not alone on the last row.
+			// The space between the chips is a margin after each chip and below it. The negative margins of the block remove it after the last chip of a row and below the last row.
 			Style()
-				.hstack(spacing: .rootEm(0.5))
-				.flexWrap()
+				.textWrap(.balance)
 				// The space of a block, like the cards, so the links are apart from the text above them.
 				.proseBlockMargin()
+				.margin(.trailing, .rootEm(-0.5))
+				.margin(.bottom, .length(ProseStyles.blockSpacing - .rootEm(0.5)))
 				.padding(.zero)
-		// A flex container, so it has no bullet.
+		// An inline flex container, so it has no bullet.
 		case .item:
 			Style()
-				.display(.flex)
+				.display(.inlineFlex)
+				.verticalAlign(.middle)
 				.margin(.zero)
+				.margin([.trailing, .bottom], .rootEm(0.5))
 				.padding(.zero)
 		case .link:
 			// The chips with icons have a little less padding than other chips, so all the links fit on one line next to the prose.

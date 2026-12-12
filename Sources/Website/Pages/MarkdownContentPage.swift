@@ -21,6 +21,13 @@ extension DocumentPage {
 	var sitemapEntry: SitemapEntry {
 		page.sitemapEntry
 	}
+
+	/**
+	The titles of its sections, like “Black Friday” on the discounts page, and the words of its frontmatter, like “coupon”.
+	*/
+	var searchKeywords: [String] {
+		page.markdown.headings.filter { $0.level == .h2 }.map(\.text) + page.frontmatter.searchKeywords
+	}
 }
 
 /**
@@ -35,10 +42,10 @@ struct MarkdownContentPage: DocumentPage {
 	}
 
 	/**
-	The titles of its sections, like “Black Friday” on the discounts page, and the words of its frontmatter, like “coupon”.
+	“Apps” for a page below the apps page, like in ``Page/parents``, and for the tiny apps page, which keeps its path outside `/apps`, as other sites link to it.
 	*/
-	var searchKeywords: [String] {
-		page.markdown.headings.filter { $0.level == .h2 }.map(\.text) + page.frontmatter.searchKeywords
+	var parents: [LabeledLink] {
+		path == .tinyApps || (path != .apps && path.starts(with: .apps)) ? [.apps] : []
 	}
 
 	var body: some HTML {

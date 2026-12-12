@@ -1,52 +1,12 @@
-// Insult Seagull Fighting on the 1999 page, an extra of the adventure games, like the insult sword fighting of The Secret of Monkey Island: whoever is insulted must answer with the comeback that fits, or lose the round. Sindre learns each insult that a seagull uses on him, and each comeback that a seagull answers him with. The Sea Gull Master has insults of her own, which fit the same comebacks, so only a visitor who understands the comebacks can beat her. What Sindre learned is kept in the browser. It makes its sounds when the sound button of Sindre’s Quest is on, which tells it with the `geocities-adventure-sound` event.
+// Insult Seagull Fighting on the 1999 page, an extra of the adventure games, like the insult sword fighting of The Secret of Monkey Island: whoever is insulted must answer with the comeback that fits, or lose the round. Sindre learns each insult that a seagull uses on him, and each comeback that a seagull answers him with. The Sea Gull Master has insults of her own, which fit the same comebacks, so only a visitor who understands the comebacks can beat her. What Sindre learned is kept in the browser. It makes its sounds when the sound button of Sindre’s Quest is on.
 import GeoCitiesElement, {randomItem, clamp, nextFrame} from '/scripts/geocities-element.js';
 import {fillShape, fillPolygon} from '/scripts/geocities-canvas.js';
-import {beep, palette, drawSprite} from '/scripts/geocities-adventure.js';
-
-// Sindre and the seagull, as sprites that face right.
-const sprites = {
-	sindre: [
-		'...hhh...',
-		'..hhhhhh.',
-		'.hhhhhhh.',
-		'.hhsssss.',
-		'.hsssksk.',
-		'.hsssssss',
-		'..sssSss.',
-		'...ssss..',
-		'..bbbbb..',
-		'.bbbbbbb.',
-		'.bbbbbbb.',
-		'sbbbbbbbs',
-		's.bbbbb.s',
-		'..bbbbb..',
-		'..BBBBB..',
-		'..BB.BB..',
-		'..BB.BB..',
-		'..BB.BB..',
-		'..kkk.kkk',
-	],
-	seagull: [
-		'..www.....',
-		'.wwkww....',
-		'oowwww....',
-		'..wwwwwwll',
-		'..wwwwwlll',
-		'...wwwwll.',
-		'....o.o...',
-	],
-};
+import {beep, palette, drawSprite, characters as sprites, showChoices} from '/scripts/geocities-adventure.js';
 
 class GeoCitiesInsultFight extends GeoCitiesElement {
-	#isSoundOn = false;
 	#draw;
 
 	connected() {
-		// The sound button of Sindre’s Quest turns the sound on and off for all the adventure games of the page.
-		this.on(document, 'geocities-adventure-sound', event => {
-			this.#isSoundOn = event.detail.isOn;
-		});
-
 		const {canvas, tally, line, start: startButton, master: masterButton, known} = this.parts;
 		const context = canvas.getContext('2d');
 		const choiceButtons = [...this.querySelectorAll('[data-part="choice"]')];
@@ -139,8 +99,8 @@ class GeoCitiesInsultFight extends GeoCitiesElement {
 		};
 
 		const clash = async () => {
-			this.#beep(880, 0.05, {type: 'square', volume: 0.03});
-			this.#beep(1320, 0.05, {type: 'square', volume: 0.03, when: 0.06});
+			beep(this, 880, 0.05, {type: 'square', volume: 0.03});
+			beep(this, 1320, 0.05, {type: 'square', volume: 0.03, when: 0.06});
 			if (this.reducedMotion) {
 				draw();
 				return;
@@ -163,19 +123,14 @@ class GeoCitiesInsultFight extends GeoCitiesElement {
 
 		// Shows the lines that Sindre can say, and waits for the visitor to pick one.
 		const pick = options => new Promise(resolve => {
-			for (const [index, button] of choiceButtons.entries()) {
-				const option = options[index];
-				button.hidden = !option;
-				button.textContent = option?.text ?? '';
-				button.onclick = option ? () => {
-					isFocusInFight = choiceButtons.includes(document.activeElement);
-					for (const other of choiceButtons) {
-						other.hidden = true;
-					}
+			showChoices(choiceButtons, options, option => {
+				isFocusInFight = choiceButtons.includes(document.activeElement);
+				for (const other of choiceButtons) {
+					other.hidden = true;
+				}
 
-					resolve(option);
-				} : undefined;
-			}
+				resolve(option);
+			});
 
 			if (isFocusInFight) {
 				choiceButtons[0].focus({preventScroll: true});
@@ -318,13 +273,6 @@ class GeoCitiesInsultFight extends GeoCitiesElement {
 
 	reducedMotionChanged() {
 		this.#draw();
-	}
-
-	// The audio is made at the first sound, in the click or the key press that makes it, as browsers only let audio start then.
-	#beep(...options) {
-		if (this.#isSoundOn) {
-			beep(this.sound(), ...options);
-		}
 	}
 }
 

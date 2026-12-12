@@ -1,6 +1,7 @@
 // The VCR under the TV in our living room on the 1999 page: the TV with the rabbit ears, the channels, and the Degauss button, and the VCR with the blinking clock, the tapes, the tracking, the recordings, the ShowView timer, and the tape that it eats. The picture is drawn on a canvas, which runs only while the toy is on the screen and the tab is visible. With reduced motion, nothing moves by itself: the picture is a still frame, which changes with each press. Nothing makes a sound until the visitor turns on the sound. The clock, the tapes, and the fees are kept in the browser.
-import GeoCitiesElement, {clamp, randomItem, hash} from '/scripts/geocities-element.js';
-import {canvasPoint, fillEllipse, fillPolygon, makeCanvas, drawPixelText} from '/scripts/geocities-canvas.js';
+import GeoCitiesElement, {clamp, randomItem, hash, setText, whiteNoise, playToyTone} from '/scripts/geocities-element.js';
+import {minutesAndSeconds, timeOfDay, hoursMinutesAndSeconds} from '/scripts/geocities-time.js';
+import {angleChange, canvasPoint, fillEllipse, fillPolygon, makeCanvas, drawPixelText} from '/scripts/geocities-canvas.js';
 
 const now = () => performance.now() / 1000;
 
@@ -922,14 +923,6 @@ const localMinutes = () => {
 	return (date.getHours() * 60) + date.getMinutes();
 };
 
-const formatTime = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-
-const setText = (element, text) => {
-	if (element.textContent !== text) {
-		element.textContent = text;
-	}
-};
-
 const setState = (element, state) => {
 	if ((element.dataset.state ?? '') !== state) {
 		element.dataset.state = state;
@@ -1047,11 +1040,7 @@ class GeoCitiesVCR extends GeoCitiesElement {
 
 			if (!this.noise) {
 				const {context, output} = this;
-				this.noise = new AudioBuffer({length: context.sampleRate * 2, sampleRate: context.sampleRate});
-				const samples = this.noise.getChannelData(0);
-				for (let index = 0; index < samples.length; index++) {
-					samples[index] = (Math.random() * 2) - 1;
-				}
+				this.noise = whiteNoise(context, 2);
 
 				// The hum of the mains at 50 Hz in Norway, and the whine of 15 625 Hz, the line frequency of a PAL TV, which children hear and grown-ups do not.
 				this.hum = new GainNode(context, {gain: 0});
@@ -1083,24 +1072,10 @@ class GeoCitiesVCR extends GeoCitiesElement {
 				node.gain.setTargetAtTime(this.isOn ? value : 0, this.context.currentTime, 0.05);
 			}
 		},
-		tone(frequency, duration, {type = 'square', volume = 0.06, when = 0, slide} = {}) {
-			if (!this.isRunning) {
-				return;
+		tone(frequency, duration, options) {
+			if (this.isRunning) {
+				playToyTone(this, frequency, duration, options);
 			}
-
-			const start = this.context.currentTime + when;
-			const oscillator = new OscillatorNode(this.context, {type, frequency});
-			const gain = new GainNode(this.context, {gain: 0});
-			if (slide) {
-				oscillator.frequency.exponentialRampToValueAtTime(slide, start + duration);
-			}
-
-			gain.gain.setValueAtTime(0, start);
-			gain.gain.linearRampToValueAtTime(volume, start + 0.005);
-			gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-			oscillator.connect(gain).connect(this.output);
-			oscillator.start(start);
-			oscillator.stop(start + duration + 0.02);
 		},
 		burst(duration, {volume = 0.2, frequency = 800, type = 'lowpass', when = 0} = {}) {
 			if (!this.isRunning) {
@@ -1646,7 +1621,7 @@ class GeoCitiesVCR extends GeoCitiesElement {
 
 		const counter = Math.round(this.#tapeMemory().position - this.#vcr.counterZero);
 		const seconds = Math.abs(counter);
-		return `${counter < 0 ? '-' : ''}${Math.floor(seconds / 3600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+		return `${counter < 0 ? '-' : ''}${hoursMinutesAndSeconds(seconds)}`;
 	}
 
 	#compose(description, time) {
@@ -1883,7 +1858,7 @@ class GeoCitiesVCR extends GeoCitiesElement {
 		} else if (vcr.timerRun) {
 			const start = Number.parseInt(vcr.program.time, 10) * 60 + Number.parseInt(vcr.program.time.slice(3), 10);
 			const minutes = start - 5 + Math.floor((vcr.timerRun.elapsed / Math.max(vcr.timerRun.duration, 0.1)) * 45);
-			[first, second] = formatTime(minutes).split(/(?=:)/);
+			[first, second] = timeOfDay(minutes).split(/(?=:)/);
 		} else if (vcr.tape && !vcr.isShowingClock) {
 			[first, second] = this.#counterText().split(/(?=:\d\d$)/);
 		} else {
@@ -1893,7 +1868,7 @@ class GeoCitiesVCR extends GeoCitiesElement {
 				second = ':00';
 				blink = 'both';
 			} else {
-				[first, second] = formatTime(minutes).split(/(?=:)/);
+				[first, second] = timeOfDay(minutes).split(/(?=:)/);
 			}
 		}
 
@@ -2591,9 +2566,9 @@ class GeoCitiesVCR extends GeoCitiesElement {
 		const difference = Math.abs((((memory.clockOffset % 1440) + 1440 + 720) % 1440) - 720);
 		if (difference <= 2) {
 			this.celebrate();
-			this.say(`The clock is set to ${formatTime(minutes)}, and that is right! It has not shown the right time since 1994. Pappa cannot believe it.`);
+			this.say(`The clock is set to ${timeOfDay(minutes)}, and that is right! It has not shown the right time since 1994. Pappa cannot believe it.`);
 		} else {
-			this.say(`The clock is set to ${formatTime(minutes)}. Not the right time, but at least it does not blink any more. Mamma: «Endelig!» (Finally!)`);
+			this.say(`The clock is set to ${timeOfDay(minutes)}. Not the right time, but at least it does not blink any more. Mamma: «Endelig!» (Finally!)`);
 		}
 	}
 
@@ -3025,7 +3000,7 @@ class GeoCitiesVCR extends GeoCitiesElement {
 		const id = vcr.tape;
 		const tape = this.#tapeMemory();
 		tape.crinkle = tape.position;
-		const crinkleAt = `${Math.floor(tape.position / 60)}:${String(Math.floor(tape.position % 60)).padStart(2, '0')}`;
+		const crinkleAt = minutesAndSeconds(tape.position);
 		vcr.tape = undefined;
 		this.#setMode('stop');
 		setState(this.#tapeButtons.get(id), '');
@@ -3055,12 +3030,7 @@ class GeoCitiesVCR extends GeoCitiesElement {
 
 			const point = canvasPoint(rescueCanvas, event);
 			const angle = Math.atan2(point.y - reelCenter.y, point.x - reelCenter.x);
-			let delta = angle - rescue.lastAngle;
-			if (delta > Math.PI) {
-				delta -= Math.PI * 2;
-			} else if (delta < -Math.PI) {
-				delta += Math.PI * 2;
-			}
+			const delta = angleChange(rescue.lastAngle, angle);
 
 			rescue.lastAngle = angle;
 			this.#wind(delta);

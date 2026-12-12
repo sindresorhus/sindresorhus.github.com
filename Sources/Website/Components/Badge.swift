@@ -1,4 +1,7 @@
 import Elementary
+import protocol Markdown.BlockMarkup
+import struct Markdown.Paragraph
+import struct Markdown.Text
 import SiteKit
 
 /**
@@ -87,5 +90,61 @@ struct Badge: HTML {
 				.lineHeight(1.5)
 				.trimmedText()
 		}
+	}
+}
+
+/**
+A kind of a badge in content, like `kind: "new"` of `@BadgePreview`.
+*/
+extension Badge.Kind: ContentEnum {}
+
+/**
+The arguments of `@BadgePreview(title: "New", kind: "new")`.
+*/
+@Frontmatter
+struct BadgePreviewArguments {
+	@PlainText var title: String
+
+	/**
+	The color of the badge. Without it, the badge is gray.
+	*/
+	var kind: Badge.Kind?
+}
+
+/**
+A real badge of the site after the code that makes it, like `Badge("New", kind: .new)` in the post about the Swift code of the site, so the reader sees what the code makes, like the preview of a SwiftUI view. It has no content.
+*/
+extension BadgePreviewArguments: BlockDirectiveDefinition {
+	typealias Arguments = Self
+	static let name = BlockDirectiveName.badgePreview.rawValue
+	static let content = MarkdownDocument.Options.BlockDirectiveRenderer.Content.empty
+
+	static func render(arguments: Self, content: HTMLFragment, context: MarkdownDocument.Options.BlockDirectiveRenderer.Context) -> HTMLFragment {
+		p {
+			"It renders as "
+			Badge(arguments.title, kind: arguments.kind ?? .standard)
+		}
+		.style(BadgePreviewStyles.root)
+		.renderFragment()
+	}
+
+	static func plainBlocks(arguments: Self, content: [any BlockMarkup]) -> [any BlockMarkup] {
+		[Paragraph(Markdown.Text("It renders as the badge “\(arguments.title)”."))]
+	}
+}
+
+/**
+The styles of `@BadgePreview`.
+*/
+private enum BadgePreviewStyles: String, StyleSet {
+	case root
+
+	var style: Style {
+		// A quiet label in the small gray text of a side note, and the badge larger than in a card, so it is large enough to see its color and its corners.
+		Style()
+			.hstack(alignment: .center, spacing: .rootEm(0.75))
+			.font(.footnote)
+			.color(.secondaryText)
+			.setting(Badge.fontSize, to: .rootEm(0.875))
 	}
 }

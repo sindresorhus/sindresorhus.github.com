@@ -758,7 +758,7 @@ extension HTMLAttribute where Tag == HTMLTag.link {
 
 extension HTMLTrait.Attributes {
 	/**
-	A marker for the tags whose role can have a name that screen readers say (`aria-label`), like a link, a button, a list, or a landmark. A `div`, a `span`, a `p`, or a `pre` has no such role, so it needs one with its label: ``HTML/accessibilityLabel(_:role:)``.
+	A marker for the tags whose role can have a name that screen readers say (`aria-label`), like a link, a button, a heading, a list, or a landmark. A `div`, a `span`, a `p`, or a `pre` has no such role, so it needs one with its label: ``HTML/accessibilityLabel(_:role:)``.
 	*/
 	public protocol Nameable: Global {}
 }
@@ -772,6 +772,7 @@ extension HTMLTag.dialog: HTMLTrait.Attributes.Nameable {}
 extension HTMLTag.fieldset: HTMLTrait.Attributes.Nameable {}
 extension HTMLTag.figure: HTMLTrait.Attributes.Nameable {}
 extension HTMLTag.form: HTMLTrait.Attributes.Nameable {}
+extension HTMLTag.h2: HTMLTrait.Attributes.Nameable {}
 extension HTMLTag.iframe: HTMLTrait.Attributes.Nameable {}
 extension HTMLTag.img: HTMLTrait.Attributes.Nameable {}
 extension HTMLTag.input: HTMLTrait.Attributes.Nameable {}

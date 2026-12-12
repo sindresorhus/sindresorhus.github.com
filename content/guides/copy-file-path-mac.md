@@ -29,7 +29,7 @@ The right-click items cannot show in synced folders, like iCloud Drive and Dropb
 
 @Steps {
 1. Select the file or folder in Finder.
-1. Press ++Option+Command+C++. Or right-click it, hold ++Option++, and choose “Copy “name” as Pathname”, which replaces “Copy”.
+1. Press ++Option+Command+C++. Or right-click it, hold ++Option++, and choose “Copy … as Pathname”, which replaces “Copy”.
 }
 
-You can also drag a file into a Terminal window to type its path. The built-in way works well when you remember the ++Option++ key. Supercharge shows the item every time, and adds other formats, like a file URL.
+You can also drag a file into a Terminal window to type its path. The built-in way works well when you remember the ++Option++ key. Supercharge shows the item every time, and adds other formats, like [a file URL](guide:link-to-file-or-folder-mac).

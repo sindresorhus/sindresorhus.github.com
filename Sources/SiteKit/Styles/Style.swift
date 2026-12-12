@@ -448,6 +448,13 @@ extension Style {
 	}
 
 	/**
+	The `::marker` pseudo-element: the bullet or the number of a list item.
+	*/
+	public func marker(_ content: (Self) -> Self) -> Self {
+		nested("&::marker", content)
+	}
+
+	/**
 	The `::before` pseudo-element. Set ``content(_:alternativeText:)`` to show it.
 	*/
 	public func before(_ content: (Self) -> Self) -> Self {
@@ -516,6 +523,20 @@ extension Style {
 	*/
 	public func hasChild(_ selector: CSSSelector, _ content: (Self) -> Self) -> Self {
 		nested("&:has(> \(selector.groupedForCombinator))", content)
+	}
+
+	/**
+	Styles while the element has a descendant that matches the selector, at any depth, like a question with key caps: `&:has(selector)`.
+	*/
+	public func hasDescendant(_ selector: CSSSelector, _ content: (Self) -> Self) -> Self {
+		nested("&:has(\(selector))", content)
+	}
+
+	/**
+	Styles for when the element comes directly before an element that matches the selector, like a card that another card follows: `&:has(+ selector)`. A list of selectors is in `:is()`, like in ``directlyAfter(_:_:)``.
+	*/
+	public func directlyBefore(_ sibling: CSSSelector, _ content: (Self) -> Self) -> Self {
+		nested("&:has(+ \(sibling.groupedForCombinator))", content)
 	}
 
 	/**

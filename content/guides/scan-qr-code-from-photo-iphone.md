@@ -2,6 +2,7 @@
 title: 'How to Scan a QR Code in a Photo or Screenshot on iPhone'
 description: 'Read the QR code in a saved photo or a screenshot on iPhone in the Photos app, or get its full text, like a Wi-Fi password, with the free Actions app.'
 publicationDate: 2026-11-17
+updateDate: 2026-12-20
 topic: 'iphone'
 apps: [
 	'actions'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	Make a shortcut with the “Scan QR Codes in Image” action of the free [Actions](/actions) app, and choose the photo or the screenshot. It gives the text of the code, like a link, or the name and the password of a Wi-Fi network. [Without an app](#without-an-app), open the photo in the Photos app, and touch and hold the code.
+	[Without an app](#without-an-app), open the photo or the screenshot in the Photos app, and touch and hold the QR code to open its link. To get the full text of the code, like the password of a Wi-Fi network, make a shortcut with the “Scan QR Codes in Image” action of the free [Actions](/actions) app, or on iOS 27 or later, with the “Scan QR or Barcode” action of Shortcuts.
 }
 
 ## With Actions
@@ -40,7 +41,9 @@ The Photos app reads a QR code in a photo or a screenshot with Live Text:
 1. Tap the link or the action that shows.
 }
 
-To get the full text of a code, like the password of a Wi-Fi code, use the shortcut above. The Camera app also reads a QR code that the camera sees, like on another screen ([Apple’s instructions](https://support.apple.com/guide/iphone/iphe8bda8762/ios)).
+To get the full text of a code, like the password of a Wi-Fi code, use a shortcut. On iOS 27 or later, the “Scan QR or Barcode” action of Shortcuts can read an image: change “Scan” to “Extract” in the action, and give it the photo. <source:https://support.apple.com/149045> The action of Actions also works on iOS 26.
+
+The Camera app also reads a QR code that the camera sees, like on another screen ([Apple’s instructions](https://support.apple.com/guide/iphone/iphe8bda8762/ios)).
 
 To find your photos and screenshots that have QR codes, open the Photos app, tap “Collections”, tap “Utilities”, and tap the collection of QR codes ([Apple’s instructions](https://support.apple.com/guide/iphone/iph995007f21/ios)).
 

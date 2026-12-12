@@ -7,6 +7,10 @@ The GitHub contributions of one year, for the career quilt.
 */
 struct ContributionYear {
 	let year: Int
+
+	/**
+	The days of the year, from January 1 to the last whole day, the day before the build, as the build runs right after midnight, so the day of the build would always be an empty square. The first week has the days from January 1.
+	*/
 	let calendar: ContributionCalendar
 
 	/**
@@ -15,9 +19,11 @@ struct ContributionYear {
 	let totals: Totals
 
 	/**
-	The days of the year up to the build date. The calendar of the current year goes on to the end of the year, and one day after it.
+	The days of the ``calendar``.
 	*/
-	let days: [ContributionCalendar.Day]
+	var days: [ContributionCalendar.Day] {
+		calendar.days
+	}
 
 	/**
 	The year of the first contributions in the quilt.
@@ -87,24 +93,27 @@ struct ContributionYear {
 		}
 	}
 
+	/**
+	- Parameter calendar: The calendar of GitHub, which can have days outside the requested year.
+	- Parameter date: The time of the build, whose day is left out.
+	*/
 	init(
 		year: Int,
 		calendar: ContributionCalendar,
 		totals: Totals,
 		until date: Date
 	) {
-		self.year = year
-		self.calendar = calendar
-		self.totals = totals
 		let today = SOML.Date(date)
-		self.days = calendar.days.filter { $0.date.year == year && $0.date <= today }
+		self.year = year
+		self.calendar = calendar.filter { $0.date.year == year && $0.date < today }
+		self.totals = totals
 	}
 
 	/**
 	The busiest day of the year, the earliest when several days have the same count. `nil` for a year without contributions.
 	*/
 	var busiestDay: ContributionCalendar.Day? {
-		days.busiest
+		days.busiestDays.first
 	}
 
 	/**
@@ -115,41 +124,43 @@ struct ContributionYear {
 	}
 
 	/**
-	The contributions in the cells that the career quilt draws through the build date.
-	*/
-	var plottedContributionCount: Int {
-		days.map(\.count).sum
-	}
-
-	/**
-	The total of the year and its busiest day, like “4078 contributions. The busiest day was March 3, with 92.”
+	The total of the year, its busiest day, or all of them when days have the same count, and its longest streak, like “4078 contributions. The busiest day was March 3, with 92. The longest streak was 47 days.” A streak of less than a week is left out, as it says little. A date and a streak each stay on one line.
 	*/
 	var summary: String {
-		let total = "\(plottedContributionCount.formatted(counting: "contribution"))."
+		var sentences = ["\(calendar.totalCount.formatted(counting: "contribution"))."]
+		let busiestDays = days.busiestDays
 
-		guard let busiestDay else {
-			return total
+		if let busiestDay = busiestDays.first {
+			let dates = busiestDays.map { $0.date.foundationDate.formatted(.siteDayWithoutYear).withNoBreakSpaces }.formattedList(.and)
+			let count = busiestDay.count.formatted(.siteNumber)
+			sentences.append(busiestDays.count == 1 ? "The busiest day was \(dates), with \(count)." : "The busiest days were \(dates), with \(count) each.")
 		}
 
-		return "\(total) The busiest day was \(busiestDay.date.foundationDate.formatted(.siteDayWithoutYear)), with \(busiestDay.count.formatted(.siteNumber))."
+		let longestStreak = days.longestStreak
+
+		if longestStreak >= 7 {
+			sentences.append("The longest streak was \(longestStreak.formatted(counting: "day").withNoBreakSpaces).")
+		}
+
+		return sentences.joined(separator: " ")
 	}
 
 	/**
-	The contributions of every year since ``firstYear``, oldest first, with one request for each year at the same time. The result is empty before the first year or without a token for the GraphQL API.
+	The contributions of every year since ``firstYear`` to the year of the last whole day, oldest first, with one request for each year at the same time. So on January 1, the last year is the year before, as the new year has no whole day yet. The result is empty before the first year or without a token for the GraphQL API.
 
-	A past year does not change once its last contributions show, which takes GitHub up to a day, so a response fetched more than a week after the year ended is used for good: its maximum age is the time since then, so only a response fetched earlier is asked for again. The current year asks with only a start date, so its response has another cache key, and a past year that was cached as the current year is asked for again.
+	A past year does not change once its last contributions show, which takes GitHub up to a day, so a response fetched more than a week after the year ended is used for good: its maximum age is the time since then, so only a response fetched earlier is asked for again. The end date in the cache key changes each day until the year is complete.
 	*/
 	static func load(github: GitHub, until date: Date) async throws -> [Self] {
-		let currentYear = date.siteYear
+		let lastYear = SOML.Date(date).adding(days: -1).year
 
 		guard
-			currentYear >= firstYear,
+			lastYear >= firstYear,
 			let graphQL = github.graphQL
 		else {
 			return []
 		}
 
-		return try await (firstYear...currentYear).concurrentMap { year in
+		return try await (firstYear...lastYear).concurrentMap { year in
 			let timeSinceSettled = date.duration(since: Date(year: year + 1, month: 1, day: 8))
 			let contributions = try await contributions(
 				of: year,
@@ -194,23 +205,14 @@ struct ContributionYear {
 			let contributionsCollection: Contributions
 		}
 
-		struct Variables: Encodable, Sendable {
-			let from: Date
-			let to: Date?
-		}
-
-		let isPastYear = year < buildDate.siteYear
+		let start = SOML.Date(Date(year: year, month: 1, day: 1))
+		let end = min(SOML.Date(buildDate), SOML.Date(Date(year: year + 1, month: 1, day: 1)))
 		let fields = "\(ContributionCalendar.selection) totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions totalRepositoryContributions totalRepositoriesWithContributedCommits commitContributionsByRepository(maxRepositories: 5) { repository { nameWithOwner url isPrivate } contributions { totalCount } }"
-		let query = isPastYear
-			? "query($from: DateTime!, $to: DateTime!) { user(login: \"\(GitHub.account)\") { contributionsCollection(from: $from, to: $to) { \(fields) } } }"
-			: "query($from: DateTime!) { user(login: \"\(GitHub.account)\") { contributionsCollection(from: $from) { \(fields) } } }"
-
-		let variables = Variables(from: Date(year: year, month: 1, day: 1), to: isPastYear ? Date(year: year + 1, month: 1, day: 1).addingTimeInterval(-1) : nil)
 
 		return try await graphQL.data(
 			GitHub.GraphQL.UserResponse<User>.self,
-			query: query,
-			variables: variables,
+			query: "query($from: DateTime!, $to: DateTime!) { user(login: \"\(GitHub.account)\") { contributionsCollection(from: $from, to: $to) { \(fields) } } }",
+			variables: GitHub.GraphQL.ContributionDates(start..<end),
 			maximumAge: maximumAge
 		).user.contributionsCollection
 	}
@@ -235,22 +237,7 @@ extension [ContributionYear] {
 	The most consecutive days with contributions in all the years, like 412. The years are oldest first, so a streak goes on from one year to the next when the dates are consecutive.
 	*/
 	var longestStreak: Int {
-		var longest = 0
-		var current = 0
-		var previousDay: ContributionCalendar.Day?
-
-		for day in lazy.flatMap(\.days) {
-			if day.count > 0 {
-				current = (previousDay?.immediatelyPrecedes(day) == true ? current : 0) + 1
-				longest = Swift.max(longest, current)
-			} else {
-				current = 0
-			}
-
-			previousDay = day
-		}
-
-		return longest
+		flatMap(\.days).longestStreak
 	}
 
 	/**
@@ -264,7 +251,7 @@ extension [ContributionYear] {
 	The busiest day of all the years, the earliest when several days have the same count. `nil` without contributions.
 	*/
 	var busiestDay: ContributionCalendar.Day? {
-		flatMap(\.days).busiest
+		flatMap(\.days).busiestDays.first
 	}
 
 	/**
@@ -286,16 +273,5 @@ extension [ContributionYear] {
 		}
 
 		return (ContributionCalendar.Weekday.allCases[weekday], highest)
-	}
-}
-
-extension Sequence<ContributionCalendar.Day> {
-	/**
-	The day with the most contributions, the first when several days have the same count. `nil` without contributions.
-	*/
-	fileprivate var busiest: Element? {
-		reduce(nil) { busiest, day in
-			day.count > (busiest?.count ?? 0) ? day : busiest
-		}
 	}
 }

@@ -198,14 +198,14 @@ struct StatCard: HTML {
 		var style: Style {
 			switch self {
 			case .root:
-				// Two columns on phones, and three from tablets, so the numbers of all the cards line up. Three numbers are in three columns on phones too, a little smaller, as the numbers are short, so none is alone in a row, unless the third is a running count, which gets long and has its own row.
+				// Two columns on phones, and three from small tablets, so the numbers of all the cards line up, and cards with 9 or 15 numbers fill their rows there. Three numbers are in three columns on phones too, a little smaller, as the numbers are short, so none is alone in a row, unless the third is a running count, which gets long and has its own row.
 				Style()
 					.grid(columns: 2)
 					.gap(row: .rootEm(1.25), column: .rootEm(0.75))
 					.margin(.zero)
 					.plainCard()
 					.textStyle(.body)
-					.below(.tablet) {
+					.below(.smallTablet) {
 						$0.nested(Self.threeShortStats) {
 							$0
 								.gridColumns(3)
@@ -214,7 +214,7 @@ struct StatCard: HTML {
 								}
 						}
 					}
-					.from(.tablet) {
+					.from(.smallTablet) {
 						$0.gridColumns(3)
 					}
 					// One column where the numbers do not fit next to each other, like on a small phone or with a larger text size, as the numbers do not wrap. The width is in rem, so it follows the text size.

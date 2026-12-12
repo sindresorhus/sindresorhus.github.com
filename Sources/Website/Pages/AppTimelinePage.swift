@@ -46,8 +46,14 @@ struct AppTimelinePage: Page {
 										AppIcon(decorative: app, size: 48, isAboveFold: yearIndex == 0 && index < 3)
 
 										span {
+											// An archived app says so before the click, as the timeline is the only list with the active and the archived apps.
 											span {
 												app.title
+
+												if app.isArchived {
+													" "
+													Badge("Archived", kind: .archived)
+												}
 											}
 											.style(Styles.appTitle)
 

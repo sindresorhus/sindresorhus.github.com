@@ -41,6 +41,35 @@ Know what time it is for your team, friends, and family with a glance at your me
 
 Add clocks for any time zone, give them custom names and emoji, and see them at a glance. The time travel slider lets you check what time it will be hours from now across all clocks. Useful for planning meetings or checking if friends abroad are awake.
 
+<div>
+	<style>@scope {
+		:scope {
+			display: flex;
+			justify-content: end;
+			gap: 16px;
+			margin-block: 1.75em;
+			padding: .5rem 1rem;
+			border-radius: .75rem;
+			background: color-mix(in oklab, var(--accent) 15%, transparent);
+			color: var(--primary-text);
+			font: 500 .9375rem / 1.5 system-ui;
+			font-variant-numeric: tabular-nums;
+			white-space: nowrap;
+		}
+		:last-child {
+			color: var(--secondary-text);
+			font-weight: 400;
+			@media (width < 40rem) {
+				display: none;
+			}
+		}
+	}</style>
+	<span>🇺🇸 10:16</span>
+	<span>🇳🇴 16:16</span>
+	<span>🇦🇺 02:16</span>
+	<span>Mon 15:16</span>
+</div>
+
 Simple by design. No sync, no widgets, no iOS version. Just your clocks, always there when you need them.
 
 **Features**
@@ -96,7 +125,7 @@ This is a [macOS bug](https://github.com/feedback-assistant/reports/issues/462) 
 
 ### Can you add half hour steps to the Time Travel slider? {#half-hour-steps}
 
-The slider itself moves in whole hours for quick, rough shifts. Press ← or → while the window is open to move the time in 1-hour steps, and press ↑ or ↓ to move in 15-minute steps. The 15-minute steps are useful for meeting times on :15, :30, and :45 and for half-hour time zones. For an exact time, right-click a time zone and choose “Go to Date & Time…”.
+The slider itself moves in whole hours for quick, rough shifts. Press ++◀++ or ++▶++ while the window is open to move the time by 1 hour, and press ++▲++ or ++▼++ to move it by 15 minutes. The 15-minute steps are useful for meeting times on :15, :30, and :45 and for half-hour time zones. For an exact time, right-click a time zone and choose “Go to Date & Time…”.
 
 ### Does the app use CPU constantly to keep the time updated? {#cpu}
 

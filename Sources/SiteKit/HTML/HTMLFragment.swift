@@ -58,6 +58,15 @@ extension HTMLFragment {
 	}
 
 	/**
+	The decoded destinations of anchor elements, in document order.
+	*/
+	public var anchorLinks: some Sequence<String> {
+		startTags.lazy
+			.filter { $0.name == "a" }
+			.compactMap { $0.attributes.first { $0.name == "href" }?.value }
+	}
+
+	/**
 	The actual link attributes, ignoring text that merely looks like an attribute.
 	*/
 	var linkAttributes: some Sequence<StartTag.Attribute> {

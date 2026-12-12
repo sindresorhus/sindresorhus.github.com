@@ -78,8 +78,8 @@ extension App {
 				links.append(LabeledLink("What’s New", url: appStoreURL))
 			}
 
-			if let reviewURL {
-				links.append(LabeledLink("Rate or Review", url: reviewURL))
+			if let writeReviewURL {
+				links.append(LabeledLink("Rate or Review", url: writeReviewURL))
 			}
 
 			if let releaseNotes {

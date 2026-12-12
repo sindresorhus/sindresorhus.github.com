@@ -13,7 +13,7 @@ struct ContentGuardTests {
 	private static let contentDirectory = Project.website.contentDirectory
 
 	/**
-	Styles and scripts belong to components, not content. Astro attributes like `is:inline` do nothing in the Swift build and publish invalid HTML.
+	Styles and scripts belong to components, not content, except a `<style>` that starts with `@scope`, in a drawing that only one page has. Astro attributes like `is:inline` do nothing in the Swift build and publish invalid HTML.
 
 	A file that is older than this rule can be listed here with the patterns it keeps. No file needs it now.
 	*/
@@ -30,7 +30,7 @@ struct ContentGuardTests {
 			case .script:
 				/(?i)<script\b/
 			case .styleElement:
-				/(?i)<style\b/
+				/(?i)<style\b(?!>@scope\b)/
 			case .styleAttribute:
 				/\sstyle="/
 			case .astroAttribute:
@@ -191,9 +191,9 @@ struct SourceGuardTests {
 		.initializer("CSSValue"): 2,
 		// The contact page computes each letter’s hue from its index and custom properties.
 		.initializer("CSSNumber"): 1,
-		// The card light uses a registered strength in color-mix(), and the NetMeeting meter has a repeating gradient.
-		.initializer("CSSImage"): 2,
-		// The prose styles need selectors for the Markdown markup that no component owns, like the introduction below the title of a Markdown page, the space above a bold label, the column of the shortcuts in a table, and the copy link of a closed question, which depends on the state of the `<details>` next to it. A shortcut card removes the bullet of its list item, and the indent of a list of only cards, which are its parents in the Markdown, and it styles the note after it, which is the next element in the Markdown. The npm list hides the rows after the first batch while its element is not defined (`:not(:defined)` with `:nth-child()`), which no typed selector has. The video of a slide shows a pause icon while the pointer is over it and the slide is not paused (`:has(video:hover)`). The search dialog hides its keyboard hint while the results are empty (`:empty ~ &`). The npm list hides its header above a list with no visible row. The steps after “Without an app” of a guide are found by the ID of the heading (`#id ~ …`).
+		// The card light uses a registered strength in color-mix(), the NetMeeting meter has a repeating gradient, and the menu bar sample draws a ring with a conic gradient that follows the text color.
+		.initializer("CSSImage"): 3,
+		// The prose styles need selectors for the Markdown markup that no component owns, like the introduction below the title of a Markdown page, the space above a bold label, the column of the shortcuts in a table, and the copy link of a closed question, which depends on the state of the `<details>` next to it. A shortcut card removes the bullet of its list item, and the indent of a list of only cards, which are its parents in the Markdown, and it styles the note after it, which is the next element in the Markdown. The npm list hides the rows after the first batch while its element is not defined (`:not(:defined)` with `:nth-child()`), which no typed selector has. The video of a slide shows a pause icon while the pointer is over it and the slide is not paused (`:has(video:hover)`). The best result of the search has its fill while the focus is in the field (`:focus-within ~ … &`), and an error of the feedback form shows after a field that the visitor left invalid (`:user-invalid ~ &`). The npm list hides its header above a list with no visible row. The steps after “Without an app” of a guide are found by the ID of the heading (`#id ~ …`). The button of a short answer is hidden when it has no link (`:not(:has(a))`), a key cap is found by what it contains (`:not(:has(kbd))`), and a plain list styles its items without the specificity of its class (`:where(&) > li`), so the style of an item, like a card, wins.
 		.member("nested", takesString: true): 33,
 	]
 

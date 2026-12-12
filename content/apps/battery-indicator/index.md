@@ -86,9 +86,14 @@ The system needs some time to accurately calculate the time remaining estimate.
 
 ### Can macOS do this without an app? {#built-in}
 
-Partly. The battery item of macOS can show the percentage: go to “[System Settings › Menu Bar](x-apple.systempreferences:com.apple.ControlCenter-Settings.extension)”, open the options of “Battery”, and enable “Show Percentage”. It cannot show the time remaining in the menu bar.
+Partly. The battery item of macOS can show the percentage: go to “[System Settings › Menu Bar](x-apple.systempreferences:com.apple.ControlCenter-Settings.extension)”, open the options of “Battery”, and enable “Show Percentage”. It cannot show the time remaining in the menu bar. For a notification at a percentage, you can make an automation in the Shortcuts app, one for each percentage. <guide:low-battery-alert-mac>
 
-Battery Indicator shows the time remaining or the percentage, notifies you at the percentages you choose, and can hide itself while on power.
+| | macOS | Battery Indicator |
+| --- | --- | --- |
+| Percentage in the menu bar | ✓ | ✓ |
+| Time remaining in the menu bar | × | ✓ |
+| Notify at the percentages you choose | With Shortcuts | ✓ |
+| Hide the menu bar item while on power | × | ✓ |
 
 ### How do I remove the system battery menu bar item? {#how-do-i-remove-the-system-battery-menu-bar-item}
 

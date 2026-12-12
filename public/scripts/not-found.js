@@ -16,7 +16,7 @@ function requestedPath() {
 	} catch {}
 
 	// The file of a page can be at `/index.html` of its folder, so `/velja/index.html` finds `/velja`.
-	return path.toLowerCase().replace(/\/+$/, '').replace(/\.html$/, '').replace(/\/index$/, '') || '/';
+	return path.toLowerCase().replaceAll(/\/{2,}/g, '/').replace(/\/$/, '').replace(/\.html$/, '').replace(/\/index$/, '') || '/';
 }
 
 const normalizedPath = requestedPath();
@@ -29,9 +29,7 @@ const parent = path.slice(0, -lastPart.length);
 /**
 Whether a page in the same folder has a last part with each word of the requested last part, or the other way around, which the edit distance misses when words are added or left out, like `/blog/buffer` for `/blog/goodbye-nodejs-buffer`, `/guides/flush-dns` for `/guides/flush-dns-cache-mac`, `/dato/privacy` for `/dato/privacy-policy`, and `/about-me` for `/about`. Not the words of fewer than 3 characters, so `/x` does not find `/command-x`.
 */
-function sharesWord(name) {
-	const nameLastPart = name.split('/').at(-1);
-
+function sharesWord({name, nameLastPart}) {
 	if (name.slice(0, -nameLastPart.length) !== parent) {
 		return false;
 	}
@@ -80,7 +78,8 @@ function helpPath() {
 
 // The edits for each character of the longer string, so a short path needs a closer match than a long one, and `/apps/mac` finds `/apps/macos` (2 edits in 10 characters), not `/apps/faq` (2 in 8). The requested path or its last part, whichever is closer.
 const maximumRatio = 0.3;
-const ratio = (name, maximum = maximumRatio) => Math.min(...[path, lastPart].map(input => {
+const inputs = parent ? [path, lastPart] : [path];
+const ratio = (name, maximum) => Math.min(...inputs.map(input => {
 	const length = Math.max(input.length, name.length);
 	// Each character of difference in length needs an edit. Skip pairs that cannot be close enough.
 	return Math.abs(input.length - name.length) / length > maximum
@@ -95,30 +94,35 @@ For a request of one part, the page with that last part comes first, so `/shortc
 */
 function closestPath() {
 	// The last parts that several pages have, like `release-notes` of `/shortcutie/release-notes` and `/supercharge/release-notes`. They do not say which page the visitor meant.
-	const sharedLastParts = new Set(Object.entries(Object.groupBy(paths, candidate => candidate.split('/').at(-1).toLowerCase())).filter(([, group]) => group.length > 1).map(([part]) => part));
-
 	const candidates = paths.map(candidate => {
 		const name = candidate.slice(1).toLowerCase();
-		const nameLastPart = name.split('/').at(-1);
-		const sharesWords = sharesWord(name);
-
-		return {
-			path: candidate,
-			sharesWord: sharesWords,
-			// Shared words can qualify at any distance, so compare those candidates without a threshold.
-			ratio: ratio(name, sharesWords ? Number.POSITIVE_INFINITY : maximumRatio),
-			// The last part of the page alone too, so `/faq` finds `/apps/faq`, but not a last part of several pages, so `/dato/release-notes` does not find `/shortcutie/release-notes`.
-			lastPartRatio: sharedLastParts.has(nameLastPart) ? Number.POSITIVE_INFINITY : ratio(nameLastPart),
-		};
+		return {path: candidate, name, nameLastPart: name.split('/').at(-1)};
 	});
+	const byLastPart = Map.groupBy(candidates, candidate => candidate.nameLastPart);
+	if (!parent && byLastPart.get(lastPart)?.length === 1) {
+		return byLastPart.get(lastPart)[0].path;
+	}
 
 	// The path of the candidate with the lowest ratio, the first of them when several have it.
-	const lowest = (entries, ratioOf) => entries.toSorted((first, second) => ratioOf(first) - ratioOf(second)).at(0)?.path;
+	const lowest = (entries, key, maximum = maximumRatio) => {
+		let best;
+		let bestRatio = Number.POSITIVE_INFINITY;
+		for (const entry of entries) {
+			const distance = ratio(entry[key], maximum);
+			if (distance <= maximum && distance < bestRatio) {
+				best = entry.path;
+				bestRatio = distance;
+			}
+		}
 
-	return (parent === '' ? candidates.find(candidate => candidate.lastPartRatio === 0)?.path : undefined)
-		?? lowest(candidates.filter(candidate => candidate.sharesWord), candidate => candidate.ratio)
-		?? lowest(candidates.filter(candidate => candidate.ratio <= maximumRatio), candidate => candidate.ratio)
-		?? lowest(candidates.filter(candidate => candidate.lastPartRatio <= maximumRatio), candidate => candidate.lastPartRatio);
+		return best;
+	};
+
+	// Shared words can qualify at any distance, so compare those candidates without a threshold.
+	// Only compare a last part separately if it is unique and differs from the full path.
+	return lowest(candidates.filter(sharesWord), 'name', Number.POSITIVE_INFINITY)
+		?? lowest(candidates, 'name')
+		?? lowest(candidates.filter(({name, nameLastPart}) => name !== nameLastPart && byLastPart.get(nameLastPart).length === 1), 'nameLastPart');
 }
 
 const suggestion = (labels.has(normalizedPath) ? normalizedPath : undefined)

@@ -34,10 +34,10 @@ To run the shortcuts in one click, [put them in the menu bar](guide:add-shortcut
 1. Open “[System Settings › Network](x-apple.systempreferences:com.apple.Network-Settings.extension)”, and click the network service that you use, like Wi-Fi.
 1. Click “Details” next to the network, and click “DNS”. You may need to scroll down.
 1. Click the add button below “DNS Servers”, and type the address of a server, like `1.1.1.1` (Cloudflare) or `8.8.8.8` (Google). Add a second server in the same way.
-1. Click “OK”.
+1. Click “OK”. <source:https://support.apple.com/guide/mac-help/mh14127/mac>
 }
 
-[Apple’s instructions](https://support.apple.com/guide/mac-help/mh14127/mac). To go back to the DNS servers of your network, remove the servers from the list.
+To go back to the DNS servers of your network, remove the servers from the list.
 
 **Terminal:** This command does the same for Wi-Fi:
 

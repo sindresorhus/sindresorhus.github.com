@@ -52,7 +52,7 @@ enum Palette: String, CaseIterable, Sendable {
 		case .secondary:
 			[50: .oklch(lightness: .percent(97.1), chroma: 0.014, hue: .degrees(343.198)), 200: .oklch(lightness: .percent(89.9), chroma: 0.061, hue: .degrees(343.231)), 400: .oklch(lightness: .percent(71.8), chroma: 0.202, hue: .degrees(349.761)), 500: .oklch(lightness: .percent(65.6), chroma: 0.241, hue: .degrees(354.308)), 600: .oklch(lightness: .percent(59.2), chroma: 0.249, hue: .degrees(0.584)), 800: .oklch(lightness: .percent(45.9), chroma: 0.187, hue: .degrees(3.815)), 900: .oklch(lightness: .percent(40.8), chroma: 0.153, hue: .degrees(2.432))]
 		case .red:
-			[100: .oklch(lightness: .percent(93.6), chroma: 0.032, hue: .degrees(17.717)), 200: .oklch(lightness: .percent(88.5), chroma: 0.062, hue: .degrees(18.334)), 400: .oklch(lightness: .percent(70.4), chroma: 0.191, hue: .degrees(22.216)), 500: .oklch(lightness: .percent(63.7), chroma: 0.237, hue: .degrees(25.331)), 600: .oklch(lightness: .percent(57.7), chroma: 0.245, hue: .degrees(27.325))]
+			[100: .oklch(lightness: .percent(93.6), chroma: 0.032, hue: .degrees(17.717)), 200: .oklch(lightness: .percent(88.5), chroma: 0.062, hue: .degrees(18.334)), 300: .oklch(lightness: .percent(80.8), chroma: 0.114, hue: .degrees(19.571)), 400: .oklch(lightness: .percent(70.4), chroma: 0.191, hue: .degrees(22.216)), 500: .oklch(lightness: .percent(63.7), chroma: 0.237, hue: .degrees(25.331)), 600: .oklch(lightness: .percent(57.7), chroma: 0.245, hue: .degrees(27.325)), 700: .oklch(lightness: .percent(50.5), chroma: 0.213, hue: .degrees(27.518))]
 		case .amber:
 			[50: .oklch(lightness: .percent(98.7), chroma: 0.022, hue: .degrees(95.277)), 100: .oklch(lightness: .percent(96.2), chroma: 0.059, hue: .degrees(95.617)), 200: .oklch(lightness: .percent(92.4), chroma: 0.12, hue: .degrees(95.746)), 300: .oklch(lightness: .percent(87.9), chroma: 0.169, hue: .degrees(91.605)), 400: .oklch(lightness: .percent(82.8), chroma: 0.189, hue: .degrees(84.429)), 600: .oklch(lightness: .percent(66.6), chroma: 0.179, hue: .degrees(58.318)), 700: .oklch(lightness: .percent(55.5), chroma: 0.163, hue: .degrees(48.998)), 800: .oklch(lightness: .percent(47.3), chroma: 0.137, hue: .degrees(46.201)), 900: .oklch(lightness: .percent(41.4), chroma: 0.112, hue: .degrees(45.904)), 950: .oklch(lightness: .percent(27.9), chroma: 0.077, hue: .degrees(45.635))]
 		case .orange:
@@ -60,13 +60,13 @@ enum Palette: String, CaseIterable, Sendable {
 		case .teal:
 			[100: .oklch(lightness: .percent(95.3), chroma: 0.051, hue: .degrees(180.801)), 200: .oklch(lightness: .percent(91), chroma: 0.096, hue: .degrees(180.426)), 300: .oklch(lightness: .percent(85.5), chroma: 0.138, hue: .degrees(181.071))]
 		case .sky:
-			[100: .oklch(lightness: .percent(95.1), chroma: 0.026, hue: .degrees(236.824)), 200: .oklch(lightness: .percent(90.1), chroma: 0.058, hue: .degrees(230.902))]
+			[100: .oklch(lightness: .percent(95.1), chroma: 0.026, hue: .degrees(236.824)), 200: .oklch(lightness: .percent(90.1), chroma: 0.058, hue: .degrees(230.902)), 300: .oklch(lightness: .percent(82.8), chroma: 0.111, hue: .degrees(230.318)), 400: .oklch(lightness: .percent(74.6), chroma: 0.16, hue: .degrees(232.661))]
 		case .indigo:
 			[50: .oklch(lightness: .percent(96.2), chroma: 0.018, hue: .degrees(272.314)), 100: .oklch(lightness: .percent(93), chroma: 0.034, hue: .degrees(272.788)), 200: .oklch(lightness: .percent(87), chroma: 0.065, hue: .degrees(274.039)), 500: .oklch(lightness: .percent(58.5), chroma: 0.233, hue: .degrees(277.117)), 950: .oklch(lightness: .percent(25.7), chroma: 0.09, hue: .degrees(281.288))]
 		case .violet:
 			[500: .oklch(lightness: .percent(60.6), chroma: 0.25, hue: .degrees(292.717))]
 		case .emerald:
-			[50: .oklch(lightness: .percent(97.9), chroma: 0.021, hue: .degrees(166.113)), 100: .oklch(lightness: .percent(95), chroma: 0.052, hue: .degrees(163.051)), 200: .oklch(lightness: .percent(90.5), chroma: 0.093, hue: .degrees(164.15)), 400: .oklch(lightness: .percent(76.5), chroma: 0.177, hue: .degrees(163.223)), 500: .oklch(lightness: .percent(69.6), chroma: 0.17, hue: .degrees(162.48)), 700: .oklch(lightness: .percent(50.8), chroma: 0.118, hue: .degrees(165.612)), 950: .oklch(lightness: .percent(26.2), chroma: 0.051, hue: .degrees(172.552))]
+			[50: .oklch(lightness: .percent(97.9), chroma: 0.021, hue: .degrees(166.113)), 100: .oklch(lightness: .percent(95), chroma: 0.052, hue: .degrees(163.051)), 200: .oklch(lightness: .percent(90.5), chroma: 0.093, hue: .degrees(164.15)), 400: .oklch(lightness: .percent(76.5), chroma: 0.177, hue: .degrees(163.223)), 500: .oklch(lightness: .percent(69.6), chroma: 0.17, hue: .degrees(162.48)), 600: .oklch(lightness: .percent(59.6), chroma: 0.145, hue: .degrees(163.225)), 700: .oklch(lightness: .percent(50.8), chroma: 0.118, hue: .degrees(165.612)), 950: .oklch(lightness: .percent(26.2), chroma: 0.051, hue: .degrees(172.552))]
 		case .purple:
 			[50: .oklch(lightness: .percent(97.7), chroma: 0.014, hue: .degrees(308.299)), 400: .oklch(lightness: .percent(71.4), chroma: 0.203, hue: .degrees(305.504)), 700: .oklch(lightness: .percent(49.6), chroma: 0.265, hue: .degrees(301.924)), 950: .oklch(lightness: .percent(29.1), chroma: 0.149, hue: .degrees(302.717))]
 		case .rose:
@@ -648,10 +648,10 @@ extension Style {
 	}
 
 	/**
-	Below tablets, a box in prose as wide as the screen, like the Quick Answer of a guide, an alert, or the trial card, so its text starts where the paragraphs start when its padding is the space of the page: no corners, and only the edges at its top and bottom (``screenWideCardEdges()``).
+	On phones, a box in prose as wide as the screen, like the Quick Answer of a guide, an alert, or the trial card, so its text starts where the paragraphs start when its padding is the space of the page: no corners, and only the edges at its top and bottom (``screenWideCardEdges()``). From small tablets, it is an inset box with corners, like code and tables.
 	*/
-	func screenWideBelowTablet() -> Self {
-		below(.tablet) {
+	func screenWideOnPhones() -> Self {
+		below(.smallTablet) {
 			$0
 				.margin(.horizontal, .length(-.pageGutter))
 				.cornerRadius(.zero)
@@ -838,7 +838,7 @@ extension Style {
 	}
 
 	/**
-	Wider than the prose it is in by ``LengthPercentage/boxInset`` at each side, for boxes, like tables, code, the FAQ, and alerts. With the inset as the padding of the box, its text starts where the paragraphs start. Below ``Breakpoint/proseWithGutters``, the box is as wide as the text, as the space at the sides of the text is then the space of the page, and a box in it would touch the edges of the screen. On phones, code, tables, alerts, and download cards directly in the text go to the edges of the screen instead, without corners, so they have more room (``CodeBlock``, ``ProseStyles/tableContainerStyle``, and ``screenWideBelowTablet()``).
+	Wider than the prose it is in by ``LengthPercentage/boxInset`` at each side, for boxes, like tables, code, the FAQ, and alerts. With the inset as the padding of the box, its text starts where the paragraphs start. Below ``Breakpoint/proseWithGutters``, the box is as wide as the text, as the space at the sides of the text is then the space of the page, and a box in it would touch the edges of the screen. On phones, code, tables, alerts, and download cards directly in the text go to the edges of the screen instead, without corners, so they have more room (``CodeBlock``, ``ProseStyles/tableContainerStyle``, and ``screenWideOnPhones()``).
 	*/
 	func widerThanProse() -> Self {
 		from(.proseWithGutters) {
@@ -1450,11 +1450,20 @@ extension Style {
 	}
 
 	/**
-	The arrow after a link, like “All Posts →”, only on the screen, so the name of the link is its text.
+	The arrow after a link (``trailingArrow(_:)``), which says where the link goes.
 	*/
-	func trailingArrow() -> Self {
+	enum TrailingArrow: String {
+		case page = "→"
+		case topOfPage = "↑"
+		case otherSite = "↗"
+	}
+
+	/**
+	The arrow after a link, like “All Posts →” or “Back to Top ↑”, only on the screen, so the name of the link is its text.
+	*/
+	func trailingArrow(_ arrow: TrailingArrow = .page) -> Self {
 		after {
-			$0.content("\u{00A0}→", alternativeText: "")
+			$0.content("\u{00A0}\(arrow.rawValue)", alternativeText: "")
 		}
 	}
 
@@ -1548,12 +1557,17 @@ extension Style {
 	- Parameter currentFill: The fill of the current link, like a tint of the accent of an app page.
 	*/
 	func navigationPill(currentFill: Color = .cardHover) -> Self {
-		padding(vertical: .rootEm(0.375), horizontal: .rootEm(0.75))
+		padding(vertical: Self.navigationPillPadding, horizontal: .rootEm(0.75))
 			.cornerRadius(.capsule)
 			.textStyle(.caption, weight: .medium)
 			.hoverFill(.card, color: .primaryText)
 			.currentFill(currentFill)
 	}
+
+	/**
+	The space above and below the text of a pill of the navigation, and around the icon of a button next to it.
+	*/
+	private static let navigationPillPadding = LengthPercentage.rootEm(0.375)
 
 	/**
 	A quiet button or link with only an icon, like the contact link and the menu button of the header: the icon in the secondary color, which only shows a round fill under the pointer or with the focus of the keyboard. On touch screens, it gets a larger target without moving the layout.
@@ -1562,9 +1576,12 @@ extension Style {
 	- Parameter isOutset: Whether the fill goes beyond the icon without taking space, so a row with a title and the button stays as high as the title, and the icon lines up with the edge of the text.
 	*/
 	func iconButton(hoverFill: Color = .card, isOutset: Bool = false) -> Self {
-		let padding = LengthPercentage.rootEm(0.375)
-		let style = hstack(alignment: .center, isInline: true)
-			// As high as the pills of the navigation next to the icon links of the header.
+		let padding = Self.navigationPillPadding
+		// A circle as high as the pills of the navigation next to the icon links of the header (``navigationPill(currentFill:)``): one line of their text and their padding, whatever the size of the icon.
+		let height = BoxSize.length(LengthPercentage.lineHeight(1) + padding * 2)
+		let base = isOutset ? self : textStyle(.caption).frame(minWidth: height, minHeight: height)
+		let style = base
+			.hstack(alignment: .center, justification: .center, isInline: true)
 			.padding(padding)
 			// A larger target for fingers, without moving the layout.
 			.media(.coarsePointer) {
@@ -1580,6 +1597,19 @@ extension Style {
 			.hoverFill(hoverFill, color: .primaryText)
 			// Like the current page in the navigation.
 			.currentFill()
+	}
+
+	/**
+	A round button with a “×” that closes or removes something, like the close button of a dialog, the button that hides “Related Help” on the feedback page, and the button that removes a file to attach, so they all look the same: the quiet fill of a chip, which is stronger under the pointer. Its icon is ``Icon/closeButtonIcon``. The parent places it.
+	*/
+	func closeButton() -> Self {
+		hstack(alignment: .center, justification: .center)
+			.flexShrink(0)
+			.padding(.rootEm(0.375))
+			.cornerRadius(.capsule)
+			.color(.secondaryText)
+			.background(.card)
+			.hoverFill(.cardHover, color: .primaryText)
 	}
 
 	/**

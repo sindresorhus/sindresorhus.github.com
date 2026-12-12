@@ -26,6 +26,11 @@ struct CopyButton: ScriptedElement {
 		case icon
 
 		/**
+		A small square gray button with a copy icon at the end of the first line of an item of a list of commands, like the URL scheme of an app (``ProseStyles/commandListStyle``). It shows at all times, as a button that only shows under the pointer does not help on a phone. The title is only its name for screen readers.
+		*/
+		case commandIcon
+
+		/**
 		The raised gray button of the 1999 page.
 		*/
 		case retro
@@ -50,26 +55,33 @@ struct CopyButton: ScriptedElement {
 					$0.chip()
 				}
 		case .icon:
-			// The icon and the checkmark share one grid cell.
-			button(.type(.button)) {
-				span {
-					Icon.copy.size(.rootEm(0.875))
-				}
-				.style(Styles.icon)
-
-				span {
-					Icon.check.size(.rootEm(0.875), strokeWidth: 2.75)
-				}
-				.style(Styles.iconCheckmark)
-			}
-			.accessibilityLabel(title)
-			.style(Styles.iconButton)
+			iconButton
+				.style(Styles.iconButton)
+		case .commandIcon:
+			iconButton
+				.style(Styles.commandIconButton)
 		case .retro:
 			button(.type(.button)) {
 				title
 			}
 			.style(GeoCitiesPage.Styles.retroButton)
 		}
+	}
+
+	private var iconButton: some HTML<HTMLTag.button> {
+		// The icon and the checkmark share one grid cell.
+		button(.type(.button)) {
+			span {
+				Icon.copy.size(.rootEm(0.875))
+			}
+			.style(Styles.icon)
+
+			span {
+				Icon.check.size(.rootEm(0.875), strokeWidth: 2.75)
+			}
+			.style(Styles.iconCheckmark)
+		}
+		.accessibilityLabel(title)
 	}
 
 	private var titleButton: some HTML<HTMLTag.button> {
@@ -101,6 +113,7 @@ struct CopyButton: ScriptedElement {
 		case label
 		case checkmark
 		case iconButton
+		case commandIconButton
 		case icon
 		case iconCheckmark
 
@@ -127,6 +140,27 @@ struct CopyButton: ScriptedElement {
 					.shadow(.edge(.white.opacity(0.1)))
 					.hoverFill(.white.opacity(0.16), color: .white)
 					.minimumTapArea()
+			case .commandIconButton:
+				// In the gray of the code before it. In the space at the end of the item that the list keeps for it, at the top, so it is on the line of the command, also when the command wraps.
+				Style()
+					.display(.grid)
+					.frame(size: .rootEm(1.75))
+					.cornerRadius(CodeBlock.Styles.barRadius)
+					.color(.secondaryText)
+					.background(.lightDark(.black.opacity(0.04), .white.opacity(0.08)))
+					.hoverFill(.cardHover, color: .primaryText)
+					.minimumTapArea()
+					.position(.absolute)
+					.top(.zero)
+					.trailing(.zero)
+					// The tap area makes the button relative on touch screens, which would put it in the line.
+					.media(.coarsePointer) {
+						$0.position(.absolute)
+					}
+					// The green of the checkmark of the dark bar of a code block is too light on white.
+					.nested(Styles.iconCheckmark.selector) {
+						$0.color(.lightDark(.emerald(600), .emerald(400)))
+					}
 			case .icon:
 				Style()
 					.hstack(alignment: .center, justification: .center)

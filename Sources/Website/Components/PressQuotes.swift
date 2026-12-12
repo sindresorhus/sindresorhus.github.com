@@ -4,9 +4,9 @@ import SiteKit
 import SOML
 
 /**
-Quotes from the press, or five-star ratings from people, on an app page. Each quote is a pull quote, with a large quotation mark and its source below it, and has no card (``QuoteFigure/hasCard``). The reviews (``AppReviews``) keep their cards, so the two kinds of praise look different.
+Quotes from the press, or five-star ratings from people, on an app page. Each quote is a pull quote, with a large quotation mark and its source below it, and has no card (``QuoteFigure/hasCard``). The reviews (``AppReviews``) keep their cards, so the two kinds of praise look different, except a review that is alone, which is a pull quote without a quotation mark (``QuoteGrid``).
 
-From small tablets, a quote that is alone has larger text, as it has the whole column, and more quotes are in two columns, with an odd last quote centered below the others, and from laptops, three and five or more quotes are in three columns, with the quotes of a last row that is not full centered below the others, like the last two of five quotes. Four quotes stay in two columns, so they are two full rows (``QuoteLayout``). Where there is space at the sides of the text, more than two quotes are wider, with the edge of the reviews and the box to get the app (``Style/wideAppPartColumn()``). On phones, two or more quotes are a row that the visitor swipes, so they do not push the features far down the page (``Style/swipeRow(spacing:)``). There, each quote is a card with its source at the bottom (``Style/quoteCard()``), as the row is as tall as its tallest quote, so a short quote does not end above an empty band.
+From small tablets, a quote that is alone has larger text, as it has the whole column, and more quotes are in two columns, with an odd last quote centered below the others, and from laptops, three and five or more quotes are in three columns, with the quotes of a last row that is not full centered below the others, like the last two of five quotes. Four quotes stay in two columns, so they are two full rows (``QuoteLayout``). Where there is space at the sides of the text, more than two quotes are wider, with the edge of the reviews and the box to get the app (``Style/wideAppPartColumn()``). On phones, two or more quotes are a row that the visitor swipes, so they do not push the features far down the page (``Style/swipeRow(spacing:)``). There, each quote is a card, as the row is as tall as its tallest quote, so a short quote does not end above an empty band. Its source is right below the text, as only one card shows at a time.
 */
 struct PressQuotes: HTML {
 	let quotes: [App.PressQuote.Resolved]
@@ -43,12 +43,7 @@ struct PressQuotes: HTML {
 					.gap(row: .rootEm(3), column: .rootEm(2.5))
 			case .single:
 				// A quote that is alone has the whole column, so its text is larger, like a pull quote: about 70 characters a line instead of 100, and not smaller than the text around it. On phones, the column is narrow, so the text stays the size of the body.
-				Style()
-					.from(.smallTablet) {
-						$0.nested(QuoteFigure.Styles.text.selector) {
-							$0.font(size: .rootEm(1.375), lineHeight: 1.45)
-						}
-					}
+				Style().largeQuoteText()
 			case .row:
 				Style()
 					.swipeRow(spacing: .rootEm(1.5))
@@ -56,16 +51,12 @@ struct PressQuotes: HTML {
 						$0
 							.alignItems(.stretch)
 							.children(QuoteFigure.Styles.root.selector) {
-								$0.quoteCard()
+								$0.plainCard()
 							}
 					}
 			case .wide:
 				// As wide as the content of the header, so the columns are not narrow.
-				Style()
-					.wideAppPartColumn()
-					.from(.proseWithGutters) {
-						$0.padding(.horizontal, .zero)
-					}
+				Style().wideQuoteColumn()
 			}
 		}
 	}
@@ -146,10 +137,15 @@ enum QuoteLayout: String, StyleSet {
 }
 
 /**
-A grid of the reviews of an app as quote cards, in the columns of the press quotes (``QuoteLayout``), and like them, a row that the visitor swipes on phones (``Style/swipeRow(spacing:)``). The parent makes the grid wider (``QuoteLayout/isWide``).
+A grid of the reviews of an app as quote cards, in the columns of the press quotes (``QuoteLayout``), and like them, a row that the visitor swipes on phones (``Style/swipeRow(spacing:)``). The parent makes the grid wider (``QuoteLayout/isWide``). A review that is alone has no card, and is larger centered text (``Styles/single``).
 */
 struct QuoteGrid: HTML {
 	let reviews: [StoreReview]
+
+	/**
+	The app of the reviews, for the links to its reviews in the store.
+	*/
+	var app: App?
 
 	var body: some HTML<HTMLTag.section> {
 		let layout = QuoteLayout(count: reviews.count)
@@ -157,21 +153,24 @@ struct QuoteGrid: HTML {
 		// A `section`, as a `div` cannot have a name.
 		section {
 			for review in reviews {
-				// The grid is on the accent band of the app page (``AppReviews``), so its cards have the page background, which stands out from the band. In dark mode, a raised surface is lighter, so the cards are a light overlay, like the other dark cards, not the darker page background.
-				QuoteFigure(kind: .review(review))
-					.style {
-						$0.background(.lightDark(.pageBackground, .card))
-					}
+				// A review that is alone has no card, like a press quote that is alone (``single``).
+				QuoteFigure(
+					kind: .review(review, presentation: layout == .single ? .pullQuote : .card),
+					app: app,
+					showsApp: false
+				)
 			}
 		}
 		.attributes(.tabindex(0), .ariaLabel("Reviews"), when: layout != .single)
 		.style(Styles.root)
+		.style(Styles.single, when: layout == .single)
 		.style(Styles.row, when: layout != .single)
 		.style(layout, when: layout != .single)
 	}
 
 	enum Styles: String, StyleSet {
 		case root
+		case single
 		case row
 
 		var style: Style {
@@ -181,9 +180,21 @@ struct QuoteGrid: HTML {
 				Style()
 					.display(.grid)
 					.gap(.cardSpacing)
+			case .single:
+				// A review that is alone is centered text on the band, with its source below it, not a small card with an empty half. From small tablets, its text is larger, like a press quote that is alone (``PressQuotes``), as it has the whole column.
+				Style()
+					.textAlign(.center)
+					.children(QuoteFigure.Styles.root.selector) {
+						$0.alignItems(.stretch)
+					}
+					.nested(QuoteFigure.Styles.text.selector) {
+						$0.textWrap(.balance)
+					}
+					.largeQuoteText()
 			case .row:
 				// On phones, more reviews are a row that the visitor swipes, like the press quotes, so they do not fill several screens. The row reaches the edges of the screen, out of the space of the page around the grid.
 				// The cards have the height of the row, so a short card does not end in the middle of the band next to a long one, like the press quotes on phones.
+				// The grid is on the accent band of the app page (``AppReviews``), so its cards have the page background, which stands out from the band. In dark mode, a raised surface is lighter, so the cards are a light overlay, like the other dark cards, not the darker page background.
 				Style()
 					.swipeRow(spacing: .rootEm(1.25))
 					.below(.smallTablet) {
@@ -191,24 +202,27 @@ struct QuoteGrid: HTML {
 							.fullBleed()
 							.alignItems(.stretch)
 					}
+					.children(QuoteFigure.Styles.root.selector) {
+						$0.background(.lightDark(.pageBackground, .card))
+					}
 			}
 		}
 	}
 }
 
 /**
-A quote from the press or a review on the App Store or Gumroad, as a card: the quote and the source, with stars only for a press rating. The reviews of the app pages and the wall of love use it, so the cards look the same everywhere. The press quotes of an app page are pull quotes instead, without a card (``hasCard``), except on phones, where their row gives them the look of a card (``PressQuotes``).
+A quote from the press or a review on the App Store or Gumroad, as a card: the quote and the source, with stars only for a press rating. The reviews of the app pages and the wall of love use it, so the cards look the same everywhere, except a review that is alone on an app page, which has no card (``QuoteGrid``). The press quotes of an app page are pull quotes instead, without a card (``hasCard``), except on phones, where their row gives them the look of a card (``PressQuotes``).
 */
 struct QuoteFigure: HTML {
 	enum Kind {
-		case press(App.PressQuote.Resolved, presentation: PressPresentation = .card)
-		case review(StoreReview)
+		case press(App.PressQuote.Resolved, presentation: Presentation = .card)
+		case review(StoreReview, presentation: Presentation = .card)
 	}
 
 	/**
-	Only press quotes have a pull-quote presentation. Reviews always keep their card.
+	A quote as a card, or without a card. A press quote without a card is a pull quote, with a large quotation mark (``hasCard``). A review without a card is the review that is alone on an app page (``QuoteGrid``), which has no quotation mark, like a review in a card.
 	*/
-	enum PressPresentation {
+	enum Presentation {
 		case card
 		case pullQuote
 	}
@@ -221,25 +235,28 @@ struct QuoteFigure: HTML {
 	nonisolated(unsafe) private static let paragraphBreak = /\n\s*\n/
 
 	/**
-	The app the quote is about, shown above it, for pages with quotes of many apps.
+	The app the quote is about, for the link of a review to the reviews in the store.
 	*/
 	var app: App?
+
+	/**
+	Whether the app is shown above the quote, for pages with quotes of many apps. Not on the page of the app.
+	*/
+	var showsApp = true
 
 	/**
 	Whether the quote is a card. Without a card, a press quote is a pull quote: a large quotation mark in the accent of the page, the quote, and the source below it, so it reads as a quote from the press, also when it is long. The wall of love keeps the cards, as its press quotes are in one wall with the reviews. With or without a card, the name of a publication is in a serif font, so a press quote is not like a review. The name of a person, like a buyer on Gumroad, has the small style of the sources of the reviews, as it is what a user said, not a publication (``App/PressQuote/Attribution/isPerson``).
 	*/
 	private var hasCard: Bool {
 		switch kind {
-		case .press(_, let presentation):
+		case .press(_, let presentation), .review(_, let presentation):
 			presentation == .card
-		case .review:
-			true
 		}
 	}
 
 	var body: some HTML<HTMLTag.figure> {
 		figure {
-			if let app {
+			if let app, showsApp {
 				// The link shows the icon and the name of the app, so it shows no preview of the app in prose, like on the now page.
 				a(.href(app.url), .hook(LinkPreview.Hooks.noLinkPreview)) {
 					AppIcon(decorative: app, size: 32)
@@ -305,7 +322,7 @@ struct QuoteFigure: HTML {
 				}
 				.style(Styles.source)
 				.style(Styles.attribution, when: !hasCard)
-			case .review(let review):
+			case .review(let review, _):
 				// Selected reviews read as testimonials, with the quote and its source instead of repeated stars.
 				blockquote {
 					// A review on Gumroad has no title.
@@ -331,7 +348,16 @@ struct QuoteFigure: HTML {
 
 					// The store and the date stay together, so a source that does not fit breaks after the name of the reviewer.
 					span {
-						"\(review.store.title), "
+						if let url = app?.reviewsURL(on: review.store) {
+							a(.href(.url(url))) {
+								review.store.title
+							}
+							.style(Styles.storeLink)
+						} else {
+							review.store.title
+						}
+
+						", "
 						DateText(day: SOML.Date(review.date), format: .siteMonth)
 					}
 					.style {
@@ -355,6 +381,7 @@ struct QuoteFigure: HTML {
 		case quotationMark
 		case source
 		case sourceLink
+		case storeLink
 		case sourceDetails
 		case attribution
 		case attributionName
@@ -375,7 +402,14 @@ struct QuoteFigure: HTML {
 						$0.margin(.zero)
 					}
 			case .card:
-				Style().quoteCard()
+				// From small tablets, the source is at the bottom of the card, so the sources of a row of cards, which have the height of the tallest card, line up. On phones, the cards are a swipe row that shows one card at a time, or are below each other, so the source is right below the text. The card is a vertical stack, so the source moves only in a card that is taller than its content.
+				Style()
+					.plainCard()
+					.from(.smallTablet) {
+						$0.children(Styles.source.selector) {
+							$0.margin(.top, .auto)
+						}
+					}
 			case .appLink:
 				Style()
 					.hstack(alignment: .center, spacing: .rootEm(0.625))
@@ -392,6 +426,12 @@ struct QuoteFigure: HTML {
 					.declaration(raw: .border, "none")
 					.italic(false)
 					.declaration(raw: .quotes, "none")
+					// Without a mark, the first line does not hang outside the text, like the quotes of prose do.
+					.children("p") {
+						$0.before {
+							$0.margin(.leading, .zero)
+						}
+					}
 					.textStyle(.body)
 					// The prose sets a medium weight on a quote.
 					.fontWeight(.regular)
@@ -409,13 +449,13 @@ struct QuoteFigure: HTML {
 						$0.margin(.top, .rootEm(0.375))
 					}
 			case .quotationMark:
-				// A large opening quotation mark above the quote, which screen readers skip, as the quote is a `blockquote`. Its box is lower than the mark, so the quote is close to it. In the accent for marks, like the dot of a carousel, so a light accent shows on white.
+				// A large opening quotation mark above the quote, which screen readers skip, as the quote is a `blockquote`. Its box is lower than the mark, but with about 8 px between the ink of the mark and the first line, more than between two lines, so the mark opens the quote and does not look like a line of it. In the accent for marks, like the dot of a carousel, so a light accent shows on white.
 				Style()
 					.before {
 						$0
 							.content("“", alternativeText: "")
 							.display(.block)
-							.frame(height: .rootEm(1.75))
+							.frame(height: .rootEm(2.25))
 							.fontFamily(.serif)
 							.font(size: .rootEm(4), lineHeight: 1)
 							.fontWeight(.bold)
@@ -443,6 +483,16 @@ struct QuoteFigure: HTML {
 							$0.color(.accentMark)
 						}
 					}
+			case .storeLink:
+				// The store in the source of a review is a quiet link: the color of the source, with a faint underline, as the text around it is not a link.
+				Style()
+					.inherits(.color)
+					.underline(
+						color: Color.currentColor.opacity(0.35),
+						thickness: .pixels(1),
+						offset: .em(0.2)
+					)
+					.hoverColor(.primaryText)
 			case .sourceDetails:
 				// Below the name of the source.
 				Style().display(.block)
@@ -487,12 +537,23 @@ struct QuoteFigure: HTML {
 
 extension Style {
 	/**
-	The look of a quote card (``QuoteFigure``), with the source at the bottom of the card, so the sources of a row of cards, which have the height of the tallest card, line up. The card is a vertical stack, so the source moves only in a card that is taller than its content.
+	Larger text from small tablets for a quote that is alone, as it has the whole column (``PressQuotes``, ``QuoteGrid``).
 	*/
-	fileprivate func quoteCard() -> Self {
-		plainCard()
-			.children(QuoteFigure.Styles.source.selector) {
-				$0.margin(.top, .auto)
+	fileprivate func largeQuoteText() -> Self {
+		from(.smallTablet) {
+			$0.nested(QuoteFigure.Styles.text.selector) {
+				$0.font(size: .rootEm(1.375), lineHeight: 1.45)
+			}
+		}
+	}
+
+	/**
+	The wide column of more than two quotes (``QuoteLayout/isWide``), without the space of the page as its padding, as the column is already narrower than the window (``wideAppPartColumn()``).
+	*/
+	func wideQuoteColumn() -> Self {
+		wideAppPartColumn()
+			.from(.proseWithGutters) {
+				$0.padding(.horizontal, .zero)
 			}
 	}
 }

@@ -18,3 +18,12 @@ test('an external link preview can use the exact authored href before browser no
 
 	assert.equal(await contentForLink(link), preview);
 });
+
+test('the current page only previews a known section, while another page falls back to its card', async () => {
+	const location = new URL('https://example.com/dato');
+	const previews = new Map([['/dato', 'Dato'], ['/dato#faq', 'Answer'], ['/velja', 'Velja']]);
+	const contentForLink = vm.runInNewContext(`let contentsByLink = Promise.resolve(previews);\n${lookup}\ncontentForLink`, {location, previews});
+	for (const [href, expected] of [['/dato', undefined], ['?ref=here', undefined], ['#faq', 'Answer'], ['#other', undefined], ['/velja', 'Velja'], ['/velja#other', 'Velja']]) {
+		assert.equal(await contentForLink(new URL(href, location)), expected, href);
+	}
+});

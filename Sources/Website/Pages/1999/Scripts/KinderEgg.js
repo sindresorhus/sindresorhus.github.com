@@ -1,9 +1,8 @@
 // What’s in My Pocket on the 1999 page: a Kinderegg from the Narvesen kiosk to peel, break, eat, open, and build, the shelf of its toys with Trond’s trades, and my light-up yo-yo on a real string. The canvases run only while they are on the screen and the tab is visible. For visitors who prefer reduced motion, nothing moves by itself: each step shows as a still picture. Nothing makes a sound until the visitor turns on the sound. The week, the shelf, and the tricks are kept in the browser.
-import GeoCitiesElement, {randomItem, randomBetween, clamp, lerp, shuffled} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, randomBetween, clamp, lerp, shuffled, hasModifier} from '/scripts/geocities-element.js';
+import {angleChange, canvasPoint, easeOut, easeInOut, roundedRectangle, fillEllipse} from '/scripts/geocities-canvas.js';
 import ToySound from '/scripts/geocities-toy-sound.js';
 
-const easeOut = amount => 1 - ((1 - amount) ** 2);
-const easeInOut = amount => (amount < 0.5 ? 2 * amount * amount : 1 - (((-2 * amount) + 2) ** 2 / 2));
 const distance = (first, second) => Math.hypot(first.x - second.x, first.y - second.y);
 
 // The canvases draw at twice their size, so the round shapes stay sharp on all screens.
@@ -13,14 +12,6 @@ const setUpCanvas = (canvas, width, height) => {
 	const context = canvas.getContext('2d');
 	context.setTransform(2, 0, 0, 2, 0, 0);
 	return context;
-};
-
-const canvasPoint = (canvas, event, width, height) => {
-	const bounds = canvas.getBoundingClientRect();
-	return {
-		x: (event.clientX - bounds.left) * (width / bounds.width),
-		y: (event.clientY - bounds.top) * (height / bounds.height),
-	};
 };
 
 const comicFont = size => `bold ${size}px "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", cursive`;
@@ -226,16 +217,8 @@ const pickToy = () => {
 
 const outline = 'rgba(40, 20, 10, 0.55)';
 
-const fillEllipse = (context, x, y, radiusX, radiusY, color, rotation = 0) => {
-	context.beginPath();
-	context.ellipse(x, y, radiusX, radiusY, rotation, 0, Math.PI * 2);
-	context.fillStyle = color;
-	context.fill();
-};
-
 const fillRound = (context, x, y, width, height, radius, color) => {
-	context.beginPath();
-	context.roundRect(x, y, width, height, radius);
+	roundedRectangle(context, x, y, width, height, radius);
 	context.fillStyle = color;
 	context.fill();
 };
@@ -283,8 +266,8 @@ const drawLabel = (context, text, x, y, {size = 11, color = '#000000', align = '
 // Each part draws itself in the coordinates of the finished toy, where the middle of the toy is 0, 0, so the finished toy is all its parts at their places.
 
 const drawWheel = (context, x, y, turn = 0) => {
-	fillEllipse(context, x, y, 8, 8, '#1a1a1a');
-	fillEllipse(context, x, y, 4, 4, '#c8c8c8');
+	fillEllipse(context, '#1a1a1a', x, y, 8, 8);
+	fillEllipse(context, '#c8c8c8', x, y, 4, 4);
 	context.beginPath();
 	for (let index = 0; index < 3; index++) {
 		const angle = turn + ((index * Math.PI * 2) / 3);
@@ -322,11 +305,11 @@ const drawCarBody = (context, toy) => {
 	context.closePath();
 	context.fillStyle = '#bfe6ff';
 	context.fill();
-	fillEllipse(context, 33, -3, 2, 2, '#fff7a0');
+	fillEllipse(context, '#fff7a0', 33, -3, 2, 2);
 };
 
 const drawCarStickers = context => {
-	fillEllipse(context, -22, -2, 6, 6, '#ffffff');
+	fillEllipse(context, '#ffffff', -22, -2, 6, 6);
 	drawLabel(context, '7', -22, -1.5, {size: 9});
 	context.beginPath();
 	context.moveTo(-8, 3);
@@ -347,7 +330,7 @@ const drawStickerSheet = context => {
 	context.beginPath();
 	context.roundRect(-15, -14, 30, 20, 2);
 	strokeCurrent(context, '#999999');
-	fillEllipse(context, -7, -4, 5, 5, '#ffffff');
+	fillEllipse(context, '#ffffff', -7, -4, 5, 5);
 	context.beginPath();
 	context.arc(-7, -4, 5, 0, Math.PI * 2);
 	strokeCurrent(context, '#cccccc');
@@ -358,7 +341,7 @@ const drawStickerSheet = context => {
 const topColors = ['#e8202a', '#ffd21f', '#2a6fdb', '#33a852'];
 
 const drawTopDisc = (context, toy, {spin = 0} = {}) => {
-	fillEllipse(context, 0, 8, 26, 8, '#7a5a2a');
+	fillEllipse(context, '#7a5a2a', 0, 8, 26, 8);
 	for (let index = 0; index < 8; index++) {
 		const start = spin + ((index * Math.PI) / 4);
 		context.beginPath();
@@ -387,19 +370,19 @@ const drawTopTip = context => {
 
 const drawTopKnob = context => {
 	fillRound(context, -2.5, -16, 5, 20, 2, '#8a5a2b');
-	fillEllipse(context, 0, -17, 5, 5, '#e8202a');
-	fillEllipse(context, -1.5, -18.5, 1.5, 1.5, '#ffffff');
+	fillEllipse(context, '#e8202a', 0, -17, 5, 5);
+	fillEllipse(context, '#ffffff', -1.5, -18.5, 1.5, 1.5);
 };
 
 const drawPlaneBody = (context, toy) => {
-	fillEllipse(context, -4, -8, 3.5, 3.5, '#f2c29b');
+	fillEllipse(context, '#f2c29b', -4, -8, 3.5, 3.5);
 	fillRound(context, -8, -11, 8, 2.5, 1, '#5a3a1a');
-	fillEllipse(context, 0, 0, 32, 8, toy.color);
+	fillEllipse(context, toy.color, 0, 0, 32, 8);
 	context.beginPath();
 	context.ellipse(0, 0, 32, 8, 0, 0, Math.PI * 2);
 	strokeCurrent(context);
 	fillRound(context, -22, -1, 42, 2, 1, '#ffffff');
-	fillEllipse(context, -4, -5, 6, 2.5, '#bfe6ff');
+	fillEllipse(context, '#bfe6ff', -4, -5, 6, 2.5);
 };
 
 const drawPlaneWings = context => {
@@ -424,14 +407,14 @@ const drawPlaneTail = context => {
 const drawPropeller = (context, toy, {spin = 0} = {}) => {
 	const length = (13 * Math.abs(Math.cos(spin))) + 2;
 	fillRound(context, -38.5, -length, 3, length * 2, 1.5, '#5a3a1a');
-	fillEllipse(context, -37, 0, 3.5, 3.5, '#e8202a');
+	fillEllipse(context, '#e8202a', -37, 0, 3.5, 3.5);
 };
 
 // The picture of the puzzle: two hippos on holiday on a beach, under a parasol.
 const drawPuzzlePicture = context => {
 	context.fillStyle = '#8fd8ff';
 	context.fillRect(-40, -30, 80, 22);
-	fillEllipse(context, 27, -21, 6, 6, '#ffe14d');
+	fillEllipse(context, '#ffe14d', 27, -21, 6, 6);
 	context.fillStyle = '#2a8fd8';
 	context.fillRect(-40, -8, 80, 10);
 	drawLine(context, [{x: -30, y: -4}, {x: -26, y: -6}, {x: -22, y: -4}], '#ffffff', 1);
@@ -451,12 +434,12 @@ const drawPuzzlePicture = context => {
 	context.fillStyle = '#ffffff';
 	context.fill();
 	fillRound(context, -12, 14, 26, 8, 2, '#ff77aa');
-	fillEllipse(context, -2, 15, 10, 6, '#9aa7e0');
-	fillEllipse(context, 8, 11, 6, 5, '#9aa7e0');
+	fillEllipse(context, '#9aa7e0', -2, 15, 10, 6);
+	fillEllipse(context, '#9aa7e0', 8, 11, 6, 5);
 	fillRound(context, 5, 9, 9, 2.5, 1, '#000000');
-	fillEllipse(context, 26, 20, 8, 6, '#c9a0dc');
-	fillEllipse(context, 32, 15, 5, 4, '#c9a0dc');
-	fillEllipse(context, 33, 13, 1, 1, '#000000');
+	fillEllipse(context, '#c9a0dc', 26, 20, 8, 6);
+	fillEllipse(context, '#c9a0dc', 32, 15, 5, 4);
+	fillEllipse(context, '#000000', 33, 13, 1, 1);
 };
 
 const puzzleCorner = index => ({x: index % 2 === 0 ? -40 : 0, y: index < 2 ? -30 : 0});
@@ -478,27 +461,27 @@ const drawHippo = (context, toy) => {
 	const light = 'rgba(255, 255, 255, 0.35)';
 	fillRound(context, -12, 15, 9, 9, 3, toy.color);
 	fillRound(context, 3, 15, 9, 9, 3, toy.color);
-	fillEllipse(context, -15, 4, 4, 7, toy.color, 0.3);
-	fillEllipse(context, 15, 4, 4, 7, toy.color, -0.3);
-	fillEllipse(context, 0, 6, 16, 14, toy.color);
+	fillEllipse(context, toy.color, -15, 4, 4, 7, 0.3);
+	fillEllipse(context, toy.color, 15, 4, 4, 7, -0.3);
+	fillEllipse(context, toy.color, 0, 6, 16, 14);
 	context.beginPath();
 	context.ellipse(0, 6, 16, 14, 0, 0, Math.PI * 2);
 	strokeCurrent(context);
-	fillEllipse(context, 0, 8, 10, 9, light);
-	fillEllipse(context, -9, -22, 3.5, 3.5, toy.color);
-	fillEllipse(context, 9, -22, 3.5, 3.5, toy.color);
-	fillEllipse(context, 0, -13, 14, 11, toy.color);
+	fillEllipse(context, light, 0, 8, 10, 9);
+	fillEllipse(context, toy.color, -9, -22, 3.5, 3.5);
+	fillEllipse(context, toy.color, 9, -22, 3.5, 3.5);
+	fillEllipse(context, toy.color, 0, -13, 14, 11);
 	context.beginPath();
 	context.ellipse(0, -13, 14, 11, 0, 0, Math.PI * 2);
 	strokeCurrent(context);
-	fillEllipse(context, 0, -6, 12, 7, toy.color);
-	fillEllipse(context, 0, -6, 12, 7, light);
-	fillEllipse(context, -4, -7, 1.3, 1.6, '#333333');
-	fillEllipse(context, 4, -7, 1.3, 1.6, '#333333');
-	fillEllipse(context, -5, -16, 3, 3, '#ffffff');
-	fillEllipse(context, 5, -16, 3, 3, '#ffffff');
-	fillEllipse(context, -4.5, -16, 1.5, 1.5, '#000000');
-	fillEllipse(context, 5.5, -16, 1.5, 1.5, '#000000');
+	fillEllipse(context, toy.color, 0, -6, 12, 7);
+	fillEllipse(context, light, 0, -6, 12, 7);
+	fillEllipse(context, '#333333', -4, -7, 1.3, 1.6);
+	fillEllipse(context, '#333333', 4, -7, 1.3, 1.6);
+	fillEllipse(context, '#ffffff', -5, -16, 3, 3);
+	fillEllipse(context, '#ffffff', 5, -16, 3, 3);
+	fillEllipse(context, '#000000', -4.5, -16, 1.5, 1.5);
+	fillEllipse(context, '#000000', 5.5, -16, 1.5, 1.5);
 	drawLine(context, [{x: -4, y: -2}, {x: 0, y: 0}, {x: 4, y: -2}], '#333333', 1);
 	drawOutfit(context, toy);
 };
@@ -514,13 +497,13 @@ const drawCrocodile = (context, toy) => {
 	context.fill();
 	fillRound(context, -11, 17, 9, 8, 3, toy.color);
 	fillRound(context, 2, 17, 9, 8, 3, toy.color);
-	fillEllipse(context, -13, 2, 3.5, 7, toy.color, 0.3);
-	fillEllipse(context, 13, 2, 3.5, 7, toy.color, -0.3);
-	fillEllipse(context, 0, 6, 13, 16, toy.color);
+	fillEllipse(context, toy.color, -13, 2, 3.5, 7, 0.3);
+	fillEllipse(context, toy.color, 13, 2, 3.5, 7, -0.3);
+	fillEllipse(context, toy.color, 0, 6, 13, 16);
 	context.beginPath();
 	context.ellipse(0, 6, 13, 16, 0, 0, Math.PI * 2);
 	strokeCurrent(context);
-	fillEllipse(context, 0, 8, 8, 12, light);
+	fillEllipse(context, light, 0, 8, 8, 12);
 	for (const y of [2, 7, 12]) {
 		drawLine(context, [{x: -6, y}, {x: 6, y}], 'rgba(0, 60, 0, 0.3)', 1);
 	}
@@ -539,13 +522,13 @@ const drawCrocodile = (context, toy) => {
 
 	context.fillStyle = '#ffffff';
 	context.fill();
-	fillEllipse(context, 22, -23, 1, 1, '#1f4a1a');
-	fillEllipse(context, -3, -28, 4, 4, toy.color);
-	fillEllipse(context, 5, -28, 4, 4, toy.color);
-	fillEllipse(context, -3, -28.5, 2.5, 2.5, '#ffffff');
-	fillEllipse(context, 5, -28.5, 2.5, 2.5, '#ffffff');
-	fillEllipse(context, -2.5, -28.5, 1.2, 1.4, '#000000');
-	fillEllipse(context, 5.5, -28.5, 1.2, 1.4, '#000000');
+	fillEllipse(context, '#1f4a1a', 22, -23, 1, 1);
+	fillEllipse(context, toy.color, -3, -28, 4, 4);
+	fillEllipse(context, toy.color, 5, -28, 4, 4);
+	fillEllipse(context, '#ffffff', -3, -28.5, 2.5, 2.5);
+	fillEllipse(context, '#ffffff', 5, -28.5, 2.5, 2.5);
+	fillEllipse(context, '#000000', -2.5, -28.5, 1.2, 1.4);
+	fillEllipse(context, '#000000', 5.5, -28.5, 1.2, 1.4);
 	drawOutfit(context, toy);
 };
 
@@ -564,7 +547,7 @@ const drawOutfit = (context, toy) => {
 		case 'chef': {
 			fillRound(context, -8, -32, 16, 9, 2, '#ffffff');
 			for (const x of [-5, 0, 5]) {
-				fillEllipse(context, x, -33, 4.5, 4.5, '#ffffff');
+				fillEllipse(context, '#ffffff', x, -33, 4.5, 4.5);
 			}
 
 			context.beginPath();
@@ -587,7 +570,7 @@ const drawOutfit = (context, toy) => {
 			context.fillStyle = '#d4001a';
 			context.fill();
 			fillRound(context, -13, -23, 26, 4, 2, '#ffffff');
-			fillEllipse(context, 0, -31, 4, 4, '#ffffff');
+			fillEllipse(context, '#ffffff', 0, -31, 4, 4);
 			break;
 		}
 
@@ -617,7 +600,7 @@ const drawOutfit = (context, toy) => {
 			context.fillStyle = '#ffd700';
 			context.fill();
 			strokeCurrent(context, '#a07800');
-			fillEllipse(context, 0, -26, 1.5, 1.5, '#e8202a');
+			fillEllipse(context, '#e8202a', 0, -26, 1.5, 1.5);
 			fillRound(context, -9, -19, 8, 5, 2, '#111111');
 			fillRound(context, 1, -19, 8, 5, 2, '#111111');
 			for (const [x, y] of [[-18, -10], [18, 0], [-14, 18]]) {
@@ -633,10 +616,10 @@ const drawOutfit = (context, toy) => {
 			context.fillStyle = '#d4001a';
 			context.fill();
 			for (const [x, y] of [[-4, -33], [4, -33]]) {
-				fillEllipse(context, x, y, 1, 1, '#ffffff');
+				fillEllipse(context, '#ffffff', x, y, 1, 1);
 			}
 
-			fillEllipse(context, 5, -28.5, 3, 3, '#111111');
+			fillEllipse(context, '#111111', 5, -28.5, 3, 3);
 			drawLine(context, [{x: -8, y: -32}, {x: 12, y: -25}], '#111111', 1);
 			break;
 		}
@@ -659,7 +642,7 @@ const drawOutfit = (context, toy) => {
 			context.closePath();
 			context.fillStyle = '#d4001a';
 			context.fill();
-			fillEllipse(context, 0, -9, 2, 2, '#a00010');
+			fillEllipse(context, '#a00010', 0, -9, 2, 2);
 			break;
 		}
 
@@ -684,8 +667,8 @@ const accessories = {
 		name: 'the surfboard',
 		center: {x: 25, y: 2},
 		draw(context) {
-			fillEllipse(context, 25, 2, 5, 22, '#ffd21f', 0.15);
-			fillEllipse(context, 25, 2, 1.5, 20, '#e8202a', 0.15);
+			fillEllipse(context, '#ffd21f', 25, 2, 5, 22, 0.15);
+			fillEllipse(context, '#e8202a', 25, 2, 1.5, 20, 0.15);
 		},
 	},
 	waffle: {
@@ -694,7 +677,7 @@ const accessories = {
 		draw(context) {
 			for (let index = 0; index < 5; index++) {
 				const angle = (index / 5) * Math.PI * 2;
-				fillEllipse(context, -25 + (Math.cos(angle) * 5), 6 + (Math.sin(angle) * 5), 5, 5, '#e6b35a');
+				fillEllipse(context, '#e6b35a', -25 + (Math.cos(angle) * 5), 6 + (Math.sin(angle) * 5), 5, 5);
 			}
 
 			fillRound(context, -29, 2, 8, 6, 1, '#b5651d');
@@ -706,9 +689,9 @@ const accessories = {
 		center: {x: 17, y: 6},
 		draw(context) {
 			drawLine(context, [{x: 14, y: 8}, {x: 30, y: -12}], '#5a3a1a', 3);
-			fillEllipse(context, 12, 10, 7, 6, '#e8202a', -0.8);
-			fillEllipse(context, 16, 5, 5, 4, '#e8202a', -0.8);
-			fillEllipse(context, 13, 9, 1.8, 1.8, '#111111');
+			fillEllipse(context, '#e8202a', 12, 10, 7, 6, -0.8);
+			fillEllipse(context, '#e8202a', 16, 5, 5, 4, -0.8);
+			fillEllipse(context, '#111111', 13, 9, 1.8, 1.8);
 		},
 	},
 	skis: {
@@ -771,7 +754,7 @@ const accessories = {
 		center: {x: 17, y: -4},
 		draw(context) {
 			fillRound(context, 15, -4, 3.5, 12, 1.5, '#333333');
-			fillEllipse(context, 16.75, -7, 4.5, 4.5, '#aaaaaa');
+			fillEllipse(context, '#aaaaaa', 16.75, -7, 4.5, 4.5);
 			context.beginPath();
 			context.arc(16.75, -7, 4.5, 0, Math.PI * 2);
 			strokeCurrent(context, '#555555');
@@ -782,8 +765,8 @@ const accessories = {
 		center: {x: 0, y: 27},
 		draw(context) {
 			fillRound(context, -22, 24, 44, 4, 2, '#e8202a');
-			fillEllipse(context, -14, 30, 2.5, 2.5, '#ffd21f');
-			fillEllipse(context, 14, 30, 2.5, 2.5, '#ffd21f');
+			fillEllipse(context, '#ffd21f', -14, 30, 2.5, 2.5);
+			fillEllipse(context, '#ffd21f', 14, 30, 2.5, 2.5);
 		},
 	},
 };
@@ -1097,8 +1080,8 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 					const gradient = context.createRadialGradient(coin.x - 3, coin.y - 3, 1, coin.x, coin.y, coin.radius);
 					gradient.addColorStop(0, '#ffffff');
 					gradient.addColorStop(1, '#8d939a');
-					fillEllipse(context, coin.x, coin.y, coin.radius, coin.radius, gradient);
-					fillEllipse(context, coin.x, coin.y, coin.radius * 0.28, coin.radius * 0.28, '#c99a5c');
+					fillEllipse(context, gradient, coin.x, coin.y, coin.radius, coin.radius);
+					fillEllipse(context, '#c99a5c', coin.x, coin.y, coin.radius * 0.28, coin.radius * 0.28);
 				}
 
 				drawLabel(context, '9 kr', 260, 200, {size: 12, color: '#5a3a1a'});
@@ -1114,7 +1097,7 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 				context.closePath();
 				context.fillStyle = '#f07a1a';
 				context.fill();
-				fillEllipse(context, 155, 195, 7, 5, '#f4f4f6');
+				fillEllipse(context, '#f4f4f6', 155, 195, 7, 5);
 				drawLabel(context, 'No more eggs this week…', 160, 240, {size: 11, color: '#5a3a1a'});
 			}
 		};
@@ -1124,8 +1107,8 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 			gradient.addColorStop(0, '#b0714a');
 			gradient.addColorStop(0.6, '#7a4324');
 			gradient.addColorStop(1, '#4a2410');
-			fillEllipse(context, x, y, radiusX, radiusY, gradient);
-			fillEllipse(context, x - (radiusX * 0.35), y - (radiusY * 0.45), radiusX * 0.22, radiusY * 0.15, 'rgba(255, 230, 200, 0.3)', -0.5);
+			fillEllipse(context, gradient, x, y, radiusX, radiusY);
+			fillEllipse(context, 'rgba(255, 230, 200, 0.3)', x - (radiusX * 0.35), y - (radiusY * 0.45), radiusX * 0.22, radiusY * 0.15, -0.5);
 		};
 
 		const makeFoil = () => {
@@ -1378,14 +1361,14 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 			const cream = layerContext.createRadialGradient(place.x, place.y + 10, 4, place.x, place.y, 50);
 			cream.addColorStop(0, '#fffaf0');
 			cream.addColorStop(1, '#e9d9b9');
-			fillEllipse(layerContext, place.x, place.y + 2, 35, 46, cream);
+			fillEllipse(layerContext, cream, place.x, place.y + 2, 35, 46);
 			layerContext.beginPath();
 			layerContext.ellipse(place.x, place.y + 2, 35, 46, 0, 0, Math.PI * 2);
 			strokeCurrent(layerContext, '#3a1a08', 2.5);
 			layerContext.globalCompositeOperation = 'destination-out';
 			for (let row = 0; row < bites; row++) {
 				for (const offset of [-26, -9, 9, 26]) {
-					fillEllipse(layerContext, place.x + offset, place.y - 50 + (row * 24) + (Math.abs(offset) * 0.2), 13, 16, '#000000');
+					fillEllipse(layerContext, '#000000', place.x + offset, place.y - 50 + (row * 24) + (Math.abs(offset) * 0.2), 13, 16);
 				}
 			}
 
@@ -1429,14 +1412,14 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 			context.beginPath();
 			context.rect(x - radiusX - 2, y, (radiusX * 2) + 4, radiusY + 2);
 			context.clip();
-			fillEllipse(context, x, y, radiusX, radiusY, fill);
+			fillEllipse(context, fill, x, y, radiusX, radiusY);
 			context.restore();
 			context.save();
 			context.translate(0, -lift);
 			context.beginPath();
 			context.rect(x - radiusX - 2, y - radiusY - 2, (radiusX * 2) + 4, radiusY + 2);
 			context.clip();
-			fillEllipse(context, x, y, radiusX, radiusY, fill);
+			fillEllipse(context, fill, x, y, radiusX, radiusY);
 			context.restore();
 			fillRound(context, x - radiusX, y - lift - 1.5, radiusX * 2, 3, 1.5, '#c48a00');
 			context.beginPath();
@@ -1473,8 +1456,8 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 				context.fillStyle = fill;
 				context.fill();
 				strokeCurrent(context, '#c48a00', 2);
-				fillEllipse(context, 0, 0, 38, 9, '#c48a00');
-				fillEllipse(context, 0, side * -1, 34, 6, '#e8b400');
+				fillEllipse(context, '#c48a00', 0, 0, 38, 9);
+				fillEllipse(context, '#e8b400', 0, side * -1, 34, 6);
 				context.restore();
 			}
 
@@ -1512,7 +1495,7 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 					const position = itemPosition(item, now);
 					drawPart(context, egg.toy, item.part, position.x, position.y, {isLoose: true});
 					const badge = {x: position.x + (item.part.radius * 0.8), y: position.y + (item.part.radius * 0.6)};
-					fillEllipse(context, badge.x, badge.y, 8, 8, '#ffffff');
+					fillEllipse(context, '#ffffff', badge.x, badge.y, 8, 8);
 					context.beginPath();
 					context.arc(badge.x, badge.y, 8, 0, Math.PI * 2);
 					strokeCurrent(context, '#000080', 1.2);
@@ -1553,8 +1536,8 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 		};
 
 		const drawUnderThree = (context, x, y) => {
-			fillEllipse(context, x, y, 15, 15, '#ffffff');
-			fillEllipse(context, x, y - 3, 5, 5, '#f2c29b');
+			fillEllipse(context, '#ffffff', x, y, 15, 15);
+			fillEllipse(context, '#f2c29b', x, y - 3, 5, 5);
 			drawLabel(context, '0-3', x, y + 7, {size: 8});
 			context.beginPath();
 			context.arc(x, y, 15, 0, Math.PI * 2);
@@ -1604,7 +1587,7 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 					context.strokeStyle = '#999999';
 					context.lineWidth = 1;
 					context.strokeRect(boxX, boxY, boxWidth, 70);
-					fillEllipse(context, boxX + 9, boxY + 9, 7, 7, '#000080');
+					fillEllipse(context, '#000080', boxX + 9, boxY + 9, 7, 7);
 					drawLabel(context, String(index + 1), boxX + 9, boxY + 9.5, {size: 9, color: '#ffffff'});
 					context.save();
 					context.translate(boxX + (boxWidth / 2), boxY + 42);
@@ -2385,12 +2368,7 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 				peelAlong(eggPointer.last, point);
 			} else if (egg.stage === 'capsule') {
 				const angle = Math.atan2(point.y - 118, point.x - 160);
-				let change = angle - eggPointer.angle;
-				if (change > Math.PI) {
-					change -= Math.PI * 2;
-				} else if (change < -Math.PI) {
-					change += Math.PI * 2;
-				}
+				const change = angleChange(eggPointer.angle, angle);
 
 				eggPointer.angle = angle;
 				if (distance(point, {x: 160, y: 118}) > 12) {
@@ -2438,7 +2416,7 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 
 		this.on(eggCanvas, 'keydown', event => {
 			// A held key would run through all the steps, and buy the next egg too.
-			if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) {
+			if (hasModifier(event) || event.repeat) {
 				return;
 			}
 
@@ -2539,7 +2517,7 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 						const scale = toy.kind === 'puzzle' ? 0.55 : row.scale;
 						drawToy(context, toy, x, toy.kind === 'puzzle' ? y + 2 : y - 2, {scale});
 						if (count > 1) {
-							fillEllipse(context, x + 18, y - 22, 10, 8, '#ffff66');
+							fillEllipse(context, '#ffff66', x + 18, y - 22, 10, 8);
 							drawLabel(context, `×${count}`, x + 18, y - 21, {size: 10, color: '#c0002a'});
 						}
 					} else {
@@ -3373,11 +3351,11 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 			drawLine(context, [{x: 0, y: floorY}, {x: yoyoSize, y: floorY}], '#7a4f25', 2);
 
 			// Rocky, my pet rock, watches from the floor.
-			fillEllipse(context, 30, floorY - 4, 16, 11, '#8d8d8d');
-			fillEllipse(context, 24, floorY - 8, 4, 4, '#ffffff');
-			fillEllipse(context, 35, floorY - 8, 4, 4, '#ffffff');
-			fillEllipse(context, 25, floorY - 7, 2, 2, '#000000');
-			fillEllipse(context, 36, floorY - 9, 2, 2, '#000000');
+			fillEllipse(context, '#8d8d8d', 30, floorY - 4, 16, 11);
+			fillEllipse(context, '#ffffff', 24, floorY - 8, 4, 4);
+			fillEllipse(context, '#ffffff', 35, floorY - 8, 4, 4);
+			fillEllipse(context, '#000000', 25, floorY - 7, 2, 2);
+			fillEllipse(context, '#000000', 36, floorY - 9, 2, 2);
 		};
 
 		const drawHand = (context, hand, {isLower = false} = {}) => {
@@ -3416,11 +3394,11 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 				body.addColorStop(1, 'rgba(190, 0, 30, 0.95)');
 			}
 
-			fillEllipse(context, position.x, position.y, yoyoRadius, yoyoRadius, body);
+			fillEllipse(context, body, position.x, position.y, yoyoRadius, yoyoRadius);
 			context.beginPath();
 			context.arc(position.x, position.y, yoyoRadius, 0, Math.PI * 2);
 			strokeCurrent(context, 'rgba(0, 0, 0, 0.5)', 1.2);
-			fillEllipse(context, position.x, position.y, 5, 5, 'rgba(255, 255, 255, 0.6)');
+			fillEllipse(context, 'rgba(255, 255, 255, 0.6)', position.x, position.y, 5, 5);
 			if (yoyo.isBrain) {
 				// The clutch inside the Brain, two little arms with springs.
 				for (const side of [0, Math.PI]) {
@@ -3433,9 +3411,9 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 					const x = position.x + (Math.cos(ledAngle) * 9);
 					const y = position.y + (Math.sin(ledAngle) * 9);
 					const isOn = isLit && (this.reducedMotion || Math.floor(now / 90) % 3 === index || spin > 0.6);
-					fillEllipse(context, x, y, 2.5, 2.5, isOn ? ledColors[index] : '#550010');
+					fillEllipse(context, isOn ? ledColors[index] : '#550010', x, y, 2.5, 2.5);
 					if (isOn) {
-						fillEllipse(context, x, y, 1, 1, '#ffffff');
+						fillEllipse(context, '#ffffff', x, y, 1, 1);
 					}
 				}
 			}
@@ -3478,16 +3456,16 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 				context.setLineDash([]);
 				for (let index = 0; index < 8; index++) {
 					const angle = (index / 8) * Math.PI * 2;
-					fillEllipse(context, 160 + (Math.cos(angle) * 120), 160 + (Math.sin(angle) * 120), yoyoRadius, yoyoRadius, '#d4001a');
+					fillEllipse(context, '#d4001a', 160 + (Math.cos(angle) * 120), 160 + (Math.sin(angle) * 120), yoyoRadius, yoyoRadius);
 				}
 			} else if (yoyo.still === 'baby') {
 				drawLine(context, [{x: 159, y: 50}, {x: 96, y: 214}, {x: 224, y: 214}, {x: 159, y: 50}], '#ffffff', 1.5);
 				for (const angle of [-0.5, -0.25, 0, 0.25, 0.5]) {
-					fillEllipse(context, 160 + (Math.sin(angle) * 76), 96 + (Math.cos(angle) * 76), yoyoRadius, yoyoRadius, '#d4001a');
+					fillEllipse(context, '#d4001a', 160 + (Math.sin(angle) * 76), 96 + (Math.cos(angle) * 76), yoyoRadius, yoyoRadius);
 				}
 			} else if (yoyo.still === 'dog') {
 				for (const x of [170, 200, 230]) {
-					fillEllipse(context, x, floorY - yoyoRadius, yoyoRadius, yoyoRadius, '#d4001a');
+					fillEllipse(context, '#d4001a', x, floorY - yoyoRadius, yoyoRadius, yoyoRadius);
 				}
 			}
 
@@ -3537,7 +3515,7 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 			drawHand(context, pose.hand);
 			if (yoyo.mode === 'dog' && !this.reducedMotion && secondsIn(now) > 0.35) {
 				for (let index = 0; index < 3; index++) {
-					fillEllipse(context, pose.yoyo.x - 18 - (index * 9), floorY - 3 - (index * 2), 3 + index, 2 + index, `rgba(200, 170, 130, ${0.5 - (index * 0.15)})`);
+					fillEllipse(context, `rgba(200, 170, 130, ${0.5 - (index * 0.15)})`, pose.yoyo.x - 18 - (index * 9), floorY - 3 - (index * 2), 3 + index, 2 + index);
 				}
 			}
 
@@ -3607,7 +3585,7 @@ class GeoCitiesKinderEgg extends GeoCitiesElement {
 		});
 
 		this.on(yoyoCanvas, 'keydown', event => {
-			if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) {
+			if (hasModifier(event) || event.repeat) {
 				return;
 			}
 

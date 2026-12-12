@@ -1,5 +1,5 @@
 // Microsoft Encarta Encyclopedia Deluxe 99 on the desktop of the 1999 page: the disc that loads, the Pinpointer, the articles with their media, the timeline, and MindMaze, the trivia castle. Encarta came on two discs, so some places ask for the other disc. Nothing makes a sound until the visitor turns on the sound or presses something that plays.
-import GeoCitiesElement, {cloneTemplate, randomItem, clamp, shuffled, midiFrequency, playTone} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {cloneTemplate, randomItem, clamp, shuffled, midiFrequency, playTone, hasModifier, whiteNoise} from '/scripts/geocities-element.js';
 
 // A noise, on the audio context of the node that it connects to.
 let noiseBuffer;
@@ -7,14 +7,7 @@ let noiseBuffer;
 const playNoise = (output, start, duration, {frequency = 1500, quality = 1, volume = 0.08} = {}) => {
 	const {context} = output;
 
-	if (!noiseBuffer) {
-		noiseBuffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
-		const data = noiseBuffer.getChannelData(0);
-
-		for (let index = 0; index < data.length; index++) {
-			data[index] = (Math.random() * 2) - 1;
-		}
-	}
+	noiseBuffer ??= whiteNoise(context);
 
 	const source = context.createBufferSource();
 	const filter = context.createBiquadFilter();
@@ -645,7 +638,7 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 			}
 
 			while (this.#timelineIndex < last) {
-				await this.#wait(1100);
+				await this.waitUntilVisible(1100);
 
 				if (run !== this.#travelRun) {
 					return;
@@ -757,7 +750,7 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 		});
 
 		this.on(this.parts.maze, 'keydown', event => {
-			if (event.ctrlKey || event.altKey || event.metaKey) {
+			if (hasModifier(event)) {
 				return;
 			}
 
@@ -795,6 +788,7 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 	}
 
 	// Encarta starts the first time its window opens. Everything stops while the window is closed, and the clips stop while the tab is hidden.
+	// The waits of Encarta, like the disc that loads and the doors that open, stop while its window is closed or off the screen, or the tab is hidden.
 	visibilityChanged(isVisible) {
 		if (isVisible && !this.#hasStarted) {
 			this.#start();
@@ -802,7 +796,6 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 			this.#stopClip();
 		}
 
-		this.#resumeWaits();
 		this.#updateMotion();
 	}
 
@@ -846,27 +839,6 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 		}
 
 		return super.focusReplacement(control);
-	}
-
-	#resumeWaiters = [];
-
-	// The waits of Encarta, like the disc that loads and the doors that open, stop while its window is closed or off the screen, or the tab is hidden.
-	async #wait(milliseconds) {
-		await this.wait(milliseconds);
-
-		while (!this.isVisible) {
-			await new Promise(resolve => {
-				this.#resumeWaiters.push(resolve);
-			});
-		}
-	}
-
-	#resumeWaits() {
-		if (this.isVisible) {
-			for (const resolve of this.#resumeWaiters.splice(0)) {
-				resolve();
-			}
-		}
 	}
 
 	// The things that move only move while the window is on the screen, the tab is visible, and the visitor does not prefer less motion.
@@ -2014,7 +1986,7 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 		// The last seconds tick one by one, unless the visitor prefers less motion. Leaving the article stops the clock.
 		if (!this.reducedMotion) {
 			while (state.seconds < 59) {
-				await this.#wait(700);
+				await this.waitUntilVisible(700);
 
 				if (this.#media?.state !== state) {
 					return;
@@ -2025,7 +1997,7 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 				this.#drawMedia();
 			}
 
-			await this.#wait(700);
+			await this.waitUntilVisible(700);
 		}
 
 		if (this.#media?.state !== state) {
@@ -2164,7 +2136,7 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 		for (const [index, line] of lines.entries()) {
 			this.parts.splashText.textContent = line;
 			this.parts.progress.style.width = `${Math.round(((index + 1) / lines.length) * 100)}%`;
-			await this.#wait(totalTime / lines.length);
+			await this.waitUntilVisible(totalTime / lines.length);
 		}
 
 		delete this.parts.disc.dataset.state;
@@ -3024,7 +2996,7 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 			this.#drawMaze();
 		}
 
-		await this.#wait(duration);
+		await this.waitUntilVisible(duration);
 
 		if (this.#game === game) {
 			this.#maze.animation = undefined;
@@ -3309,7 +3281,7 @@ class GeoCitiesWindowsEncarta extends GeoCitiesElement {
 			this.say(`Wrong. The answer is: ${rightText}. Press Talk to try another question.`);
 		}
 
-		await this.#wait(1400);
+		await this.waitUntilVisible(1400);
 
 		if (this.#game?.question !== current) {
 			return;

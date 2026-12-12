@@ -23,8 +23,9 @@ apps: [
 
 Google Calendar is now on the desktop, behind your windows, in the view that you chose, like the week. Plash keeps you signed in. To add or change an event, turn on “Browsing Mode” again.
 
+Google Calendar has a simpler look for printing, which is good for a wallpaper. Click the icon of Plash, choose “Edit…”, and turn on “Use print styles”.
+
 @Tips {
-- For a simpler calendar, click the icon, choose “Edit…”, and turn on “Use print styles”.
 - To keep the calendar up to date, turn on “Reload every” in the settings.
 - For Outlook, see [how to show Outlook Calendar on the desktop](guide:outlook-calendar-desktop-mac).
 - Google Calendar can show a “This browser version is no longer supported” banner. The calendar still works. [How to hide the banner.](/plash#google-calendar-banner)
@@ -40,6 +41,6 @@ macOS cannot show a website on the desktop, but it can show your events in a wid
 1. Find “Calendar”, and drag a widget to the desktop.
 }
 
-The widget is the simple way to see your next events. To have Google Calendar as an app with an icon in the Dock, open it in Safari, and choose “File › Add to Dock” (macOS 14 or later). [Apple: Use Safari web apps on Mac](https://support.apple.com/104996)
+The widget is the simple way to see your next events. To have Google Calendar as an app with an icon in the Dock, open it in Safari, and choose “File › Add to Dock” (macOS 14 or later). <source:https://support.apple.com/104996>
 
 Plash is for when you want the whole Google Calendar page, like the week view, on the desktop itself.

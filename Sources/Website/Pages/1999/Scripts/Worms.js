@@ -1,15 +1,6 @@
 // Sindre’s Wurms ’99 on the 1999 page, a game like Worms Armageddon (Team17, 1999): Team Sindre against Team Trond on a random island in the rain of Bergen, made of soil, a giant waffle, brown cheese, the houses of Bryggen, a waffle iron, and Rocky the pet rock, kept pixel by pixel, so explosions cut round holes in it. The worms take turns to walk, jump, aim, and fire nine weapons and tools against the wind, and Team Trond is the computer or a friend on the same keyboard. The game only runs while it is on screen and the tab is visible. Nothing makes a sound until the visitor turns on the sound. For visitors who prefer reduced motion, the rain and the sea stand still, and every shot and every turn of the computer happens at once, with its path drawn as dots.
-import GeoCitiesElement, {randomItem, randomBetween, clamp, shuffled} from '/scripts/geocities-element.js';
-import {makeSprite, drawPixelText} from '/scripts/geocities-canvas.js';
-
-// The position of a pointer on a canvas, in the pixels of the canvas. Unlike the shared `canvasPoint`, it leaves out the border of the screen: it subtracts the border and scales by the size inside it, so a click on the island is exact.
-const canvasPoint = (canvas, event) => {
-	const rectangle = canvas.getBoundingClientRect();
-	return {
-		x: (event.clientX - rectangle.left - canvas.clientLeft) * canvas.width / canvas.clientWidth,
-		y: (event.clientY - rectangle.top - canvas.clientTop) * canvas.height / canvas.clientHeight,
-	};
-};
+import GeoCitiesElement, {randomItem, randomBetween, clamp, shuffled, setText, hasModifier, whiteNoise} from '/scripts/geocities-element.js';
+import {canvasPoint, makeSprite, drawPixelText} from '/scripts/geocities-canvas.js';
 
 // MARK: The pixel font
 
@@ -358,7 +349,7 @@ class GeoCitiesWorms extends GeoCitiesElement {
 		});
 
 		this.on(screen, 'keydown', event => {
-			if (event.metaKey || event.ctrlKey || event.altKey) {
+			if (hasModifier(event)) {
 				return;
 			}
 
@@ -666,11 +657,7 @@ class GeoCitiesWorms extends GeoCitiesElement {
 			audio.context = sound.context;
 			audio.output = new GainNode(audio.context, {gain: 0.5});
 			audio.output.connect(sound.output);
-			audio.noise = new AudioBuffer({length: audio.context.sampleRate, sampleRate: audio.context.sampleRate});
-			const samples = audio.noise.getChannelData(0);
-			for (let index = 0; index < samples.length; index++) {
-				samples[index] = (Math.random() * 2) - 1;
-			}
+			audio.noise = whiteNoise(audio.context);
 		}
 
 		audio.context.resume();
@@ -1829,9 +1816,7 @@ class GeoCitiesWorms extends GeoCitiesElement {
 			button.dataset.state = !isOn && count <= 0 ? 'empty' : '';
 			const label = this.querySelector(`[data-worms-ammo="${weaponId}"]`);
 			const text = count === Number.POSITIVE_INFINITY ? '∞' : (weaponId === 'girder' && isOn ? `${count} ⟳${girderAngles[this.#game.girderAngle]}°` : String(count));
-			if (label.textContent !== text) {
-				label.textContent = text;
-			}
+			setText(label, text);
 		}
 
 		this.parts.fire.textContent = this.#sheepOut() ? '💥 Boom!' : (weapons[this.#currentWeapon()].isTargeted ? '🎯 Place It' : '🔥 Hold to Fire');
@@ -3182,6 +3167,7 @@ class GeoCitiesWorms extends GeoCitiesElement {
 			return;
 		}
 
+		// The shared canvasPoint leaves out the border of the screen, so a click on the island is exact.
 		const point = canvasPoint(this.parts.screen, event);
 		const worldX = point.x + Math.round(this.#camera.x);
 		const worldY = point.y + Math.round(this.#camera.y);

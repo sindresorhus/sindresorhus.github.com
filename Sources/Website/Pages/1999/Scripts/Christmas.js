@@ -1,26 +1,13 @@
 // Christmas in Bergen on the 1999 page, three toys with the Norwegian traditions of Christmas: Pepperkakebyen, where the visitor builds a gingerbread house, glues it with icing, decorates it, and brings it to the gingerbread town with the little train, Nisse Bowling, like Elf Bowling, where Julenissen bowls at ten nisser who taunt him, and the porridge of Christmas Eve, with the almond, the marzipan pig, and the bowl for the barn nisse, who plays pranks on the page when he gets no butter. Each canvas runs only while it is on the screen and the tab is visible. The pranks of the nisse reach outside the element, on the rest of the page, and go on while the toy is off screen (but not while the tab is hidden), and he puts them all back when he gets a bowl with butter, or when the toy is removed. With reduced motion, nothing moves by itself. Nothing makes a sound until the visitor turns on the sound or plays a song.
-import GeoCitiesElement, {randomItem, randomInteger, randomBetween, clamp, lerp, midiFrequency} from '/scripts/geocities-element.js';
-import {canvasPoint} from '/scripts/geocities-canvas.js';
+import GeoCitiesElement, {randomItem, randomInteger, randomBetween, clamp, lerp, midiFrequency, sum, whiteNoise} from '/scripts/geocities-element.js';
+import {canvasPoint, wrapText} from '/scripts/geocities-canvas.js';
 
 // A speech bubble on a canvas, with its tail down to the one who speaks. It stays inside the canvas.
 const drawBubble = (context, text, x, y) => {
 	const size = 10;
 	context.save();
 	context.font = `bold ${size}px "Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", cursive`;
-	const words = text.split(' ');
-	const lines = [];
-	let line = '';
-	for (const word of words) {
-		const candidate = line ? `${line} ${word}` : word;
-		if (context.measureText(candidate).width > 120 && line) {
-			lines.push(line);
-			line = word;
-		} else {
-			line = candidate;
-		}
-	}
-
-	lines.push(line);
+	const lines = wrapText(context, text, 120);
 	const width = Math.max(...lines.map(item => context.measureText(item).width)) + 12;
 	const height = (lines.length * (size + 2)) + 8;
 	const left = clamp(x - (width / 2), 2, context.canvas.width - width - 2);
@@ -63,13 +50,7 @@ const sound = {
 		this.output = audio.output;
 		this.context.resume();
 
-		if (!this.noise) {
-			this.noise = new AudioBuffer({length: this.context.sampleRate * 2, sampleRate: this.context.sampleRate});
-			const samples = this.noise.getChannelData(0);
-			for (let index = 0; index < samples.length; index++) {
-				samples[index] = (Math.random() * 2) - 1;
-			}
-		}
+		this.noise ??= whiteNoise(this.context, 2);
 
 		return true;
 	},
@@ -1905,15 +1886,6 @@ class GeoCitiesChristmas extends GeoCitiesElement {
 			return frames;
 		};
 
-		const sum = numbers => {
-			let total = 0;
-			for (const number of numbers) {
-				total += number;
-			}
-
-			return total;
-		};
-
 		// Where the game is: the frame, the ball of the frame, whether the nisser stand up again for this ball, and whether the game is over.
 		const gameState = rolls => {
 			let index = 0;
@@ -1944,7 +1916,7 @@ class GeoCitiesChristmas extends GeoCitiesElement {
 			}
 
 			if (tenth.length === 2 && (tenth[0] === 10 || tenth[0] + tenth[1] === 10)) {
-				return {frame: 9, ball: 2, isFreshRack: (tenth[0] === 10 && tenth[1] === 10) || (tenth[0] !== 10 && tenth[0] + tenth[1] === 10), isOver: false};
+				return {frame: 9, ball: 2, isFreshRack: tenth[0] !== 10 || tenth[1] === 10, isOver: false};
 			}
 
 			return {frame: 9, ball: tenth.length, isFreshRack: false, isOver: true};
@@ -2050,7 +2022,7 @@ class GeoCitiesChristmas extends GeoCitiesElement {
 			if (state.isFreshRack) {
 				rackPins();
 			} else {
-				bowling.pins = bowling.pins.filter(pin => !pin.isDown && !pin.isGone);
+				bowling.pins = standingPins();
 				for (const pin of bowling.pins) {
 					pin.vx = 0;
 					pin.vy = 0;

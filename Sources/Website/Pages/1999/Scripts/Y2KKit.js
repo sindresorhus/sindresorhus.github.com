@@ -1,5 +1,5 @@
 // The Y2K survival kit on the 1999 page: the points of what the visitor has, as a grade on a report card, with a comment for the worst choices.
-import GeoCitiesElement from '/scripts/geocities-element.js';
+import GeoCitiesElement, {sum} from '/scripts/geocities-element.js';
 
 const grades = [
 	{points: 80, grade: 'A+', comment: 'Excellent! You will survive the year 2000. Glitter is proud of you.'},
@@ -15,15 +15,6 @@ const notes = {
 	'-10': 'PS: Your VCR has blinked 12:00 since 1987 anyway.',
 	'-15': 'PS: You sold your computer?! How will you read my page in the year 2000?',
 	'-25': 'PS: NEVER be in an elevator at midnight!!!',
-};
-
-const sum = numbers => {
-	let total = 0;
-	for (const number of numbers) {
-		total += number;
-	}
-
-	return total;
 };
 
 class GeoCitiesY2KKit extends GeoCitiesElement {

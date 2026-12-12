@@ -36,7 +36,7 @@ iOS can require Face ID, Touch ID, or the passcode to open an app:
 
 @Steps {
 1. On the Home Screen, touch and hold the app.
-1. Tap “Require Face ID”, and tap “Require Face ID” again.
+1. Tap “Require Face ID”, and tap “Require Face ID” again. <source:https://support.apple.com/guide/iphone/iph00f208d05/ios>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/iphone/iph00f208d05/ios) This locks an app, like the app with the data that your shortcut uses. It is the stronger protection when the app is what you want to protect. The “Authenticate” action is for one shortcut.
+This locks an app, like the app with the data that your shortcut uses. It is the stronger protection when the app is what you want to protect. The “Authenticate” action is for one shortcut.

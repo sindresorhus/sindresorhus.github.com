@@ -2,6 +2,7 @@
 title: 'How to Use the Barometer of Your iPhone'
 description: 'Your iPhone has a barometer, but no app that shows its reading. Get the air pressure from the sensor with the free Actions app in Shortcuts.'
 publicationDate: 2026-11-13
+updateDate: 2026-12-20
 topic: 'iphone'
 apps: [
 	'actions'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	The iPhone has a barometer, but no built-in app shows what it measures. The “Get Barometric Pressure” action of the free [Actions](/actions) app reads the sensor in a shortcut, and gives the air pressure.
+	The iPhone has a barometer, but no built-in app shows what it measures. The “Get Barometric Pressure” action of the free [Actions](/actions) app reads the sensor in a shortcut, and gives the air pressure. [Without an app](#without-an-app), the Weather app shows the pressure of your place, but from a weather service.
 }
 
 ## With Actions

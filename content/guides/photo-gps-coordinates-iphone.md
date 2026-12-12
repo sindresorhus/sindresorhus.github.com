@@ -2,6 +2,7 @@
 title: 'How to Get the GPS Coordinates of a Photo on iPhone'
 description: 'The Photos app shows where a photo was taken on a map. Get the latitude and longitude as text with the free Actions app in Shortcuts.'
 publicationDate: 2026-11-16
+updateDate: 2026-12-20
 topic: 'iphone'
 apps: [
 	'actions'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	The Photos app shows where a photo was taken on a map. To get the coordinates as text, like “38.8951,-77.0364”, use the “Get Image/Video Location” action of the free [Actions](/actions) app in a shortcut.
+	The Photos app shows where a photo was taken on a map. To get the coordinates as text, like “38.8951,-77.0364”, use the “Get Image/Video Location” action of the free [Actions](/actions) app in a shortcut. [Without an app](#without-an-app), the “Get Details of Locations” action of Shortcuts gives the latitude and the longitude one at a time.
 }
 
 ## With Actions
@@ -31,9 +32,9 @@ The “Set Image/Video Location” action does the opposite: it sets the coordin
 @Steps {
 1. Open the Photos app, and open the photo.
 1. Swipe up, or tap the info button.
-1. Tap the map or the address to see more.
+1. Tap the map or the address to see more. <source:https://support.apple.com/guide/iphone/iph390138909/ios>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/iphone/iph390138909/ios) This is enough to see where you took a photo.
+This is enough to see where you took a photo.
 
 The Shortcuts app can also give the numbers without an app: add “Get Details of Images” with “Location”, and then “Get Details of Locations” twice, with “Latitude” and with “Longitude”. Actions gives both in one action, with the comma between them.

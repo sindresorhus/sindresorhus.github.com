@@ -11,6 +11,17 @@ Runs the scripts of the pages in WebKit, the engine of most visitors, as the oth
 */
 @MainActor
 struct PageScriptTests {
+	@Test(arguments: ["dato", "unknown-app"])
+	func `the apps page hides sets only when the filter excludes an app`(slug: String) async throws {
+		let webView = try await Self.makeWebView()
+		#expect(try await webView.loadingErrors(of: "/apps?exclude=\(slug)") == [])
+
+		let visible: Bool = try await webView.result(of: """
+		return document.querySelector('\(AppsPage.Styles.sets.selector)').checkVisibility();
+		""")
+		#expect(visible == (slug != "dato"))
+	}
+
 	@Test
 	func `the random pages use published destinations and fall back to their own lists`() async throws {
 		let webView = try await Self.makeWebView()
@@ -90,6 +101,36 @@ struct PageScriptTests {
 
 		#expect(gaps.count == 3)
 		#expect(gaps.allSatisfy { (0.9...1.1).contains($0) }, "The quote gaps, in space widths, are \(gaps).")
+	}
+
+	@Test
+	func `the first changed line of a diff does not cover its copy button`() async throws {
+		let webView = try await Self.makeWebView()
+		#expect(try await webView.loadingErrors(of: "/blog/goodbye-nodejs-buffer") == [])
+		let canClick: Bool = try await webView.result(of: """
+		const block = document.querySelector('.code-block:has(.code-block-diff)');
+		const button = block.querySelector('button');
+		button.closest('copy-button').hidden = false;
+		button.focus();
+		block.scrollIntoView({block: 'center', behavior: 'instant'});
+		const {left, top, width, height} = button.getBoundingClientRect();
+		return button.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+		""")
+
+		#expect(canClick)
+	}
+
+	@Test
+	func `the wall of love keeps the requested source when the app has no matching quotes`() async throws {
+		let webView = try await Self.makeWebView()
+		#expect(try await webView.loadingErrors(of: RoutePath.reviews.description + "?app=system-color-picker&from=users") == [])
+		let state: [String] = try await webView.result(of: """
+		const filter = document.querySelector('#reviews-source-filter');
+		const visible = document.querySelectorAll('#reviews-wall > :not([hidden])');
+		return [String(visible.length), document.querySelector('#reviews-no-quotes').checkVisibility().toString(), filter.querySelector('[aria-current="page"]').innerText, document.querySelector('#reviews-show-all a').search];
+		""")
+
+		#expect(state == ["0", "true", "Users", "?from=users"])
 	}
 
 	@Test
@@ -214,6 +255,55 @@ struct PageScriptTests {
 		#expect(try await webView.loadingErrors(of: RoutePath.faq.description + "#refund") == [])
 		let isQuestionOpen: Bool = try await webView.result(of: "return document.getElementById('refund').open;")
 		#expect(isQuestionOpen == !hasSavedState)
+	}
+
+	@Test(arguments: [("/tiny-apps", "tiny-app-card"), ("/supercharge", "#trial + app-download-card")])
+	func `a zip download changes only its own card and keeps the download link`(path: String, selector: String) async throws {
+		let webView = try await Self.makeWebView()
+		#expect(try await webView.loadingErrors(of: path) == [])
+
+		let states: [String: Bool] = try await webView.result(of: """
+		const card = document.querySelector(selector);
+		const link = card.querySelector('[data-part="download"]');
+		const destination = link.href;
+		const original = link.querySelector('\(AppDownloadCard.Styles.downloadLabel.selector)');
+		const again = link.querySelector('\(AppDownloadCard.Styles.downloadAgainLabel.selector)');
+		const note = card.querySelector('\(AppDownloadCard.Styles.startedNote.selector)');
+		const steps = card.querySelector('ol');
+		const ready = original.checkVisibility() && !again.checkVisibility() && !note.checkVisibility() && !steps.checkVisibility();
+		link.addEventListener('click', event => event.preventDefault());
+		link.click();
+		return {
+			ready,
+			canDownloadAgain: !original.checkVisibility() && again.checkVisibility() && link.href === destination,
+			showsInstructions: note.checkVisibility() && steps.checkVisibility(),
+			onlyThisCard: document.querySelectorAll('[data-part="download"]').length > 1 && document.querySelectorAll('[data-state="started"]').length === 1,
+		};
+		""", arguments: ["selector": selector])
+
+		#expect(states == ["ready": true, "canDownloadAgain": true, "showsInstructions": true, "onlyThisCard": true])
+	}
+
+	@Test
+	func `the keyboard shortcuts dialog leaves other dialogs alone`() async throws {
+		let webView = try await Self.makeWebView()
+		#expect(try await webView.loadingErrors(of: RoutePath.faq.description) == [])
+
+		let states: [Bool] = try await webView.result(of: """
+		const shortcuts = document.getElementById('site-shortcuts');
+		const panel = document.createElement('div');
+		panel.role = 'dialog';
+		document.body.append(panel);
+		const press = () => {
+			document.body.dispatchEvent(new KeyboardEvent('keydown', {key: '?', bubbles: true}));
+			return shortcuts.matches(':popover-open');
+		};
+		const blocked = press();
+		panel.hidden = true;
+		return [blocked, press(), press()];
+		""")
+
+		#expect(states == [false, true, false])
 	}
 
 	@Test
@@ -483,6 +573,18 @@ struct PageScriptTests {
 		return [note.innerText, new URL(note.querySelector('a').href).search, String(sessionStorage.getItem('\(FeedbackPage.sentEmailStorageKey)'))];
 		""")
 		#expect(state == ["My reply goes to me@example.com. Wrong address? Send the message again.", "?product=Dato", "null"])
+
+		let returnsToForm: Bool = try await webView.result(of: """
+		let wentBack = false;
+		history.back = () => {
+			wentBack = sessionStorage.getItem('\(FeedbackPage.sentStorageKey)') === null;
+		};
+		const link = document.querySelector('#feedback-success-send-again-link');
+		const click = new MouseEvent('click', {bubbles: true, cancelable: true});
+		link.dispatchEvent(click);
+		return wentBack && click.defaultPrevented;
+		""")
+		#expect(returnsToForm)
 	}
 
 	/**

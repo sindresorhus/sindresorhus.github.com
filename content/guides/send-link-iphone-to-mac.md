@@ -47,4 +47,4 @@ Your iPhone and Mac have four ways to move a link. Universal Clipboard, iCloud T
 
 **Handoff:** Open the page in Safari on the iPhone, and click the Handoff icon of Safari at the end of the Dock on the Mac. The devices must be near each other. Turn on Handoff in “[System Settings › General › AirDrop & Continuity](x-apple.systempreferences:com.apple.AirDrop-Handoff-Settings.extension)” on the Mac, and in “Settings › General › AirPlay & Continuity” on the iPhone. [How Hyperduck compares.](/hyperduck#handoff)
 
-These work well when your Mac is next to you. Hyperduck is for links from all apps, to a Mac that can be far away or off, and it opens them in your browser, so you do not forget them.
+These work well when your Mac is next to you. Hyperduck is for links from all apps, to a Mac that can be far away or off, and it opens them in your browser, so you do not forget them. For text that is not a link, see [how to copy text from iPhone to Mac](guide:copy-text-from-iphone-to-mac).

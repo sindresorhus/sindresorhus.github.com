@@ -2,6 +2,7 @@
 title: 'How to Open Links in a Specific Chrome Profile on Mac'
 description: 'Chrome opens links in the profile that you used last. With Velja, links always open in the Chrome profile that you choose, or in one for each website.'
 publicationDate: 2026-11-19
+updateDate: 2026-12-20
 topic: 'browsers-links-and-email'
 apps: [
 	'velja'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	Chrome opens a link in the profile of the window that you used last, and it has no setting for a default profile. Make [Velja](/velja) the default browser, and choose the Chrome profile in “Browser” in its settings. Then all links open in that profile.
+	Chrome opens a link in the profile of the window that you used last, and it has no setting for a default profile. Make [Velja](/velja) the default browser, and choose the Chrome profile in “Browser” in its settings. Then all links open in that profile. [Without an app](#without-an-app), click a window of the profile before you click the link.
 }
 
 ## With Velja

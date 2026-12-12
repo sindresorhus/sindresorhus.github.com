@@ -176,7 +176,8 @@ enum SiteFeed: CaseIterable {
 				)
 			}
 		case .newRepositories:
-			return content.recentRepositories.map { repository in
+			// The newest 20 of all the owners.
+			return content.recentRepositories.prefix(20).map { repository in
 				// The summary, like on the now page, without emoji codes and notes.
 				Item(
 					title: repository.displayName,

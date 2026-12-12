@@ -57,3 +57,25 @@ test('feedback ranking still prefers matched pinned and app-specific questions',
 	assert.equal(match('sync [0x10939e154]').length, 0);
 	assert.equal(match('unknown language').length, 0);
 });
+
+test('feedback only compares words that can share a stem', () => {
+	const {match, calls} = matchQuestions({generalQuestions: [
+		makeQuestion('sync widgets', ['sync', 'widgets']),
+		makeQuestion('browser settings', ['browser', 'settings'], ['web']),
+	]});
+	assert.equal(match('syncing widgets')[0].question, 'sync widgets');
+	assert.deepEqual([...calls.keys()].sort(), ['syncing settings', 'syncing sync', 'widgets web', 'widgets widgets']);
+});
+
+test('a general answer below the four visible answers needs no similarity comparisons', () => {
+	let reads = 0;
+	const later = {toLowerCase() {
+		reads++;
+		return 'fifth answer';
+	}};
+	const generalQuestions = [makeQuestion('fifth answer', ['sync'], [], {question: later}), makeQuestion('other', ['other'])];
+	const app = {title: 'Dato', platforms: ['macOS'], questions: ['first', 'second', 'third', 'fourth'].map(name => makeQuestion(name, ['sync']))};
+	const {match} = matchQuestions({generalQuestions}, app);
+	assert.equal(match('sync').length, 4);
+	assert.equal(reads, 0);
+});

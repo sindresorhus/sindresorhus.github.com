@@ -22,17 +22,18 @@ async function readCrashReport(file) {
 	try {
 		// The first line is short, so only the start of the file is read.
 		const [firstLine] = (await file.slice(0, 4096).text()).split('\n');
-		const {app_name: name, app_version: version, os_version: osVersion} = JSON.parse(firstLine);
+		const header = JSON.parse(firstLine);
+		const field = value => typeof value === 'string' ? value.trim() : '';
+		const name = field(header.app_name);
 
-		if (typeof name !== 'string' || !name) {
+		if (!name) {
 			return;
 		}
 
-		return {
-			name,
-			// The OS without its build, like “macOS 27.2” for “macOS 27.2 (26B118)”.
-			details: [[name, version].filter(Boolean).join(' '), osVersion?.replace(/\s*\(.*$/, '')].filter(Boolean).join(' · '),
-		};
+		const app = [name, field(header.app_version)].filter(Boolean).join(' ');
+		// The OS without its build, like “macOS 27.2” for “macOS 27.2 (26B118)”.
+		const osVersion = field(header.os_version).split('(', 1)[0].trimEnd();
+		return {name, details: [app, osVersion].filter(Boolean).join(' · ')};
 	} catch {
 		// Not a crash report in the JSON format, or a file that cannot be read.
 	}
@@ -41,17 +42,26 @@ async function readCrashReport(file) {
 class AttachmentPicker extends HTMLElement {
 	// Each attachment owns its file, chip, and pending preview. The input is rebuilt from this list, so files can be added in several picks and removed one by one.
 	#attachments = [];
+	#parts;
+	#abortController;
 
 	// The file input, which the label of the picker opens.
 	get #input() {
-		return parts(this).input;
+		return this.#parts.input;
 	}
 
 	connectedCallback() {
-		// The same functions, so connecting the element again does not add second listeners.
-		this.#input.addEventListener('change', this.#add);
-		this.#input.form?.addEventListener('reset', this.#clear);
-		window.addEventListener('pageshow', this.#addRestoredFiles);
+		this.#parts = parts(this);
+		// The form can change when the picker moves. Only the current form can clear it.
+		this.#abortController = new AbortController();
+		const {signal} = this.#abortController;
+		this.#input.addEventListener('change', this.#add, {signal});
+		this.#input.form?.addEventListener('reset', this.#clear, {signal});
+		window.addEventListener('pageshow', this.#addRestoredFiles, {signal});
+	}
+
+	disconnectedCallback() {
+		this.#abortController.abort();
 	}
 
 	// A reset of the form empties the input, so the chips and the list go too.
@@ -61,7 +71,7 @@ class AttachmentPicker extends HTMLElement {
 		}
 
 		this.#attachments = [];
-		parts(this).fileList.replaceChildren();
+		this.#parts.fileList.replaceChildren();
 		this.#updateInput();
 	};
 
@@ -77,7 +87,7 @@ class AttachmentPicker extends HTMLElement {
 	};
 
 	#addFiles(files) {
-		const {fileList} = parts(this);
+		const {fileList} = this.#parts;
 
 		// Files that are already attached, by name, size, and date, are skipped, so two different screenshots with the same name and size are both kept. Only the new files get a chip, so the thumbnails of the others are not loaded again.
 		for (const file of files) {
@@ -113,21 +123,15 @@ class AttachmentPicker extends HTMLElement {
 		this.#input.files = dataTransfer.files;
 
 		// The invalid state stops the send. The chip shows the notice, and the feedback page hides the bubble of the browser (`feedback.js`), so the text of the message is only a fallback.
-		const tooLargeFile = this.#attachments.find(({file}) => file.size > this.#maximumFileSize)?.file;
-		this.#input.setCustomValidity(tooLargeFile ? `“${tooLargeFile.name}”: ${this.#tooLargeNotice}` : '');
+		this.#input.setCustomValidity(this.#attachments.find(attachment => attachment.error)?.error ?? '');
 
 		// Like “33 files, 15.1 MB”. One file shows its size in its chip.
 		const count = this.#attachments.length;
-		parts(this).summary.textContent = count > 1 ? `${count} files, ${formatSize(totalSize)}` : '';
-	}
-
-	// The text of the notice for a file that is too large, which Swift writes with the size limit of the build.
-	get #tooLargeNotice() {
-		return parts(cloneTemplate(parts(this).template)).tooLargeNotice.textContent;
+		this.#parts.summary.textContent = count > 1 ? `${count} files, ${formatSize(totalSize)}` : '';
 	}
 
 	#attachment(file) {
-		const chip = cloneTemplate(parts(this).template);
+		const chip = cloneTemplate(this.#parts.template);
 		const {
 			thumbnail,
 			fileIcon: icon,
@@ -137,6 +141,7 @@ class AttachmentPicker extends HTMLElement {
 			removeButton,
 			crashReportDetails,
 			otherAppNotice,
+			tooLargeNotice,
 		} = parts(chip);
 
 		const attachment = {file, chip, removeButton, releasePreview: undefined};
@@ -182,6 +187,8 @@ class AttachmentPicker extends HTMLElement {
 
 		if (isTooLarge) {
 			chip.dataset.state = 'too-large';
+			// The text of the notice for a file that is too large, which Swift writes with the size limit of the build.
+			attachment.error = `“${file.name}”: ${tooLargeNotice.textContent}`;
 		} else {
 			// The file is read after the chip shows, so the chip does not wait for it.
 			readCrashReport(file).then(report => {
@@ -193,8 +200,9 @@ class AttachmentPicker extends HTMLElement {
 				chip.dataset.state = 'crash-report';
 
 				// A report of another app, like Safari, as the folder of the reports has the reports of all apps. It is a note, not an error, so the form can still be sent. A name that starts with a name of the app counts, like the report of an extension of the app.
-				const [title] = this.#appNames;
-				if (title && !this.#appNames.some(appName => report.name.toLowerCase().startsWith(appName.toLowerCase()))) {
+				const appNames = this.#appNames;
+				const [title] = appNames;
+				if (title && !appNames.some(appName => report.name.toLowerCase().startsWith(appName.toLowerCase()))) {
 					otherAppNotice.textContent = `This report is from ${report.name}, not ${title}. For a crash of ${title}, attach a report whose name starts with “${title}”.`;
 					otherAppNotice.hidden = false;
 				}

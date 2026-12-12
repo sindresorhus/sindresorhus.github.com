@@ -31,7 +31,7 @@ macOS cannot open Google Calendar from the menu bar, but the Calendar app can sh
 
 @Steps {
 1. In the Calendar app, choose “Calendar › Add Account…”.
-1. Select Google, click “Continue”, and sign in.
+1. Select Google, click “Continue”, and sign in. <source:https://support.apple.com/guide/calendar/icl4308d6701/mac>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/calendar/icl4308d6701/mac) Your Google events are then in the Calendar app and in its widgets. To see a widget from the menu bar, click the date and time, and add a Calendar widget with “Edit Widgets”.
+Your Google events are then in the Calendar app and in its widgets. To see a widget from the menu bar, click the date and time, and add a Calendar widget with “Edit Widgets”.

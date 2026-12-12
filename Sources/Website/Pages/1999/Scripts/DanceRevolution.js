@@ -1,5 +1,5 @@
 // Dans Dans Revolusjon on the 1999 page: my own Dance Dance Revolution. The songs are made in the browser, the step charts are made from the beat and the tune of each song, and each step is judged by the clock of the sound. The screen is drawn on a canvas, which runs only while it is on the screen and the tab is visible. The settings, the delay, the kroner, and the best scores are kept in the browser.
-import GeoCitiesElement, {randomItem, clamp, seededRandom, midiFrequency} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, clamp, seededRandom, midiFrequency, hasModifier, whiteNoise} from '/scripts/geocities-element.js';
 import {pixelTextWidth, drawPixelText} from '/scripts/geocities-canvas.js';
 
 // The seed of the random numbers of a chart, made from a text (FNV-1a), so a song and a difficulty always have the same steps, like the real machine.
@@ -451,11 +451,7 @@ const noiseBuffers = new WeakMap();
 
 const noiseBuffer = audioContext => {
 	if (!noiseBuffers.has(audioContext)) {
-		const buffer = new AudioBuffer({length: audioContext.sampleRate, sampleRate: audioContext.sampleRate});
-		const data = buffer.getChannelData(0);
-		for (let index = 0; index < data.length; index++) {
-			data[index] = (Math.random() * 2) - 1;
-		}
+		const buffer = whiteNoise(audioContext);
 
 		noiseBuffers.set(audioContext, buffer);
 	}
@@ -1383,7 +1379,7 @@ class GeoCitiesDanceRevolution extends GeoCitiesElement {
 
 		// The keys step on the pad while the song plays, or on the screen and the pad when it does not.
 		this.on(this, 'keydown', event => {
-			if (event.altKey || event.ctrlKey || event.metaKey) {
+			if (hasModifier(event)) {
 				return;
 			}
 

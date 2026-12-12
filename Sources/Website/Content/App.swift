@@ -467,6 +467,11 @@ extension App {
 		*/
 		case writeReview
 
+		/**
+		The store in the source of a review, which opens the list of the reviews of the app (``queryItems``).
+		*/
+		case reviews
+
 		case qrCode
 
 		/**
@@ -497,6 +502,8 @@ extension App {
 				"web-whats-new"
 			case .writeReview:
 				"web-write-review"
+			case .reviews:
+				"web-reviews"
 			case .qrCode:
 				"web-qr-code"
 			case .trial:
@@ -516,16 +523,24 @@ extension App {
 		}
 
 		/**
-		The query of the App Store link: the campaign, and for ``writeReview``, the action that Apple documents to open the review sheet at once (`action=write-review`).
+		The query of the App Store link: the campaign, for ``writeReview``, the action that Apple documents to open the review sheet at once (`action=write-review`), and for ``reviews``, the parameter that opens the list of the reviews (`see-all=reviews`), like the link to it on the App Store.
 		*/
 		var queryItems: [URLQueryItem] {
-			let actionQueryItems = self == .writeReview ? [URLQueryItem(name: "action", value: "write-review")] : []
-			return actionQueryItems + campaignQueryItems
+			let viewQueryItems = switch self {
+			case .writeReview:
+				[URLQueryItem(name: "action", value: "write-review")]
+			case .reviews:
+				[URLQueryItem(name: "see-all", value: "reviews")]
+			case .downloadButton, .whatsNew, .qrCode, .trial, .smartBanner, .guide:
+				[URLQueryItem]()
+			}
+
+			return viewQueryItems + campaignQueryItems
 		}
 	}
 
 	/**
-	The App Store link with a campaign token for where on the site it is. Without the provider token, it is the plain link.
+	The App Store link for this placement. Without a provider token, the link keeps its review action but omits the campaign.
 	*/
 	func appStoreURL(placement: AppStorePlacement) -> URL? {
 		appStoreID?.url(placement: placement)
@@ -561,10 +576,28 @@ extension App {
 	}
 
 	/**
-	The App Store link that opens the sheet to rate or review the app, for the “Rate or Review” links.
+	The App Store link that opens the sheet to rate or review the app, for the “Rate or Review” links. `nil` for an archived app, which is no longer available.
 	*/
-	var reviewURL: URL? {
-		appStoreURL(placement: .writeReview)
+	var writeReviewURL: URL? {
+		frontmatter.isArchived ? nil : appStoreURL(placement: .writeReview)
+	}
+
+	/**
+	The reviews of the app in the store, for the source of a review: the list of the reviews on the App Store, or the product on Gumroad. `nil` for an archived app, which is no longer available.
+
+	Limitation: The App Store shows the reviews of the country of the visitor, and a review on the site can be from another country.
+	*/
+	func reviewsURL(on store: StoreRating.Store) -> URL? {
+		guard !frontmatter.isArchived else {
+			return nil
+		}
+
+		return switch store {
+		case .appStore:
+			appStoreURL(placement: .reviews)
+		case .gumroad:
+			purchase.gumroad?.id.url
+		}
 	}
 
 	/**
@@ -661,7 +694,7 @@ extension App {
 	*/
 	var displaySubtitle: String {
 		frontmatter.subtitle.replacing(placeName) { match in
-			match.output.replacing(" ", with: "\u{00A0}")
+			match.output.withNoBreakSpaces
 		}
 	}
 
@@ -1162,7 +1195,7 @@ extension App {
 		var macOS: OSVersion?
 
 		/**
-		The features that the trial limits, as a sentence, like `'The keyboard shortcut inspector works 4 times.'`, which the standard text of the trial says instead of “The only limitation is …”, so the trial does not promise more than it gives. Only for a trial that is not on TestFlight, as a TestFlight trial is the full app.
+		The features that the trial limits, like `'The keyboard shortcut inspector works 4 times'`, which the standard text of the trial lists after the limits of every trial, so the trial does not promise more than it gives. Only for a trial that is not on TestFlight, as a TestFlight trial is the full app.
 		*/
 		@PlainText var limitations: String?
 
@@ -1174,12 +1207,12 @@ extension App {
 				problems.add("`trial.limitations` is only for a trial that is not on TestFlight, as a TestFlight trial is the full app.", at: .limitations)
 			}
 
-			// The standard text of the trial goes on with the next sentence after it (``App/Frontmatter/trialText(of:)``).
+			// The standard text of the trial shows it as an item of the list of limits, like the other items, which have no period (``App/Frontmatter/trialText(of:)``).
 			if
 				let limitations,
-				!limitations.hasSuffix(".")
+				limitations.hasSuffix(".")
 			{
-				problems.add("End `trial.limitations` with a period, as the trial text goes on after it.", at: .limitations)
+				problems.add("Do not end `trial.limitations` with a period, as the trial text shows it as an item of the list of limits.", at: .limitations)
 			}
 		}
 
@@ -1227,6 +1260,21 @@ extension App {
 				"Try on TestFlight"
 			case .download:
 				"Download Free Trial"
+			}
+		}
+
+		/**
+		The notes that the trial card shows below its button: for TestFlight, what to do when it asks for a code, and that its number of days is for the build. They are below the button, so a visitor reads about the app and the button first, and the notes about problems after.
+		*/
+		var notes: [String] {
+			switch delivery {
+			case .testFlight:
+				[
+					"If TestFlight asks for a code, click the button here again.",
+					"The number of days in TestFlight is for the build, not for your trial.",
+				]
+			case .download:
+				[]
 			}
 		}
 
@@ -1668,6 +1716,22 @@ extension App {
 		The JPEG XL copy of the icon, when available.
 		*/
 		let jpegXL: JPEGXLCopy?
+
+		/**
+		The published icon or the placeholder when the Markdown renders before the app loads.
+		*/
+		init(slug: ContentSlug, project: Project, iconCopies: [RoutePath: JPEGXLCopy]) {
+			let iconPath = App.iconPath(slug: slug)
+			let path = project.existingPublicFile(iconPath) == nil ? App.placeholderIconPath : iconPath
+			self.init(path: path, iconCopies: iconCopies)
+		}
+
+		/**
+		The icon at the path with its own copy, so the two are always of the same app.
+		*/
+		init(path: RoutePath, iconCopies: [RoutePath: JPEGXLCopy]) {
+			self.init(path: path, jpegXL: iconCopies[path])
+		}
 
 		init(path: RoutePath, jpegXL: JPEGXLCopy? = nil) {
 			self.path = path

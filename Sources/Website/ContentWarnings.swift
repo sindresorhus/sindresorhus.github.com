@@ -1731,6 +1731,8 @@ extension SiteContent {
 		// A word with a straight apostrophe, like “folder's”, but not in typographic quotes, which can be what a reader types, like “kim's” in a search field.
 		let straightApostrophe = /\p{L}+'\p{L}+/
 		let exampleAbbreviation = /(?i)\be\.g\./
+		// A quote in a quote, like “Edit “Photos”…”, whose inner quote is single, like “Edit ‘Photos’…”, so the reader sees where the name ends.
+		let nestedDoubleQuotes = /“[^”\n]*“/
 		let todoComment = /(?s)<!--\s*(TODO\b.*?)\s*-->/
 		let lineBreak = /(?i)^\s*<br\s*\/?>\s*$/
 		let rawLinkDestination = /\s(?:href|src)="([^"]*)"/
@@ -1740,7 +1742,8 @@ extension SiteContent {
 		let appPaths = Set(apps.map(\.path))
 		let rawHTMLMistakes = [
 			(/(?i)<script\b/, "The content has a raw `<script>`. Move the script into a component."),
-			(/(?i)<style\b/, "The content has a raw `<style>`. Move the look into a style of a component."),
+			// A drawing that only one page has can have a style that applies only to it.
+			(/(?i)<style\b(?!>@scope\b)/, "The content has a raw `<style>`. Move the look into a style of a component, or start it with `@scope` in a drawing that only this page has."),
 			(/\sstyle="/, "The content has a `style` attribute. Move the look into a style of a component."),
 			(/\sis:[a-z]/, "The content has an Astro attribute, like `is:inline`, which does nothing in the Swift build and publishes invalid HTML. Remove it."),
 		]
@@ -2060,6 +2063,10 @@ extension SiteContent {
 
 					if textNode.string.contains("...") {
 						warnings.append(text.warning(.threePeriods, at: textNode, "Write “…” in place of three periods, like the other text of the site."))
+					}
+
+					if textNode.string.contains(nestedDoubleQuotes) {
+						warnings.append(text.warning(.nestedDoubleQuotes, at: textNode, "Write a quote inside a quote with single quotes, like “Edit ‘Photos’…”, so the reader sees where the inner quote ends."))
 					}
 
 					if
@@ -2617,6 +2624,7 @@ extension Warning.Kind {
 	static let straightApostrophe = Self("Straight apostrophe")
 	static let exampleAbbreviation = Self("“e.g.” in the text")
 	static let threePeriods = Self("Three periods in place of “…”")
+	static let nestedDoubleQuotes = Self("Double quotes inside double quotes")
 	static let boldLabelColon = Self("Bold label that ends with a colon")
 	static let systemSettingsLinkMismatch = Self("System Settings path with two links")
 	static let unlinkedSystemSettingsPath = Self("System Settings path that is not a link")

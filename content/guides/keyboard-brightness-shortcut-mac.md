@@ -27,6 +27,6 @@ Each press changes the brightness by 10%. Turn on “Show visual indicator when 
 - **Keys:** If your MacBook has keyboard brightness keys, press them.
 - **Control Center:** Click Control Center in the menu bar, click “Edit Controls”, and add “Keyboard Brightness”. Then click it in Control Center, and drag the slider. You can also drag the control to the menu bar.
 - **System Settings:** Open “[System Settings › Keyboard](x-apple.systempreferences:com.apple.Keyboard-Settings.extension)”, and drag the “Keyboard brightness” slider.
-- **Automatic:** In the same settings, turn on “Adjust keyboard brightness in low light”, and macOS changes the backlight for you.
+- **Automatic:** In the same settings, turn on “Adjust keyboard brightness in low light”, and macOS changes the backlight for you. <source:https://support.apple.com/guide/mac-help/mchlp2265/mac>
 
-[Apple’s instructions.](https://support.apple.com/guide/mac-help/mchlp2265/mac) The keys and the slider are good for most people. Supercharge is for when you want your own keyboard shortcuts for the backlight.
+The keys and the slider are good for most people. Supercharge is for when you want your own keyboard shortcuts for the backlight.

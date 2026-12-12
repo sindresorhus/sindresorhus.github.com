@@ -38,7 +38,7 @@ struct ExternalDataDecodingTests {
 		#expect(day.description == "2025-12-31")
 		#expect(day.foundationDate.formatted(.iso8601) == "2025-12-31T00:00:00Z")
 		#expect(calendar.days.first?.weekday == .wednesday)
-		let year = ContributionYear(year: 2026, calendar: calendar, totals: .zero, until: try Date("2026-01-01T23:59:59Z", strategy: .iso8601))
+		let year = ContributionYear(year: 2026, calendar: calendar, totals: .zero, until: try Date("2026-01-02T23:59:59Z", strategy: .iso8601))
 		#expect(year.days.map(\.date.description) == ["2026-01-01"])
 	}
 

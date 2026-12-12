@@ -132,6 +132,10 @@ extension ProseStyles {
 		.inheritsFont()
 		// The line height of a title, like a heading of the prose, so the lines of a question that wraps stay together, not the line height of the text.
 		.lineHeight(1.3)
+		// A little more with key caps, which are as tall as the line, so the keys of two lines do not touch.
+		.hasDescendant("kbd") {
+			$0.lineHeight(1.4)
+		}
 		.inherits(.letterSpacing)
 		.inherits(.color)
 		// Balanced, so a question that wraps does not end with one word on its last line. The questions are short, and `pretty` in Chrome does not always prevent it.
@@ -169,6 +173,27 @@ extension ProseStyles {
 	static let collapsibleContentStyle = Style()
 		.padding(top: .rootEm(0.625), horizontal: .pageGutter, bottom: .rootEm(1.25))
 		.trimmingChildMargins()
+		// A list at the start or the end has no space above its first item or below its last item, as that space would collapse through the list and add to the padding, so the answer has the edges of an answer with text, like an alert with a list (``alertStyle``).
+		.children(":is(ul, ol):first-child") {
+			$0.children("li:first-child") {
+				$0.margin(.top, .zero)
+			}
+		}
+		.children(":is(ul, ol):last-child") {
+			$0.children("li:last-child") {
+				$0.margin(.bottom, .zero)
+			}
+		}
+		// An alert after the text or the steps has twice the space of a block on the page, to stand apart from the sections (``alertStyle``). The answer is already a box, so here it has the space of a block, like the other blocks of the answer, and does not leave a hole in the box.
+		.children(ProseStyles.alert.selector) {
+			$0.directlyAfter("p, ul, ol, :where(\(StepListStyles.root.selector))") {
+				$0
+					.margin(.top, .length(ProseStyles.blockSpacing))
+					.directlyBefore("p, ul, ol") {
+						$0.margin(.bottom, .length(ProseStyles.blockSpacing))
+					}
+			}
+		}
 		// The answer is already a box, so a code block, a table, or an alert in it stays inside its padding, and does not hang into the space at the sides of the text (``Style/widerThanProse()``), which here is the edge of the answer.
 		.children("\(CodeBlock.Styles.root.selector), \(ProseStyles.tableContainer.selector), \(ProseStyles.alert.selector)") {
 			$0.margin(.horizontal, .zero)
@@ -179,11 +204,10 @@ extension ProseStyles {
 		}
 
 	/**
-	The link to more questions below the questions, a row like a closed question, so the list ends with it. The arrow is the arrow icon of the site, with the line of the chevrons of the questions, and it ends where they end.
+	The link to more questions below the questions, a row like a closed question, so the list ends with it. It is in the stack of the questions, so it has their gap above it. The arrow is the arrow icon of the site, with the line of the chevrons of the questions, and it ends where they end.
 	*/
 	static let collapsibleMoreLinkStyle = collapsibleRow
 		.hstack(alignment: .center, justification: .spaceBetween)
-		.margin(.top, .length(collapsibleSectionSpacing))
 		.shadow(.edge(.separator))
 		.inFullWidthGroup {
 			$0.shadow(.horizontalEdges(.separator))

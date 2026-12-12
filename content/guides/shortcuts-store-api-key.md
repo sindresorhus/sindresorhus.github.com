@@ -2,6 +2,7 @@
 title: 'How to Store an API Key Safely in Shortcuts on iPhone and Mac'
 description: 'Keep an API key in the keychain, not in the text of a shortcut, with the free Actions app, so you can share the shortcut without the key.'
 publicationDate: 2026-11-23
+updateDate: 2026-12-20
 topic: 'shortcuts'
 apps: [
 	'actions'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	Save the key once with the “Keychain: Set” action of the free [Actions](/actions) app. Then get it in your shortcut with “Keychain: Get”, so the key is not in the shortcut. [Without an app](#without-an-app), keep the key in a text file, and read the file in the shortcut.
+	Save the key once with the “Keychain: Set” action of the free [Actions](/actions) app. Then get it in your shortcut with “Keychain: Get”, so the key is not in the shortcut. [Without an app](#without-an-app), on iOS 27 and macOS 27 or later, save the key with the “Store Content” action, and read it with “Get Stored Content”.
 }
 
 A key in a “Text” action is part of the shortcut. When you share the shortcut, the key goes with it.
@@ -34,6 +35,14 @@ A key in a “Text” action is part of the shortcut. When you share the shortcu
 
 ## Without an app
 
-Put the key in a text file, like in the Shortcuts folder of iCloud Drive. In the shortcut, read the file with the “Get File from Folder” action, and use the result where the key goes.
+On iOS 27, iPadOS 27, and macOS 27 or later, the Shortcuts app can store a value outside the actions of the shortcut: <source:https://support.apple.com/149045>
 
-When you share the shortcut, the key stays in the file. But the file is plain text, so all apps and people that can open the file can read the key. The keychain keeps it encrypted.
+@Steps {
+1. In the shortcut that uses the API, add the “Text” action with the key, and the “Store Content” action with a name, like `openai`.
+1. Run the shortcut once. Then remove the two actions, so the key is not in the shortcut.
+1. Add “Get Stored Content” with the same name, and use its result where the key goes.
+}
+
+When you share the shortcut, [other people do not get the stored value](https://www.macstories.net/stories/ios-and-ipados-27-review/12/). The release notes of Apple do not say if the value is encrypted, so for a key that costs you money when it leaks, the keychain is the better place.
+
+On an older version, you can keep the key in a text file in iCloud Drive, and read it with “Get File from Folder”. But all apps and people that can open the file can read the key.

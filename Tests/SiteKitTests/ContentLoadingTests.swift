@@ -707,6 +707,22 @@ struct ContentLoadingTests {
 		#expect(try JSONDecoder().decode(SOML.Date.self, from: encoded) == day)
 	}
 
+	@Test(arguments: [
+		("1582-10-04", "1582-10-15", 11),
+		("2024-02-28", "2024-03-01", 2),
+		("2025-12-01", "2026-01-01", 31),
+		("0001-01-01", "9999-12-31", 3_652_058),
+	])
+	func `calendar day offsets round trip in both directions`(first: String, last: String, days: Int) throws {
+		let start = try #require(SOML.Date(first))
+		let end = try #require(SOML.Date(last))
+		#expect(start.adding(days: days) == end)
+		#expect(end.adding(days: -days) == start)
+		#expect(end.days(since: start) == days)
+		#expect(start.days(since: end) == -days)
+		#expect(start.days(since: start) == 0)
+	}
+
 	@Test(arguments: ["0001-01-01", "1582-10-10", "1900-03-01", "2000-02-29", "9999-12-31"])
 	func `native dates bridge through UTC without a Gregorian cutover`(text: String) throws {
 		let day = try #require(SOML.Date(text))

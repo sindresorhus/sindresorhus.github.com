@@ -133,26 +133,6 @@ struct NowPage: DocumentPage {
 	}
 
 	/**
-	The contributions of each week of the last year as a sparkline, so this week can be seen next to the others.
-	*/
-	@ContentBuilder
-	private func weeklyContributions(_ counts: [Int]) -> some HTML {
-		if let sparkline = Sparkline(values: counts, label: "Lowest week: \(counts.min() ?? 0). Highest week: \(counts.max() ?? 0). Last 7 days: \(counts.last ?? 0).") {
-			figure {
-				// The caption says what the chart is, and the label what it shows.
-				sparkline
-
-				figcaption {
-					"Contributions a week in the last year"
-				}
-				.style(Styles.caption)
-			}
-			.vstack(spacing: .rootEm(0.75))
-			.style(Styles.card)
-		}
-	}
-
-	/**
 	The widths of the repo and the message of each placeholder commit, in `em` of the root. They are different, like real commits. `now.js` shows at most as many commits as there are placeholders (``ScriptData/commitCount``).
 	*/
 	private static let placeholderCommitWidths: [(repository: Double, message: Double)] = [(5.5, 24), (4, 17), (7, 21), (5, 12), (6, 19)]
@@ -239,7 +219,12 @@ struct NowPage: DocumentPage {
 		var date: DateText?
 
 		/**
-		The link of the row, its day, and its description below it.
+		A short text at the end of the row, like “started 13 years ago”.
+		*/
+		var note: String?
+
+		/**
+		The link of the row, its day, its description, and its note, each below the other.
 		*/
 		var body: some HTML {
 			a(.href(link.destination)) {
@@ -255,6 +240,13 @@ struct NowPage: DocumentPage {
 			if let description = link.description {
 				span {
 					description
+				}
+				.style(Styles.caption)
+			}
+
+			if let note {
+				span {
+					note
 				}
 				.style(Styles.caption)
 			}
@@ -364,24 +356,38 @@ struct NowPage: DocumentPage {
 			if !weekStats.isEmpty {
 				group("This Week in Open Source", isWide: true) {
 					StatCard(stats: weekStats)
-
-					if let counts = contributions?.weeklyCounts {
-						weeklyContributions(counts)
-					}
 				}
 			}
 
 			if let contributions {
 				group("Contributions", isWide: true) {
+					let weeklyCounts = contributions.weeklyCounts
+					let streak = contributions.currentStreak
+					// The chart includes partial weeks at either end, but only full weeks are comparable.
+					let fullWeekCounts = contributions.weeks.filter { $0.days.count == 7 }.map(\.contributionCount)
+					let currentCount = weeklyCounts.last ?? 0
+					let weeklyText = if
+						let minimum = fullWeekCounts.min(),
+						let maximum = fullWeekCounts.max()
+					{
+						"Contributions a week: \(minimum.formatted(.siteNumber)) in the quietest week, \(maximum.formatted(.siteNumber)) in the busiest week, and \(currentCount.formatted(.siteNumber)) in the latest week."
+					} else {
+						"\(currentCount.formatted(counting: "contribution")) in the latest week."
+					}
+
 					div {
-						ContributionHeatmap(calendar: contributions, scale: content.contributionScale)
+						// The line of the weeks is on top of the squares of the same weeks, so the months of the squares are its scale.
+						ContributionHeatmap(calendar: contributions, scale: content.contributionScale, weeklyLine: Sparkline(values: weeklyCounts, label: weeklyText))
 							// The padding of the card is the space above the heatmap.
 							.style {
 								$0.margin(.bottom, .rootEm(1.5))
 							}
 
+						// The heatmap and its line are hidden from screen readers.
+						VisuallyHidden(weeklyText)
+
 						p {
-							"\(contributions.totalCount.formatted(counting: "contribution")) on GitHub in the last year, and a streak of \(contributions.currentStreak.formatted(counting: "day"))."
+							"\(contributions.totalCount.formatted(counting: "contribution")) on GitHub in the last year\(streak > 0 ? ", and a streak of \(streak.formatted(counting: "day"))" : "")."
 
 							// The quilt is only built with a GitHub token.
 							if !content.contributionYears.isEmpty {
@@ -407,11 +413,11 @@ struct NowPage: DocumentPage {
 	@HTMLBuilder
 	private var apps: some HTML {
 		let updates = appUpdates
-		// The newest five-star reviews of all the apps.
-		let reviews = recentReviews
+		// Only the newest five-star review across all apps, so the column ends near the updates next to it.
+		let review = content.activeAppReviews.first
 		let updateDateFormat = dayFormat(for: updates.map(\.date))
 
-		if !updates.isEmpty || !reviews.isEmpty {
+		if !updates.isEmpty || review != nil {
 			groupedSection("Apps", id: ElementID("apps")) {
 				if !updates.isEmpty {
 					group("Latest Updates") {
@@ -445,16 +451,14 @@ struct NowPage: DocumentPage {
 					}
 				}
 
-				if !reviews.isEmpty {
+				if let review {
 					group("A Recent Review") {
-						for review in reviews {
-							QuoteFigure(kind: .review(review.review), app: review.app)
-						}
+						QuoteFigure(kind: .review(review.review), app: review.app)
 
 						// A caption, as the reviews are the point.
 						p {
-							// The stars of the reviews are decorative, as they are all five stars.
-							VisuallyHidden("All with five stars. ")
+							// The review card does not repeat the rating.
+							VisuallyHidden("Five stars. ")
 							"More on the "
 							a(.href(.reviews)) {
 								"Wall of Love"
@@ -601,7 +605,7 @@ struct NowPage: DocumentPage {
 		return footer {
 			if !anniversaries.isEmpty {
 				Section("On This Day", id: ElementID("on-this-day")) {
-					rows(anniversaries.map { CardRow(link: LabeledLink($0.title, destination: $0.destination, description: $0.description), app: $0.app) })
+					rows(anniversaries.map { CardRow(link: LabeledLink($0.title, destination: $0.destination, description: $0.summary), app: $0.app, note: $0.age) })
 				}
 			}
 
@@ -728,17 +732,28 @@ struct NowPage: DocumentPage {
 	}
 
 	/**
-	The five newest repos.
+	The five newest repos, with at most two of each organization, so a new organization with many repos, like `soml-lang`, does not fill the list. The repos of the account have no limit. The feed of the new repos has no limit for an organization.
 	*/
-	private var newProjects: ArraySlice<GitHubRepository> {
-		content.recentRepositories.prefix(5)
-	}
+	private var newProjects: [GitHubRepository] {
+		var projects = [GitHubRepository]()
 
-	/**
-	The newest five-star review of the apps. Only one, so the column of the reviews ends with the column of the updates next to it.
-	*/
-	private var recentReviews: [SiteContent.AppReview] {
-		Array(content.activeAppReviews.prefix(1))
+		for repository in content.recentRepositories {
+			let name = repository.nameWithOwner
+			if
+				!name.isOfAccount,
+				projects.count(where: { $0.nameWithOwner.hasSameOwner(as: name) }) >= 2
+			{
+				continue
+			}
+
+			projects.append(repository)
+
+			if projects.count == 5 {
+				break
+			}
+		}
+
+		return projects
 	}
 
 	/**
@@ -869,7 +884,11 @@ struct NowPage: DocumentPage {
 	private struct Anniversary {
 		let title: String
 		let destination: LinkDestination
-		let description: String
+
+		/**
+		How long ago it was, like “launched 7 years ago”.
+		*/
+		let age: String
 
 		/**
 		The year for ordering, like 2019.
@@ -880,10 +899,15 @@ struct NowPage: DocumentPage {
 		The app that launched, so the row shows its icon. A blog post has none.
 		*/
 		var app: App?
+
+		/**
+		What a repo is about, as its name alone often does not say it. An app and a blog post have none, as they have names that say enough.
+		*/
+		var summary: String?
 	}
 
 	/**
-	The apps that launched and the blog posts that were published on this day in earlier years (UTC), newest first. App updates are left out, as they are many and not of interest years later.
+	The apps that launched and the blog posts that were published on this day in earlier years (UTC), newest first, and then up to four of my repos that I started on this day, the most stars first. App updates are left out, as they are many and not of interest years later. Only the repos with at least 50 stars that are not archived or forks are in, so the projects are ones that people use.
 	*/
 	private var onThisDay: [Anniversary] {
 		let today = content.today
@@ -901,7 +925,7 @@ struct NowPage: DocumentPage {
 			.map { Anniversary(
 				title: $0.title,
 				destination: $0.url,
-				description: "launched \(yearsAgo($0.publicationDate))",
+				age: "launched \(yearsAgo($0.publicationDate))",
 				year: $0.publicationDate.year,
 				app: $0
 			) }
@@ -911,11 +935,32 @@ struct NowPage: DocumentPage {
 			.map { Anniversary(
 				title: $0.title,
 				destination: $0.url,
-				description: "posted \(yearsAgo($0.publicationDate))",
+				age: "posted \(yearsAgo($0.publicationDate))",
 				year: $0.publicationDate.year
 			) }
 
-		return (apps + posts).sorted(using: [KeyPathComparator(\.year, order: .reverse), KeyPathComparator(\.title, comparator: .localizedStandard)])
+		let repositories = (content.gitHubAccount?.repositories ?? [])
+			.filter {
+				!$0.isArchived
+					&& !$0.isFork
+					&& $0.stars >= 50
+					&& $0.nameWithOwner.isOfAccount
+					&& isAnniversary(SOML.Date($0.createdAt))
+			}
+			.sorted(using: KeyPathComparator(\.stars, order: .reverse))
+			.prefix(4)
+			.map { repository in
+				let date = SOML.Date(repository.createdAt)
+				return Anniversary(
+					title: repository.displayName,
+					destination: .url(repository.url),
+					age: "started \(yearsAgo(date))",
+					year: date.year,
+					summary: repository.summary
+				)
+			}
+
+		return (apps + posts).sorted(using: [KeyPathComparator(\.year, order: .reverse), KeyPathComparator(\.title, comparator: .localizedStandard)]) + repositories
 	}
 
 	/**
@@ -953,9 +998,7 @@ struct NowPage: DocumentPage {
 	private var yearAppStats: [Stat] {
 		let appCount = content.listedApps.count { $0.publicationDate.year == currentYear }
 		// The App Store only has the date of the current version, so this counts the apps with an update this year, not the updates. The apps that launched this year are new apps, not updated ones.
-		let updatedAppCount = content.activeApps.count { app in
-			app.publicationDate.year != currentYear && (content.listing(of: app).appStoreVersionDate.map(isThisYear) ?? false)
-		}
+		let updatedAppCount = content.updatedAppCountThisYear
 		let postCount = content.listedPosts.count { $0.publicationDate.year == currentYear }
 
 		return [
@@ -1007,7 +1050,7 @@ struct NowPage: DocumentPage {
 	*/
 	var lastChange: SOML.Date? {
 		let publicationDates = [content.newestApp?.publicationDate, latestBlogPost?.publicationDate].compactMap(\.self)
-		let dates = [page.lastCommitDate, content.recentActivity.blueskyPost?.date].compactMap(\.self) + appUpdates.map(\.date) + recentReviews.map(\.review.date) + latestReleases.map(\.date) + newProjects.map(\.createdAt)
+		let dates = [page.lastCommitDate, content.recentActivity.blueskyPost?.date, content.activeAppReviews.first?.review.date].compactMap(\.self) + appUpdates.map(\.date) + latestReleases.map(\.date) + newProjects.map(\.createdAt)
 		return (publicationDates + dates.map(SOML.Date.init)).max()
 	}
 
@@ -1239,11 +1282,12 @@ struct NowPage: DocumentPage {
 					.border(.top, .separator)
 					.textAlign(.center)
 					.secondaryText()
-			// Less important text, like the description of a row.
+			// Less important text, like the description of a row. Balanced, so the last word of a caption, like “Career Quilt”, is not alone on its line in a small card.
 			case .caption:
 				Style()
 					.margin(.zero)
 					.secondaryText()
+					.textWrap(.balance)
 			case .post:
 				Style()
 					.vstack(spacing: .rootEm(0.75))
@@ -1307,39 +1351,33 @@ private struct CommitHours: HTML {
 			let busiestHour = counts.firstIndex(of: highest),
 			let quietestHour = counts.firstIndex(of: lowest)
 		{
-			// A bar from the bottom for each hour, with space between the bars.
-			let bars = counts.enumerated().map { hour, count in
-				"M\(Double(hour) + 0.15) \(highest)v-\(count)h0.7v\(count)Z"
-			}
-
 			let label = "Busiest hour: \(Self.hourText(busiestHour)), on \(highest.formatted(counting: "day")). Quietest hour: \(Self.hourText(quietestHour)), on \(lowest.formatted(counting: "day"))."
 			let oldestDay = oldest.day.foundationDate
 
 			figure {
-				// The scale of the drawing is not uniform, so it fills any width.
+				// A bar from the bottom for each hour, from the left edge of the text of the card to the right edge, with space only between the bars, and the round corners and the thin line for no commits of the bars of the career quilt, so the two bar charts of the site look related.
 				div {
-					SVG.svg(
-						.xmlns(),
-						.viewBox(
-							0,
-							0,
-							24,
-							.init(highest)
-						),
-						SVGAttribute(name: "preserveAspectRatio", value: "none")
-					) {
-						SVG.path(.fill("currentColor"), .d(bars.joined()))
+					for count in counts {
+						span {}
+							.style {
+								$0.frame(height: .rootEm(Self.chartHeight * Double(count) / Double(highest)))
+							}
 					}
-					.accessibleImage(label)
 				}
+				.accessibilityLabel(label, role: .image)
 				.style {
-					// The color of the sparkline of the weeks.
+					// The color of the line of the weeks.
 					$0
+						.grid(columns: 24)
+						.alignItems(.end)
+						.gap(.pixels(4))
+						.frame(height: .rootEm(Self.chartHeight))
 						.color(.accentMark)
-						.children("svg") {
+						.children("span") {
 							$0
-								.display(.block)
-								.frame(width: .percent(100), height: .rootEm(4))
+								.frame(minHeight: .pixels(2))
+								.cornerRadius(.pixels(3))
+								.background(.currentColor)
 						}
 				}
 
@@ -1352,9 +1390,11 @@ private struct CommitHours: HTML {
 					}
 				}
 				.accessibilityHidden()
+				// The same space between the columns as between the bars, so each hour starts at its bar.
 				.style {
 					$0
 						.grid(columns: 4)
+						.gap(.pixels(4))
 						.secondaryText(.extraSmall)
 						.monospacedDigit()
 				}
@@ -1368,6 +1408,11 @@ private struct CommitHours: HTML {
 			.style(NowPage.Styles.card)
 		}
 	}
+
+	/**
+	The height of the bar of the busiest hour, in `em` of the root.
+	*/
+	private static let chartHeight = 4.0
 
 	/**
 	The hour in the 24-hour format, like “15:00”, like the time in the chip at the top (``AwakeStatus``).

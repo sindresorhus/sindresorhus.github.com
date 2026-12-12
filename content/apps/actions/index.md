@@ -82,7 +82,7 @@ If you have any questions about how to use the different actions or for what, tr
 
 On macOS, also check out [Shortcutie](/shortcutie) for advanced actions and [Short Run](/short-run) for running shortcuts from the menu bar.
 
-#### Included actions
+## Included Actions {#included-actions}
 
 - Add to List
 - Apply Capture Date
@@ -114,7 +114,7 @@ On macOS, also check out [Shortcutie](/shortcutie) for advanced actions and [Sho
 - Convert Number Base
 	:: Convert between binary, octal, decimal, and hexadecimal.
 - Convert Reference Timestamp to Date
-- Convert Text File Encoding
+- Convert Text File Encoding <guide:convert-text-file-to-utf-8-mac>
 	:: Convert text files between character encodings (UTF-8, Shift-JIS, Windows-1252, etc.) with automatic source detection.
 - Convert Unix Timestamp to Date
 - Counter
@@ -126,7 +126,7 @@ On macOS, also check out [Shortcutie](/shortcutie) for advanced actions and [Sho
 - Create Temporary Folder
 	:: Creates a unique temporary folder.
 - Create URL
-- Create URL Shortcut File
+- Create URL Shortcut File <guide:create-website-shortcut-on-desktop-mac>
 	:: Create [`.url` or `.webloc`](https://en.wikipedia.org/wiki/Shortcut_(computing)) files that open websites when double-clicked. Primarily for macOS.
 - Delete Empty Contacts
 	:: Deletes contacts that have no name, phone number, email, or any other data.
@@ -250,10 +250,10 @@ On macOS, also check out [Shortcutie](/shortcutie) for advanced actions and [Sho
 - Get/Set Default Printer ^[macOS only](platform: "macOS")
 - Get/Set File Extension Visibility ^[macOS only](platform: "macOS")
 	:: Check and control whether file extensions are shown in Finder for specific files. Only works if the “Show all filename extensions” Finder setting is disabled.
-- Get/Set File Icon ^[macOS only](platform: "macOS")
+- Get/Set File Icon ^[macOS only](platform: "macOS") <guide:change-folder-icon-mac>
 	:: Get the icon of files and folders or set custom icons for them.
 - Get/Set File Tags
-- Get/Set Image/Video Capture Date
+- Get/Set Image/Video Capture Date <guide:change-date-of-multiple-photos-iphone>
 - Get/Set Image/Video Location <guide:photo-gps-coordinates-iphone>
 - Get/Set Uniform Type Identifier
 - Global Variable
@@ -324,10 +324,10 @@ On macOS, also check out [Shortcutie](/shortcutie) for advanced actions and [Sho
 - Read/Write NFC Tag ^[iOS only](platform: "iOS")
 	:: Read the identifier and content of an NFC tag, or write text or a URL to it.
 - Remove Dictionary Values
-- Remove Duplicate Lines
+- Remove Duplicate Lines <guide:remove-duplicate-lines-mac>
 - Remove Duplicates from List
 - Remove Emojis
-- Remove Empty Lines
+- Remove Empty Lines <guide:remove-empty-lines-mac>
 - Remove from List
 - Remove Non-Printable Characters
 - Reverse Lines
@@ -396,7 +396,7 @@ On macOS, also check out [Shortcutie](/shortcutie) for advanced actions and [Sho
 - Wait Milliseconds
 - Write or Edit Text
 
-#### Want more shortcut actions? {#more-actions}
+### Want more shortcut actions? {#more-actions}
 
 - [Short Run](/short-run)
 	:: Run shortcuts from the menu bar or silently in the background via URL scheme
@@ -507,7 +507,7 @@ iOS does not have a way to prevent individual apps from being offloaded (even th
 ### How can the Action button do different things depending on how I hold the iPhone? {#action-button}
 <!-- @faq.keywords orientation tilt landscape portrait sideways -->
 
-Make a shortcut with an “If” block that checks the result of the “Is Device Orientation” action, and choose the shortcut for the Action button in the Settings app. For example, the button can open the camera when you hold the iPhone sideways, and record a voice memo when you hold it upright.
+Make a shortcut with an “If” block that checks the result of the “Is Device Orientation” action, and choose the shortcut for the Action button in the Settings app. For example, the button can open the camera when you hold the iPhone sideways, and record a voice memo when you hold it upright. <guide:action-button-multiple-actions-iphone>
 
 ### Can the “Show Notification” action send critical alerts? {#can-the-show-notification-action-send-critical-alerts}
 

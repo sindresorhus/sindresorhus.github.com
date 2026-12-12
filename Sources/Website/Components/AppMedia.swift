@@ -138,7 +138,7 @@ struct AppMedia: ScriptedElement {
 		case dot
 
 		/**
-		An icon in a dark circle in the middle of a video, like the play icon over a paused video. The video gets the click.
+		An icon in a dark circle in the middle of a video, like the play icon over a paused video. The video gets the click. It is smaller on phones, so it does not cover much of the app that the small video shows.
 
 		- Parameter shapes: The white shapes of the icon, as SVG in a 64×64 box.
 		*/
@@ -148,7 +148,10 @@ struct AppMedia: ScriptedElement {
 				.position(.absolute)
 				.top(.percent(50))
 				.leading(.percent(50))
-				.frame(size: .rootEm(4))
+				.frame(size: .rootEm(2.75))
+				.from(.tablet) {
+					$0.frame(size: .rootEm(4))
+				}
 				.offset(x: .percent(-50), y: .percent(-50))
 				.backgroundImage(CSSImage.url(svg: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='32' fill='rgb(0 0 0 / 50%)'/>\(shapes)</svg>"))
 				.allowsHitTesting(false)
@@ -230,9 +233,10 @@ struct AppMedia: ScriptedElement {
 						$0.frame(maxWidth: .length(AppMedia.maximumWidth.value))
 					}
 			case .control:
+				// On the middle of the item, which is half a rem above the middle of the carousel, as the carousel has the padding of the scroller above the item and the taller row of the dots below it.
 				Style()
 					.position(.absolute)
-					.top(.percent(50))
+					.top(.length(.percent(50) - .rootEm(0.5)))
 					.zIndex(10)
 					.hstack(alignment: .center, justification: .center)
 					.frame(size: .rootEm(3))
@@ -260,18 +264,18 @@ struct AppMedia: ScriptedElement {
 							}
 					}
 					.hidden(below: .tablet)
-			// From desktops, the page has space at the sides of the carousel, so the arrows are beside the item and do not cover it.
+			// From desktops, the page has space at the sides of the carousel, so the arrows are beside the item and do not cover it, and stay inside the column of the page.
 			case .previous:
 				Style()
 					.leading(.rootEm(2))
 					.from(.desktop) {
-						$0.leading(.rootEm(-3))
+						$0.leading(.rootEm(-2.5))
 					}
 			case .next:
 				Style()
 					.trailing(.rootEm(2))
 					.from(.desktop) {
-						$0.trailing(.rootEm(-3))
+						$0.trailing(.rootEm(-2.5))
 					}
 			case .dots:
 				// Above the padding of the scroller, which makes room for the shadows of the items and would otherwise take the clicks in Safari.

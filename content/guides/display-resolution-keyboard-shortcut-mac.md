@@ -31,7 +31,7 @@ To read the resolution in a shortcut, use the “Get Display Resolution” actio
 @Steps {
 1. Open “[System Settings › Displays](x-apple.systempreferences:com.apple.Displays-Settings.extension)”.
 1. If you have more than one display, select the display.
-1. Select a resolution. To see the resolutions as a list, ++Control++-click the thumbnails, and choose “Show List”.
+1. Select a resolution. To see the resolutions as a list, ++Control++-click the thumbnails, and choose “Show List”. <source:https://support.apple.com/guide/mac-help/mchl86d72b76/mac>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/mac-help/mchl86d72b76/mac) This is good when you change the resolution now and then. A keyboard shortcut is for when you switch often, like for a presentation or a screen recording.
+This is good when you change the resolution now and then. A keyboard shortcut is for when you switch often, like for a presentation or a screen recording.

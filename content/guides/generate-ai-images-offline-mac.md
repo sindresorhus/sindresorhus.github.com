@@ -1,7 +1,8 @@
 ---
 title: 'How to Generate AI Images Offline on Mac'
-description: 'Make images from a text prompt on your Mac, without the internet, with the free Imago app and the FLUX.2 model. Image Playground uses servers too.'
+description: 'Make images from a text prompt on your Mac, without the internet, with the free Imago app and the FLUX.2 model. Image Playground relies on Apple servers.'
 publicationDate: 2026-10-31
+updateDate: 2026-12-20
 topic: 'text-and-images'
 apps: [
 	'imago'
@@ -13,7 +14,7 @@ screenshot: {
 ---
 
 @QuickAnswer {
-	Download the AI model once in [Imago](/imago). Then type a description of the image, and press ++Return++. The images are made on your Mac, also without the internet. Image Playground, the built-in app, also uses Apple servers.
+	Download the AI model once in [Imago](/imago). Then type a description of the image, and press ++Return++. The images are made on your Mac, also without the internet. [Without an app](#without-an-app), Image Playground of macOS makes images too, but it relies on Apple servers and has a daily limit.
 }
 
 ## With Imago
@@ -36,6 +37,8 @@ After the download, Imago makes images without the internet. The prompts and the
 
 ## Without an app
 
-The Image Playground app of macOS makes images from a description, in square, portrait, or landscape sizes. Choose a style, or choose “Any Style” and write the style in the description, like “a realistic image of a stork”. It can also make images of people from your photo library. It needs a Mac with Apple Intelligence. Apple says that Image Playground uses server models with a daily limit, and the ChatGPT styles send your description to ChatGPT. So it is not for images that must be made offline. [How to use Image Playground.](https://support.apple.com/guide/mac-help/create-original-images-with-image-playground-mchld5412d00/mac)
+The Image Playground app of macOS makes images from a description, in square, portrait, or landscape sizes. Choose a style, or choose “Any Style” and write the style in the description, like “a realistic image of a stork”. It can also make images of people from your photo library. It needs a Mac with Apple Intelligence. <source:https://support.apple.com/guide/mac-help/create-original-images-with-image-playground-mchld5412d00/mac>
+
+Apple says that Image Playground relies on server models and has a daily limit, which is higher with some iCloud+ plans. <source:https://support.apple.com/127901> The ChatGPT styles send your description to ChatGPT. So it is not for images that must be made offline.
 
 Image Playground is good for quick images, when your Mac is online. Imago is for images that must be made on your Mac, also without the internet.

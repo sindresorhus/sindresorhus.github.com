@@ -1,5 +1,6 @@
 // Microsoft NetMeeting 2.1 on the desktop of the 1999 page, for a video call with Mormor in Ålesund, who just got a computer. The directory server is busy, she ignores the first call, her video is 160 × 120 at 2 frames per second, her sound comes seconds late, she types with caps lock and one finger, draws a cat that looks like a potato, sends a photo that takes forever, clicks everything on the shared desktop, cannot find Hang Up, and Mamma picks up the phone. Everything waits while the window is closed, off the screen, or the tab is hidden. Nothing makes a sound until the visitor presses Sound.
-import GeoCitiesElement, {randomItem, randomInteger, clamp, playTone} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, randomInteger, clamp, playTone, playNoise} from '/scripts/geocities-element.js';
+import {fillEllipse} from '/scripts/geocities-canvas.js';
 
 // Each call has a number, and a wait of a call that ended throws this, so the rest of what Mormor was doing stops.
 class Cancelled extends Error {}
@@ -65,13 +66,6 @@ const qualities = {
 	3: {fps: 1, block: 2, name: 'Better quality: 1 frame a second, in small blocks.'},
 };
 
-const ellipse = (context, x, y, radiusX, radiusY, color, rotation = 0) => {
-	context.fillStyle = color;
-	context.beginPath();
-	context.ellipse(x, y, radiusX, radiusY, rotation, 0, Math.PI * 2);
-	context.fill();
-};
-
 // The living room of Mormor: flowered wallpaper, a painting of a fjord, and a window with rain, as it always rains in Ålesund.
 const drawLivingRoom = (context, frame) => {
 	context.fillStyle = '#d9c9a3';
@@ -130,7 +124,7 @@ const drawMormor = (context, {x, y, scale, eyes = 'open', mouth = 'smile', tilt 
 	context.translate(x, y);
 	context.rotate(tilt);
 	context.scale(scale, scale);
-	ellipse(context, 0, 78, 62, 42, '#b02a2a');
+	fillEllipse(context, '#b02a2a', 0, 78, 62, 42);
 	context.fillStyle = '#f4e6d0';
 
 	for (let row = 0; row < 3; row++) {
@@ -141,20 +135,20 @@ const drawMormor = (context, {x, y, scale, eyes = 'open', mouth = 'smile', tilt 
 
 	context.fillStyle = '#e8b896';
 	context.fillRect(-9, 24, 18, 16);
-	ellipse(context, 0, 40, 14, 5, '#f8f8f8');
+	fillEllipse(context, '#f8f8f8', 0, 40, 14, 5);
 
 	for (const [curlX, curlY, radius] of [[-26, -8, 15], [26, -8, 15], [0, -34, 24], [-18, -28, 16], [18, -28, 16], [0, -54, 12], [-29, 8, 9], [29, 8, 9]]) {
-		ellipse(context, curlX, curlY, radius, radius, '#cbcbcb');
+		fillEllipse(context, '#cbcbcb', curlX, curlY, radius, radius);
 	}
 
-	ellipse(context, 0, 0, 25, 31, '#f2c9a6');
+	fillEllipse(context, '#f2c9a6', 0, 0, 25, 31);
 
 	for (const curlX of [-16, -6, 5, 15]) {
-		ellipse(context, curlX, -27, 8, 6, '#dadada');
+		fillEllipse(context, '#dadada', curlX, -27, 8, 6);
 	}
 
-	ellipse(context, -14, 9, 6, 4, 'rgba(230, 110, 110, 0.5)');
-	ellipse(context, 14, 9, 6, 4, 'rgba(230, 110, 110, 0.5)');
+	fillEllipse(context, 'rgba(230, 110, 110, 0.5)', -14, 9, 6, 4);
+	fillEllipse(context, 'rgba(230, 110, 110, 0.5)', 14, 9, 6, 4);
 	context.strokeStyle = '#3a2a1a';
 	context.fillStyle = '#3a2a1a';
 	context.lineWidth = 1.5;
@@ -168,7 +162,7 @@ const drawMormor = (context, {x, y, scale, eyes = 'open', mouth = 'smile', tilt 
 		} else if (eyes === 'half') {
 			context.fillRect(eyeX - 4, -3, 8, 2);
 		} else {
-			ellipse(context, eyeX, eyes === 'down' ? -1 : -3, 2.4, 2.4, '#2a3a5a');
+			fillEllipse(context, '#2a3a5a', eyeX, eyes === 'down' ? -1 : -3, 2.4, 2.4);
 		}
 	}
 
@@ -203,9 +197,9 @@ const drawMormor = (context, {x, y, scale, eyes = 'open', mouth = 'smile', tilt 
 	context.lineWidth = 1.8;
 
 	if (mouth === 'open' || mouth === 'wide') {
-		ellipse(context, 0, 17, mouth === 'wide' ? 8 : 6, mouth === 'wide' ? 7 : 4, '#5a1a1a');
+		fillEllipse(context, '#5a1a1a', 0, 17, mouth === 'wide' ? 8 : 6, mouth === 'wide' ? 7 : 4);
 	} else if (mouth === 'o') {
-		ellipse(context, 0, 17, 3, 3.5, '#5a1a1a');
+		fillEllipse(context, '#5a1a1a', 0, 17, 3, 3.5);
 	} else {
 		context.beginPath();
 		context.arc(0, 12, 8, 0.2 * Math.PI, 0.8 * Math.PI);
@@ -215,7 +209,7 @@ const drawMormor = (context, {x, y, scale, eyes = 'open', mouth = 'smile', tilt 
 	context.fillStyle = '#f8f8f0';
 
 	for (let bead = -5; bead <= 5; bead++) {
-		ellipse(context, bead * 4, 44 + (Math.abs(bead) * 0.6), 1.6, 1.6, '#f8f8f0');
+		fillEllipse(context, '#f8f8f0', bead * 4, 44 + (Math.abs(bead) * 0.6), 1.6, 1.6);
 	}
 
 	context.restore();
@@ -236,7 +230,7 @@ const drawCat = (context, x, y, scale) => {
 		context.fill();
 	}
 
-	ellipse(context, 0, 0, 45, 38, '#e08a2a');
+	fillEllipse(context, '#e08a2a', 0, 0, 45, 38);
 	context.fillStyle = '#b8601a';
 
 	for (const stripeX of [-12, 0, 12]) {
@@ -244,8 +238,8 @@ const drawCat = (context, x, y, scale) => {
 	}
 
 	for (const side of [-1, 1]) {
-		ellipse(context, side * 16, -6, 9, 7, '#9acd32');
-		ellipse(context, side * 16, -6, 2, 6, '#000000');
+		fillEllipse(context, '#9acd32', side * 16, -6, 9, 7);
+		fillEllipse(context, '#000000', side * 16, -6, 2, 6);
 	}
 
 	context.fillStyle = '#ff9aa8';
@@ -273,10 +267,10 @@ const drawCat = (context, x, y, scale) => {
 const drawWaffle = (context, x, y) => {
 	for (let index = 0; index < 5; index++) {
 		const angle = (index / 5) * Math.PI * 2 - (Math.PI / 2);
-		ellipse(context, x + (Math.cos(angle) * 18), y + (Math.sin(angle) * 18), 16, 14, '#d9a441', angle);
+		fillEllipse(context, '#d9a441', x + (Math.cos(angle) * 18), y + (Math.sin(angle) * 18), 16, 14, angle);
 	}
 
-	ellipse(context, x, y, 16, 16, '#d9a441');
+	fillEllipse(context, '#d9a441', x, y, 16, 16);
 	context.strokeStyle = '#a8742a';
 	context.lineWidth = 1;
 	context.beginPath();
@@ -311,11 +305,11 @@ const drawCeiling = context => {
 	context.moveTo(96, 0);
 	context.lineTo(96, 22);
 	context.stroke();
-	ellipse(context, 96, 30, 22, 10, '#f6efb8');
-	ellipse(context, 96, 34, 14, 4, '#fffbe0');
-	ellipse(context, 74, 134, 50, 30, '#f2c9a6');
-	ellipse(context, 66, 112, 4, 2.5, '#6a3a2a');
-	ellipse(context, 82, 112, 4, 2.5, '#6a3a2a');
+	fillEllipse(context, '#f6efb8', 96, 30, 22, 10);
+	fillEllipse(context, '#fffbe0', 96, 34, 14, 4);
+	fillEllipse(context, '#f2c9a6', 74, 134, 50, 30);
+	fillEllipse(context, '#6a3a2a', 66, 112, 4, 2.5);
+	fillEllipse(context, '#6a3a2a', 82, 112, 4, 2.5);
 	context.strokeStyle = '#5a3a1a';
 	context.lineWidth = 3;
 	context.beginPath();
@@ -357,8 +351,8 @@ const scenes = {
 		label: 'a big pink finger over the camera',
 		draw(context, look, frame) {
 			scenes.normal.draw(context, look, frame);
-			ellipse(context, 30, 72, 46, 74, 'rgba(232, 160, 150, 0.95)', 0.3);
-			ellipse(context, 46, 18, 14, 18, 'rgba(250, 210, 205, 0.95)', 0.3);
+			fillEllipse(context, 'rgba(232, 160, 150, 0.95)', 30, 72, 46, 74, 0.3);
+			fillEllipse(context, 'rgba(250, 210, 205, 0.95)', 46, 18, 14, 18, 0.3);
 		},
 	},
 	upside: {
@@ -440,13 +434,13 @@ const drawSindre = (context, isTalking) => {
 	context.font = '24px sans-serif';
 	context.textAlign = 'center';
 	context.fillText('🦄', 126, 38);
-	ellipse(context, 72, 132, 52, 36, '#cc1f1f');
+	fillEllipse(context, '#cc1f1f', 72, 132, 52, 36);
 	context.fillStyle = '#ffffff';
 	context.font = 'bold 12px sans-serif';
 	context.fillText('B', 72, 116);
 	context.fillStyle = '#f0c8a8';
 	context.fillRect(64, 84, 16, 14);
-	ellipse(context, 72, 62, 24, 28, '#f6d2b4');
+	fillEllipse(context, '#f6d2b4', 72, 62, 24, 28);
 	context.fillStyle = '#f2d24a';
 	context.beginPath();
 	context.moveTo(46, 54);
@@ -458,8 +452,8 @@ const drawSindre = (context, isTalking) => {
 	context.lineTo(98, 54);
 	context.quadraticCurveTo(72, 40, 46, 54);
 	context.fill();
-	ellipse(context, 63, 60, 2.5, 2.5, '#2a5ab0');
-	ellipse(context, 81, 60, 2.5, 2.5, '#2a5ab0');
+	fillEllipse(context, '#2a5ab0', 63, 60, 2.5, 2.5);
+	fillEllipse(context, '#2a5ab0', 81, 60, 2.5, 2.5);
 	context.fillStyle = '#c87a5a';
 
 	for (const [freckleX, freckleY] of [[60, 68], [64, 70], [80, 68], [84, 70]]) {
@@ -467,7 +461,7 @@ const drawSindre = (context, isTalking) => {
 	}
 
 	if (isTalking && Math.random() < 0.7) {
-		ellipse(context, 72, 78, 5, 4, '#6a1a1a');
+		fillEllipse(context, '#6a1a1a', 72, 78, 5, 4);
 	} else {
 		context.strokeStyle = '#6a1a1a';
 		context.lineWidth = 1.5;
@@ -482,13 +476,13 @@ const drawSindre = (context, isTalking) => {
 	context.beginPath();
 	context.arc(72, 58, 28, Math.PI, 0);
 	context.stroke();
-	ellipse(context, 44, 62, 5, 8, '#303030');
+	fillEllipse(context, '#303030', 44, 62, 5, 8);
 	context.lineWidth = 2;
 	context.beginPath();
 	context.moveTo(44, 68);
 	context.quadraticCurveTo(48, 82, 62, 80);
 	context.stroke();
-	ellipse(context, 63, 80, 3, 3, '#303030');
+	fillEllipse(context, '#303030', 63, 80, 3, 3);
 };
 
 // The photo of Pusen that Mormor sends: asleep on the sofa, with her thumb over a corner.
@@ -498,8 +492,8 @@ const drawPhoto = canvas => {
 	context.fillRect(0, 0, 80, 60);
 	context.fillStyle = '#3f6a4a';
 	context.fillRect(0, 34, 80, 26);
-	ellipse(context, 38, 38, 24, 13, '#e08a2a');
-	ellipse(context, 18, 30, 10, 9, '#e08a2a');
+	fillEllipse(context, '#e08a2a', 38, 38, 24, 13);
+	fillEllipse(context, '#e08a2a', 18, 30, 10, 9);
 	context.fillStyle = '#e08a2a';
 	context.beginPath();
 	context.moveTo(11, 24);
@@ -522,7 +516,7 @@ const drawPhoto = canvas => {
 	context.moveTo(20, 30);
 	context.lineTo(23, 30);
 	context.stroke();
-	ellipse(context, 74, 6, 18, 16, 'rgba(240, 170, 160, 0.9)');
+	fillEllipse(context, 'rgba(240, 170, 160, 0.9)', 74, 6, 18, 16);
 	context.fillStyle = '#ff9a2a';
 	context.font = 'bold 6px monospace';
 	context.textAlign = 'right';
@@ -745,9 +739,6 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 	#meterTimer;
 	#clockTimer;
 
-	// The things of a call wait while NetMeeting is out of sight, so Mormor does not talk, type, and draw to nobody.
-	#resumeWaiters = [];
-
 	#call = {
 		token: 0,
 		state: 'idle',
@@ -817,7 +808,6 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 		isLoggedOn: false,
 		attempts: 0,
 		selected: 'mormor',
-		isDialingStranger: false,
 	};
 
 	// The directory server of Microsoft was always busy in the evening. ils.microsoft.com lets the visitor in on the second try, and the others never do.
@@ -1134,7 +1124,7 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 
 			this.#endCall('you');
 			this.say('You hung up on Mormor.');
-			await this.#wait(6000);
+			await this.waitUntilVisible(6000);
 			this.#incoming('hungup');
 		});
 
@@ -1414,6 +1404,7 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 		this.#drawLocal();
 	}
 
+	// The things of a call wait while NetMeeting is out of sight, so Mormor does not talk, type, and draw to nobody.
 	// The directory logs on when NetMeeting opens the first time, and everything waits while it is closed, off the screen, or the tab is hidden.
 	visibilityChanged(isVisible) {
 		this.#updateCallTimers();
@@ -1432,10 +1423,6 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 		if (!this.#hasOpened) {
 			this.#hasOpened = true;
 			this.#logOn();
-		}
-
-		for (const resolve of this.#resumeWaiters.splice(0)) {
-			resolve();
 		}
 	}
 
@@ -1487,18 +1474,8 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 		return super.focusReplacement(control);
 	}
 
-	async #wait(milliseconds) {
-		await this.wait(milliseconds);
-
-		while (!this.isVisible) {
-			await new Promise(resolve => {
-				this.#resumeWaiters.push(resolve);
-			});
-		}
-	}
-
 	async #during(token, milliseconds) {
-		await this.#wait(milliseconds);
+		await this.waitUntilVisible(milliseconds);
 
 		if (token !== this.#call.token) {
 			throw new Cancelled();
@@ -1524,31 +1501,10 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 	}
 
 	// A burst of noise, for the scream of the modem.
-	#noise(start, duration, {volume = 0.1, frequency = 1000, q = 0.7} = {}) {
-		if (!this.#isSoundOn()) {
-			return;
+	#noise(start, duration, options) {
+		if (this.#isSoundOn()) {
+			playNoise(this.sound(), start, duration, options);
 		}
-
-		const {context, output} = this.sound();
-		const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
-		const samples = buffer.getChannelData(0);
-
-		for (let index = 0; index < samples.length; index++) {
-			samples[index] = (Math.random() * 2) - 1;
-		}
-
-		const source = context.createBufferSource();
-		const filter = context.createBiquadFilter();
-		const gain = context.createGain();
-		const time = context.currentTime + start;
-		source.buffer = buffer;
-		filter.type = 'bandpass';
-		filter.frequency.value = frequency;
-		filter.Q.value = q;
-		gain.gain.setValueAtTime(volume, time);
-		gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
-		source.connect(filter).connect(gain).connect(output);
-		source.start(time);
 	}
 
 	#stopSpeaking() {
@@ -1668,7 +1624,7 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 		this.#directory.isLoggedOn = false;
 		this.#renderDirectory();
 		this.say(`Logging on to ${server}…`);
-		await this.#wait(1000);
+		await this.waitUntilVisible(1000);
 
 		if (run !== this.#logOnRun) {
 			return;
@@ -1697,7 +1653,7 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 	}
 
 	async #callStranger(id) {
-		if (this.#directory.isDialingStranger) {
+		if (this.#call.state === 'dialingStranger') {
 			return;
 		}
 
@@ -1706,13 +1662,13 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 			return;
 		}
 
-		this.#directory.isDialingStranger = true;
+		this.#call.state = 'dialingStranger';
 		const person = people.find(candidate => candidate.id === id);
 		this.#sounds.ring();
 		this.say(`Calling ${person.name}…`);
-		await this.#wait(id === 'me' ? 300 : 2500);
+		await this.waitUntilVisible(id === 'me' ? 300 : 2500);
 		await this.ask({icon: id === 'me' ? '🤔' : '📞', text: strangerAnswers[id], opener: this.parts.call});
-		this.#directory.isDialingStranger = false;
+		this.#call.state = 'idle';
 
 		if (id !== 'me') {
 			this.#addHistory(person.name, id === 'raven' || id === 'test' ? 'Did not accept the call' : (id === 'zorg' ? 'In another call' : 'Hung up on you'));
@@ -2050,7 +2006,7 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 			this.parts.callInfo.textContent = 'Not in a call';
 			this.#addHistory('Mormor', 'Did not accept the call');
 			await this.ask({icon: '📞', text: 'Mormor did not accept your call.', opener: this.parts.call});
-			await this.#wait(1500);
+			await this.waitUntilVisible(1500);
 			this.#incoming('ignored');
 		})());
 	}
@@ -2103,7 +2059,7 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 
 		if (attempt < 3) {
 			this.say('You ignored Mormor. She will try again.');
-			await this.#wait(7000);
+			await this.waitUntilVisible(7000);
 			this.#incoming(reason, attempt + 1);
 		} else {
 			this.say('Mormor gave up, and called Mamma on the real telephone instead.');
@@ -2240,7 +2196,7 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 
 		this.#sounds.dial();
 		this.say('Mamma: “OK, ten more minutes. Then I need the phone.” Dialing again…');
-		await this.#wait(4000);
+		await this.waitUntilVisible(4000);
 		this.#incoming('mamma');
 	}
 
@@ -2737,9 +2693,9 @@ class GeoCitiesWindowsNetMeeting extends GeoCitiesElement {
 		if (direction === 'out') {
 			this.#photoContext.fillStyle = '#87ceeb';
 			this.#photoContext.fillRect(0, 0, 80, 60);
-			ellipse(this.#photoContext, 40, 38, 22, 14, '#8a8a8a');
-			ellipse(this.#photoContext, 34, 34, 2, 2, '#000000');
-			ellipse(this.#photoContext, 46, 34, 2, 2, '#000000');
+			fillEllipse(this.#photoContext, '#8a8a8a', 40, 38, 22, 14);
+			fillEllipse(this.#photoContext, '#000000', 34, 34, 2, 2);
+			fillEllipse(this.#photoContext, '#000000', 46, 34, 2, 2);
 		}
 
 		this.say(`${this.parts.transferName.textContent}, ${file.size} KB over the modem.`);

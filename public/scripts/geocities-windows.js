@@ -792,7 +792,7 @@ iconList.addEventListener('keydown', event => {
 	const item = event.target.closest('li');
 
 	// Ctrl+Alt+Del is for Close Program, not for deleting the icon.
-	if (!item || event.ctrlKey || event.altKey || event.metaKey) {
+	if (!item || hasModifier(event)) {
 		return;
 	}
 
@@ -949,9 +949,11 @@ const calcFlip = document.querySelector('#geocities-win-calc-flip');
 // A pending operator can be replaced until the next operand. A result already supplies an operand, but typing a digit still replaces it.
 const calc = {entry: '0', stored: undefined, operator: undefined, entryMode: 'result', memory: 0};
 
+const roundedResult = number => Number.isSafeInteger(number) ? number : Number(number.toPrecision(15));
+
 // Shows a number like Windows, with the point at the end of a whole number, and at most 16 digits.
 const formatNumber = number => {
-	const text = String(Number(number.toPrecision(15)));
+	const text = String(roundedResult(number));
 	return text.includes('.') || text.includes('e') ? text : `${text}.`;
 };
 
@@ -966,6 +968,19 @@ const calcError = (text, status) => {
 	calc.entryMode = 'result';
 	showCalc(text);
 	announce(calcStatus, status ?? text);
+};
+
+// Calculated values are complete operands. The next digit replaces them, and no operation can leave an infinite value in the display.
+const showResult = number => {
+	if (!Number.isFinite(number)) {
+		calcError('Overflow.');
+		return false;
+	}
+
+	calc.entry = String(number);
+	calc.entryMode = 'result';
+	showCalc(formatNumber(number));
+	return true;
 };
 
 // The bugs of the time, which Calculator remembers, by the numbers and the operator.
@@ -998,11 +1013,7 @@ const compute = () => {
 	const joke = calculatorJokes.find(joke => joke.matches(first, calc.operator, second));
 
 	if (joke) {
-		calc.entry = '0';
-		calc.operator = undefined;
-		calc.entryMode = 'result';
-		showCalc(joke.result);
-		announce(calcStatus, joke.status);
+		calcError(joke.result, joke.status);
 		return false;
 	}
 
@@ -1018,9 +1029,9 @@ const compute = () => {
 		'/': first / second,
 	}[calc.operator];
 
-	calc.entry = String(Number(result.toPrecision(15)));
-	showCalc(formatNumber(result));
-	return true;
+	calc.stored = undefined;
+	calc.operator = undefined;
+	return showResult(roundedResult(result));
 };
 
 const pressCalcKey = key => {
@@ -1038,7 +1049,7 @@ const pressCalcKey = key => {
 			return;
 		}
 
-		calc.entry = calc.entry === '0' && key !== '.' ? key : calc.entry + key;
+		calc.entry = key === '.' ? calc.entry + key : calc.entry.replace(/^(-?)0$/, '$1') + key;
 		showCalc();
 		return;
 	}
@@ -1058,9 +1069,8 @@ const pressCalcKey = key => {
 
 	switch (key) {
 		case '=': {
-			if (calc.operator && compute()) {
-				calc.operator = undefined;
-				calc.entryMode = 'result';
+			if (calc.operator) {
+				compute();
 			}
 
 			break;
@@ -1070,9 +1080,7 @@ const pressCalcKey = key => {
 			if (number < 0) {
 				calcError('Invalid input for function.');
 			} else {
-				calc.entry = String(Math.sqrt(number));
-				calc.entryMode = 'result';
-				showCalc(formatNumber(Math.sqrt(number)));
+				showResult(Math.sqrt(number));
 			}
 
 			break;
@@ -1082,22 +1090,23 @@ const pressCalcKey = key => {
 			if (number === 0) {
 				calcError('Cannot divide by zero.');
 			} else {
-				calc.entry = String(1 / number);
-				calc.entryMode = 'result';
-				showCalc(formatNumber(1 / number));
+				showResult(1 / number);
 			}
 
 			break;
 		}
 
 		case '%': {
-			const percent = (calc.stored ?? 0) * number / 100;
-			calc.entry = String(percent);
-			showCalc(formatNumber(percent));
+			showResult((calc.stored ?? 0) * (number / 100));
 			break;
 		}
 
 		case '+/-': {
+			if (calc.entryMode !== 'entering') {
+				showResult(-number);
+				break;
+			}
+
 			calc.entry = calc.entry.startsWith('-') ? calc.entry.slice(1) : (calc.entry === '0' ? '0' : `-${calc.entry}`);
 			showCalc();
 			break;
@@ -1133,15 +1142,19 @@ const pressCalcKey = key => {
 		}
 
 		case 'MR': {
-			calc.entry = String(calc.memory);
-			calc.entryMode = 'result';
-			showCalc(formatNumber(calc.memory));
+			showResult(calc.memory);
 			break;
 		}
 
 		case 'MS':
 		case 'M+': {
-			calc.memory = key === 'MS' ? number : calc.memory + number;
+			const memory = key === 'MS' ? number : calc.memory + number;
+			if (!Number.isFinite(memory)) {
+				calcError('Overflow.');
+				break;
+			}
+
+			calc.memory = memory;
 			if (calc.entryMode === 'entering') {
 				calc.entryMode = 'result';
 			}
@@ -3443,7 +3456,7 @@ function openControlPane(name, opener) {
 		pane.hidden = pane.dataset.winControlPane !== name;
 	}
 
-	controlStatus.textContent = '';
+	announce(controlStatus, '');
 	setTitle('control', controlPanes.find(pane => !pane.hidden).querySelector('h4').textContent);
 	updateTasks();
 	controlPanes.find(pane => !pane.hidden).querySelector('[data-win-control-back]').focus();

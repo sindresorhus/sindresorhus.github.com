@@ -41,6 +41,6 @@ Finder can move files with a copy and a “Move Item Here”:
 1. Press ++Option+Command+V++. Or open the Edit menu, hold ++Option++, and choose “Move Item Here”, which replaces “Paste Item”. <source:https://support.apple.com/102650>
 }
 
-You can also drag the files to the other folder. On the same disk, Finder moves them. To another disk, Finder copies them, so hold ++Command++ while you drag to move them. To move files from the right-click menu, [add your folders to it](guide:move-to-folder-right-click-mac).
+You can also drag the files to the other folder. On the same disk, Finder moves them. To another disk, Finder copies them, so [hold ++Command++ while you drag](guide:move-files-instead-of-copying-mac#without-an-app) to move them. To move files from the right-click menu, [add your folders to it](guide:move-to-folder-right-click-mac).
 
 The built-in way works well when you remember ++Option+Command+V++. Command X is for when your fingers expect ++Command+X++, like when you also use Windows or Linux.

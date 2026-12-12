@@ -2,6 +2,7 @@
 title: 'How to Open Figma, Zoom, and Teams Links in the Desktop App on Mac'
 description: 'Figma links and Zoom and Microsoft Teams meeting links open in the browser first. Velja opens them directly in the desktop app.'
 publicationDate: 2026-11-10
+updateDate: 2026-12-20
 topic: 'browsers-links-and-email'
 apps: [
 	'velja'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	Figma links and Zoom and Microsoft Teams meeting links open in your browser, and the page then asks to open the app. [Velja](/velja) sends these links directly to the desktop app, without a browser tab.
+	Figma links and Zoom and Microsoft Teams meeting links open in your browser, and the page then asks to open the app. [Velja](/velja) sends these links directly to the desktop app, without a browser tab. [Without an app](#without-an-app), Figma has a setting for its own file links: “Open links in desktop app”.
 }
 
 ## With Velja

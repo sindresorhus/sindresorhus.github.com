@@ -1464,6 +1464,13 @@ public struct BrowserFeature: Hashable, Sendable, CustomStringConvertible {
 	public static let textBoxTrim = Self(raw: "(text-box: trim-both cap alphabetic)")
 
 	/**
+	Punctuation that hangs outside the box of the text, like ``Style/hangingPunctuation(_:)``, which only Safari has.
+	*/
+	public static let hangingPunctuation = Self.declaration {
+		$0.hangingPunctuation(.first)
+	}
+
+	/**
 	Styles for the parts of scroll bars, like ``Style/scrollbar(_:_:)``, which Chrome and Safari have.
 	*/
 	public static let webKitScrollbar = Self.selector("::-webkit-scrollbar")
@@ -1516,6 +1523,11 @@ public enum Display: String, CSSKeyword {
 public enum FlexDirection: String, CSSKeyword {
 	case row
 	case column
+
+	/**
+	A row from the end, where the first item is at the end of the row (`row-reverse` in CSS).
+	*/
+	case rowReverse = "row-reverse"
 }
 
 /**
@@ -2312,6 +2324,11 @@ public enum ListStyle: String, CSSKeyword {
 	A bullet.
 	*/
 	case disc
+
+	/**
+	A ring, like for the second level of a list.
+	*/
+	case circle
 
 	/**
 	The number of the item, like “1.” and “12.”.

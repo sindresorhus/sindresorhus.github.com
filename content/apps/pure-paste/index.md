@@ -69,17 +69,59 @@ Pure Paste clears the formatting (fonts, colors, bold, links, tables, etc.) in t
 
 Beyond basic formatting removal, Pure Paste can also remove invisible characters (including AI watermarks), footnote references (like in text from Wikipedia), and the “mailto:” prefix of email addresses, [normalize quotes](guide:smart-quotes-to-straight-quotes-mac) and lists, trim leading and trailing whitespace, remove tracking parameters from URLs, and much more.
 
+<div>
+	<style>@scope {
+		:scope {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+			gap: 1.25rem;
+			margin-block: 1.75em;
+		}
+		div {
+			padding: 1.25rem 1.5rem;
+			border: 1px solid var(--separator);
+			border-radius: 1.5rem;
+			color: var(--primary-text);
+			overflow-wrap: anywhere;
+		}
+		div:last-child {
+			background: var(--card);
+		}
+		b {
+			display: block;
+			margin-block-end: .75rem;
+			color: var(--secondary-text);
+			font: 600 .875rem / 1.5 system-ui;
+		}
+		span {
+			font-family: Georgia, serif;
+		}
+		strong {
+			font-size: 1.2em;
+		}
+		em, sup {
+			color: var(--link);
+			font-style: normal;
+		}
+		i {
+			color: light-dark(var(--red-700), var(--red-300));
+			font: 1em "Courier New", monospace;
+		}
+	}</style>
+	<div><b>What you copy</b><span>The <strong>Mona Lisa</strong> is a portrait by <em>Leonardo da Vinci</em><sup>[1]</sup>, see <i>https:&#47;&#47;example.com/mona-lisa?utm_source=news</i></span></div>
+	<div><b>What you paste</b>The Mona Lisa is a portrait by Leonardo da Vinci, see https:&#47;&#47;example.com/mona-lisa</div>
+</div>
+
+*To remove footnote references and tracking parameters, turn on their settings. They are off by default.*
+
 You can also choose to manually clear formatting whenever needed instead of automatically.
 
-You can right-click the menu bar icon to toggle automatic mode or clear formatting.
-
-#### Limitations
-
-Rich text copied from a different device will not have its formatting cleared because of a bug in Universal Clipboard.
+> [!NOTE] Good to know before you buy
+> Rich text copied from a different device will not have its formatting cleared because of a bug in Universal Clipboard.
 
 ## Tips
 
-- Right-click the menu bar icon to toggle the “Automatically clear formatting” setting.
+- Right-click the menu bar icon to toggle the “Automatically clear formatting” setting. To clear the formatting of the clipboard instead, set “Right-click menu bar icon to” to “clear formatting” in the settings.
 - Hold ++Option++ while you click the menu bar icon to see which app the last copied item came from. Choose “Exclude App” to stop clearing the formatting of what you copy in that app.
 - When “Automatically clear formatting” is off, set the “Copy and clear formatting” keyboard shortcut in the settings to copy and clear formatting in one step.
 - When “Automatically clear formatting” is off, set the “Clear formatting” keyboard shortcut in the settings to clear the formatting of the text on the clipboard without pasting it.

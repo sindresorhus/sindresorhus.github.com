@@ -41,3 +41,5 @@ The Shortcuts app can split the text of a simple CSV file:
 }
 
 This works only when no value has a comma or a line break, as Shortcuts splits them too. You must also skip the row with the column names yourself.
+
+For JSON, Shortcuts has its own actions. <guide:shortcuts-parse-json>

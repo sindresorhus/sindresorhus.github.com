@@ -21,7 +21,7 @@ But the main reason is the compiler. A website is lots of small things that need
 
 A component is a struct with a `body`:
 
-```swift BackLink.swift
+```swift BackLink.swift https://github.com/sindresorhus/sindresorhus.github.com/blob/main/Sources/Website/Components/BackLink.swift
 struct BackLink: HTML {
 	let app: App
 
@@ -49,7 +49,7 @@ A style goes on the element, like a modifier in SwiftUI. The `.style { … }` ab
 
 Shared looks and variants are enum cases, so they autocomplete, and a typo doesn’t compile. Here is a short version of the badge component:
 
-```swift Badge.swift
+```swift Badge.swift https://github.com/sindresorhus/sindresorhus.github.com/blob/main/Sources/Website/Components/Badge.swift
 struct Badge: HTML {
 	enum Kind: StyleSet {
 		case standard
@@ -94,6 +94,8 @@ Using it is just like using a SwiftUI view:
 ```swift
 Badge("New", kind: .new)
 ```
+
+@BadgePreview(title: "New", kind: "new")
 
 Each page only gets the CSS of the components it shows. Under the hood, it’s modern CSS: cascade layers, `light-dark()`, relative colors, scroll-driven animations, and container units. I don’t use a preprocessor or Tailwind.
 
@@ -149,7 +151,7 @@ Colors are semantic, like `.secondaryText`. Each has a light and a dark value, a
 
 Links work like in SwiftUI. From the 404 page:
 
-```swift NotFoundPage.swift
+```swift NotFoundPage.swift https://github.com/sindresorhus/sindresorhus.github.com/blob/main/Sources/Website/Pages/NotFoundPage.swift
 Link("Back to Homepage", destination: .path(.root))
 	.buttonStyle(.primary)
 
@@ -165,7 +167,7 @@ A component with behavior is a custom element. Swift renders the HTML, and the s
 
 ## Small and Fast
 
-A blog post is about 16 KB compressed: about 5.5 KB of HTML, 7.5 KB of CSS, and 3 KB of JavaScript. An app page, like the one for Lungo, is about 33 KB before the screenshots. Besides a small shared stylesheet, a page only gets the styles and scripts of its own components, there are no web fonts, and images below the fold load lazily. In Chrome, resting the pointer on a link loads the page in the background, so it often opens instantly.
+A blog post is about 43 KB compressed: about 10 KB of HTML, 11 KB of CSS, and 22 KB of JavaScript. An app page, like the one for Lungo, is about 67 KB before the screenshots. Besides a small shared stylesheet, a page only gets the styles and scripts of its own components, there are no web fonts, and images below the fold load lazily. In Chrome, resting the pointer on a link loads the page in the background, so it often opens instantly.
 
 ## Content as Data
 
@@ -188,7 +190,7 @@ The build also gets the ratings, prices, and reviews of each app from the App St
 
 ## Delight
 
-Warnings fail the build, and a few hundred tests check what the types can’t, like that every class has a CSS rule. So I can make big changes without worrying. Everything autocompletes, and a refactor is a rename. The code reads like SwiftUI, with no class soup and no selectors to keep in my head. A component keeps its markup, styles, and script in one place, and when I delete it, its CSS and JavaScript go with it. And `swift run website serve` reloads the page when I save.
+In strict mode, warnings fail the build. More than 1600 tests check what the types can’t, like that every class has a CSS rule. So I can make big changes without worrying. Everything autocompletes, and a refactor is a rename. The code reads like SwiftUI, with no class soup and no selectors to keep in my head. A component keeps its markup, styles, and script in one place, and when I delete it, its CSS and JavaScript go with it. And `swift run website serve` reloads the page when I save.
 
 Working on the website is now as much fun as working on the apps.
 

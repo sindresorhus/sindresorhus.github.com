@@ -1,5 +1,5 @@
 // The Game Room of the 1999 page: the small games of the web of 1999, each in a window: a slot machine, a unicorn race, Simon, memory, Hangman, Rock Paper Scissors against Rocky, a reaction test, a typing tutor, and Yatzy. The coin games take the coins of the arcade (`Arcade.js`), and every game gives tickets for its Prize Counter. With reduced motion, the reels, the race, and the dice show only where they stop. The best scores are kept in the browser.
-import GeoCitiesElement, {randomItem, randomInteger, plural, shuffled} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, randomInteger, plural, shuffled, hasModifier} from '/scripts/geocities-element.js';
 
 const count = value => Math.max(Math.round(Number(value) || 0), 0);
 
@@ -292,7 +292,7 @@ const setUpGameRoom = (room, {slotPull, slotStatus, derbyPick, derbyBet, derbySt
 	}
 
 	room.on(simonBoard.parentElement, 'keydown', event => {
-		if (/^[1-4]$/.test(event.key) && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) {
+		if (/^[1-4]$/.test(event.key) && !event.repeat && !hasModifier(event)) {
 			event.preventDefault();
 			event.stopPropagation();
 			pressSimon(Number(event.key) - 1);
@@ -514,7 +514,7 @@ const setUpGameRoom = (room, {slotPull, slotStatus, derbyPick, derbyBet, derbySt
 	});
 
 	room.on(hangmanKeys.parentElement, 'keydown', event => {
-		if (/^[a-z]$/i.test(event.key) && !event.altKey && !event.ctrlKey && !event.metaKey && event.target.tagName !== 'INPUT') {
+		if (/^[a-z]$/i.test(event.key) && !hasModifier(event) && event.target.tagName !== 'INPUT') {
 			event.preventDefault();
 			event.stopPropagation();
 			guessLetter(event.key.toUpperCase());

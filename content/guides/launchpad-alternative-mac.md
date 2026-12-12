@@ -41,6 +41,6 @@ Since macOS 26, Spotlight is the place to search, browse, and open your apps:
 1. Click an app to open it.
 }
 
-To change the view, click the More button, and choose “Grid” or “List”. [Apple: View and open apps on Mac](https://support.apple.com/guide/mac-help/open-apps-in-spotlight-mh35840/mac)
+To change the view, click the More button, and choose “Grid” or “List”. <source:https://support.apple.com/guide/mac-help/open-apps-in-spotlight-mh35840/mac>
 
 This works well, and it is built in. Folder Peek is for people who want their apps in a menu in the menu bar, one click away from any app.

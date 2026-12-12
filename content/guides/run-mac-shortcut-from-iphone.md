@@ -39,9 +39,7 @@ The Shortcuts app on iPhone can run a command on the Mac over SSH:
 1. On the Mac, turn on “Remote Login” in “[System Settings › General › Sharing](x-apple.systempreferences:com.apple.Sharing-Settings.extension)”.
 1. On the iPhone, make a new shortcut, and add the “Run Script Over SSH” action.
 1. Enter the address of the Mac, your user name, and your password, and type the command `shortcuts run "Start Backup"`, with the name of the Mac shortcut.
-1. Run the iPhone shortcut.
+1. Run the iPhone shortcut. <source:https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac>
 }
 
-[Apple: Run shortcuts from the command line](https://support.apple.com/guide/shortcuts-mac/run-shortcuts-from-the-command-line-apd455c82f02/mac)
-
-This needs no app, but it works only when the iPhone can reach the Mac, like on the same network. Hyperduck works from anywhere, with no setup of the network.
+This needs no app, but it works only when the iPhone can reach the Mac, like on the same network. Hyperduck works from anywhere, with no setup of the network. The `shortcuts` command can do more. <guide:run-shortcut-from-terminal-mac>

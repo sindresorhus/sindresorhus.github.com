@@ -37,11 +37,14 @@ enum Icon: HTML, CaseIterable, Encodable {
 	case chevronLeft
 	case chevronRight
 	case close
-	case sparkles
-	case dots
 
 	/**
-	Three dots in a row, without the circle of ``dots``, like in a chip.
+	A price tag, like for a sale or a bundle.
+	*/
+	case tag
+
+	/**
+	Three dots in a row, like for a menu of more actions.
 	*/
 	case ellipsis
 	case paperclip
@@ -95,6 +98,13 @@ enum Icon: HTML, CaseIterable, Encodable {
 	}
 
 	/**
+	The “×” of a button that closes or removes something (``Style/closeButton()``), like the close button of a dialog, with thinner lines than the default, so it is quiet in its round fill.
+	*/
+	static var closeButtonIcon: SVG.svg<SVG.use<EmptyHTML>> {
+		close.size(.rootEm(1), strokeWidth: 1.5)
+	}
+
+	/**
 	The file with every icon as a symbol.
 	*/
 	static let spritePath = #path("/assets/icons.svg")
@@ -135,7 +145,10 @@ enum Icon: HTML, CaseIterable, Encodable {
 	*/
 	private static let symbolIDs = Dictionary(uniqueKeysWithValues: allCases.map { ($0, String(describing: $0).kebabCased) })
 
-	private var shapes: String {
+	/**
+	The shapes of the icon from Tabler, without the `<svg>` around them, like for the title of an alert.
+	*/
+	var shapes: String {
 		switch self {
 		case .menu:
 			#"<path d="M4 8h16M4 16h16"/>"#
@@ -175,10 +188,8 @@ enum Icon: HTML, CaseIterable, Encodable {
 			#"<path d="m9 6 6 6-6 6"/>"#
 		case .close:
 			#"<path d="M18 6 6 18M6 6l12 12"/>"#
-		case .sparkles:
-			#"<path d="M16 18a2 2 0 0 1 2 2 2 2 0 0 1 2-2 2 2 0 0 1-2-2 2 2 0 0 1-2 2m0-12a2 2 0 0 1 2 2 2 2 0 0 1 2-2 2 2 0 0 1-2-2 2 2 0 0 1-2 2M9 18a6 6 0 0 1 6-6 6 6 0 0 1-6-6 6 6 0 0 1-6 6 6 6 0 0 1 6 6"/>"#
-		case .dots:
-			#"<circle cx="12" cy="12" r="9"/><path d="M8 12h.01M12 12h.01M16 12h.01"/>"#
+		case .tag:
+			#"<path d="M6.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M3 6v5.172a2 2 0 0 0 .586 1.414l7.71 7.71a2.41 2.41 0 0 0 3.408 0l5.592 -5.592a2.41 2.41 0 0 0 0 -3.408l-7.71 -7.71a2 2 0 0 0 -1.414 -.586h-5.172a3 3 0 0 0 -3 3"/>"#
 		case .ellipsis:
 			#"<path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>"#
 		case .paperclip:

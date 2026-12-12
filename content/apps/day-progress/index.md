@@ -65,6 +65,15 @@ You can set up multiple time ranges to run one after another throughout your day
 
 Choose from 7 progress styles (a pie, circles, and bars), and show the percentage, the time, or the minutes, elapsed or remaining. To keep the menu bar free outside your time ranges, turn off “Show while inactive” in the “Menu Bar” settings, and the menu bar item hides until the next time range starts.
 
+For example, this is what the menu bar can show at 15:16 on a workday from 9:00 to 17:00:
+
+| Style | Menu bar |
+| --- | --- |
+| Percentage remaining | 22% |
+| Time remaining | 1h 44m |
+| Time elapsed | 6h 16m |
+| Minutes remaining | 104 |
+
 With the Shortcuts app, you can add a custom duration, enable or schedule a duration, and get the progress of the active duration.
 
 ## Tips

@@ -2,6 +2,7 @@
 title: 'How to Run a cURL Command on iPhone'
 description: 'iPhone has no Terminal and no curl command. Paste a curl command in the Run cURL Command action of the free Actions app in Shortcuts, and run it.'
 publicationDate: 2026-11-17
+updateDate: 2026-12-20
 topic: 'internet-and-network'
 apps: [
 	'actions'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	iPhone has no Terminal, so it has no `curl` command. The free [Actions](/actions) app adds a “Run cURL Command” action to the Shortcuts app. Paste a curl command, like one that you copied from the developer tools of a browser or from the documentation of an API, and run the shortcut.
+	iPhone has no Terminal, so it has no `curl` command. The free [Actions](/actions) app adds a “Run cURL Command” action to the Shortcuts app. Paste a curl command, like one from the documentation of an API, and run the shortcut. [Without an app](#without-an-app), the “Get Contents of URL” action of Shortcuts sends the same request, but you must enter each part of the command in its own field.
 }
 
 ## With Actions

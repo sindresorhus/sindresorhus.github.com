@@ -1,10 +1,11 @@
 import Elementary
+import Foundation
 import SiteKit
 
 /**
 A block of code, with its language and a copy button in a bar at the top right, like a fenced code block in Markdown (``SiteKit/MarkdownDocument/Options/codeBlock``).
 
-Swift code is highlighted when the site builds, by the parser of Swift itself (``String/swiftCodeParts``), in the colors of Xcode. SOML code is highlighted by the lexer of SOML (``String/somlCodeParts``), JavaScript code by a small lexer (``String/javaScriptCodeParts``), and the comments and strings of shell code (`sh`, and the commands of a `console` block) by another (``String/shellCodeParts``), in the same colors. The code of other languages is plain. Each line of a `console` block is a command, after a `$ ` prompt that is not copied. When some lines start with `$ `, only those lines are commands, and the other lines are what the commands print, in a lighter color, and the copy button copies only the commands, so a command that continues on the next line, after a `\`, is not supported there. The removed and added lines of a `diff` block are red and green, with a faint fill of the same color from edge to edge, and the copy button copies the new code, without the removed lines and the markers. A `diff-js` block is a diff of JavaScript code, whose lines also have the colors of the code. A fence can name the file of the code after the language, like ```` ```swift Badge.swift ````, which shows as a title at the top of the block.
+Swift code is highlighted when the site builds, by the parser of Swift itself (``String/swiftCodeParts``), in the colors of Xcode. SOML code is highlighted by the lexer of SOML (``String/somlCodeParts``), JavaScript code by a small lexer (``String/javaScriptCodeParts``), CSS, AppleScript, and Python code by others like it (``String/cssCodeParts``, ``String/appleScriptCodeParts``, and ``String/pythonCodeParts``), and the comments and strings of shell code (`sh`, and the commands of a `console` block) by another (``String/shellCodeParts``), in the same colors. The code of other languages is plain. Each line of a `console` block is a command, after a `$ ` prompt that is not copied. When some lines start with `$ `, only those lines are commands, and the other lines are what the commands print, in a lighter color, and the copy button copies only the commands, so a command that continues on the next line, after a `\`, is not supported there. The removed and added lines of a `diff` block are red and green, with a faint fill of the same color from edge to edge, and the copy button copies the new code, without the removed lines and the markers. A `diff-js` or `diff-ts` block is a diff of JavaScript or TypeScript code, whose lines also have the colors of the code. A fence can name the file of the code after the language, like ```` ```swift Badge.swift ````, which shows as a title at the top of the block.
 
 ```swift
 CodeBlock(source: "let greeting = \"Hello\"", language: .swift)
@@ -24,6 +25,11 @@ struct CodeBlock: HTML {
 		A diff of JavaScript code, with the name that Prism gives it. Limitation: each line is highlighted on its own, so a string or a comment of several lines has its color only on its first line.
 		*/
 		case diffJS = "diff-js"
+
+		/**
+		A diff of TypeScript code, with the colors of JavaScript code, so the types are plain.
+		*/
+		case diffTS = "diff-ts"
 		case js
 		case python
 		case sh
@@ -47,6 +53,8 @@ struct CodeBlock: HTML {
 				"Diff"
 			case .diffJS, .js:
 				"JavaScript"
+			case .diffTS:
+				"TypeScript"
 			case .python:
 				"Python"
 			case .sh:
@@ -66,7 +74,7 @@ struct CodeBlock: HTML {
 		Whether the code is the lines of a change, with a `-` or `+` marker at the start of each changed line.
 		*/
 		fileprivate var isDiff: Bool {
-			[.diff, .diffJS].contains(self)
+			[.diff, .diffJS, .diffTS].contains(self)
 		}
 	}
 
@@ -83,18 +91,50 @@ struct CodeBlock: HTML {
 	var fileName: String?
 
 	/**
-	The HTML of a code block, for ``SiteKit/MarkdownDocument/Options/codeBlock``. An unknown language is an error.
+	The whole file that the code is from, like the file on GitHub, which the name of the file links to, as the code of a block is often a short version of it.
+	*/
+	var fileURL: AbsoluteURL?
+
+	// A timestamp like 12:30 in a file name has a colon too.
+	nonisolated(unsafe) private static let scheme = /[A-Za-z][A-Za-z0-9+.\-]*:/
+
+	/**
+	The HTML of a code block, for ``SiteKit/MarkdownDocument/Options/codeBlock``. A URL after the name of the file, like ```` ```swift Badge.swift https://github.com/… ````, is the whole file (``fileURL``). An unknown language is an error.
 	*/
 	@Sendable
 	static func render(source: String, language: String?, fileName: String?) throws(ContentError) -> HTMLFragment {
-		Self(source: source, language: try language.map(Language.init(validating:)), fileName: fileName).renderFragment()
+		var block = Self(source: source, language: try language.map(Language.init(validating:)), fileName: fileName)
+
+		// A file name can contain spaces. Only a final word with a URL scheme is a link.
+		if
+			let fileName,
+			let link = fileName.split(whereSeparator: \.isWhitespace).last,
+			link.startIndex != fileName.startIndex,
+			link.prefixMatch(of: Self.scheme) != nil
+		{
+			guard case .url(let url) = try LinkDestination(validating: String(link)) else {
+				throw ContentError(reason: "The link after a file name must be an absolute URL.")
+			}
+
+			block.fileName = fileName[..<link.startIndex].trimmingCharacters(in: .whitespaces)
+			block.fileURL = url
+		}
+
+		return block.renderFragment()
 	}
 
 	var body: some HTML {
 		div {
 			if let fileName {
 				div {
-					fileName
+					if let fileURL {
+						a(.href(.url(fileURL))) {
+							fileName
+						}
+						.style(Styles.fileLink)
+					} else {
+						fileName
+					}
 				}
 				.style(Styles.fileName)
 			}
@@ -127,7 +167,15 @@ struct CodeBlock: HTML {
 						Self.highlighted(source.javaScriptCodeParts)
 					case .sh:
 						Self.highlighted(source.shellCodeParts)
+					case .css:
+						Self.highlighted(source.cssCodeParts)
+					case .applescript:
+						Self.highlighted(source.appleScriptCodeParts)
+					case .python:
+						Self.highlighted(source.pythonCodeParts)
 					case .console:
+						let hasPrompts = hasPrompts
+
 						for (index, line) in lines.enumerated() {
 							if index > 0 {
 								"\n"
@@ -147,13 +195,13 @@ struct CodeBlock: HTML {
 								}
 							}
 						}
-					case .diff, .diffJS:
+					case let language? where language.isDiff:
 						for (index, line) in lines.enumerated() {
 							if index > 0 {
 								"\n"
 							}
 
-							DiffLine(text: line, language: language)
+							DiffLine(text: line, hasCodeColors: language != .diff)
 						}
 					// A long line, like a URL, wraps (``Styles/wrapped``) where a line of code reads well, like before the `&` of a parameter, not inside a word.
 					case nil:
@@ -197,14 +245,16 @@ struct CodeBlock: HTML {
 	}
 
 	/**
-	The code that the copy button copies, without the newline at its end, which would run a pasted command in a shell without bracketed paste, and add an empty line in an editor. For a diff, the new code: without the removed lines, and without the first character of the other lines, which is the marker of an added line or the space of an unchanged line, so the copy is code that works. Limitation: a diff is only the lines of its changes, without the headers of `git diff`, like `+++ b/file` and `@@`. For a `console` block with prompts, only the commands, without their prompts, and not what they print. Limitation: a command that continues on the next line after a `\\` is not supported with prompts, as the next line is output.
+	The code that the copy button copies, without the newline at its end, which would run a pasted command in a shell without bracketed paste, and add an empty line in an editor. For a diff, the new code: without the removed lines, and without the marker of an added line or the optional space before an unchanged line, so the copy is code that works, without the empty lines that the removed lines leave at its start. Limitation: a diff is only the lines of its changes, without the headers of `git diff`, like `+++ b/file` and `@@`. For a `console` block with prompts, only the commands, without their prompts, and not what they print. Limitation: a command that continues on the next line after a `\\` is not supported with prompts, as the next line is output.
 	*/
 	private var copiedText: String {
 		let code = switch language {
-		case .diff, .diffJS:
+		case let language? where language.isDiff:
 			lines
 				.filter { !$0.hasPrefix("-") }
-				.map { $0.dropFirst() }
+				.map(\.diffContent)
+				// The empty lines after the removed lines at the start, like the line after a removed import, would start the copy.
+				.drop { $0.isEmpty }
 				.joined(separator: "\n")
 		case .console where hasPrompts:
 			lines
@@ -308,6 +358,11 @@ struct CodeBlock: HTML {
 		case fileName
 
 		/**
+		The name of the file as a link to the whole file (``CodeBlock/fileURL``), with the arrow of a link to another site, and a lighter gray under the pointer.
+		*/
+		case fileLink
+
+		/**
 		A block with the name of its file, whose code starts below the row of the bar, also on a screen with a pointer, where the bar only shows under the pointer, so the name does not cover the code.
 		*/
 		case titled
@@ -328,6 +383,11 @@ struct CodeBlock: HTML {
 		case output
 
 		/**
+		The last word of a command that is longer than a line, like a long URL after `open`. It is inline, not an inline block like the other words, so it starts on the line of the command, and breaks where a line of code reads well, so `open` is not alone on the first line.
+		*/
+		case longWord
+
+		/**
 		The code of a diff, which is as wide as its longest line, so the fill of a changed line (``removed``, ``added``) goes to the end of the code when it scrolls sideways.
 		*/
 		case diff
@@ -341,6 +401,11 @@ struct CodeBlock: HTML {
 		An added line of a diff, with its `+` marker.
 		*/
 		case added
+
+		/**
+		The `-` or `+` of a changed line of a diff, in the space at the side of the code, like the diffs of GitHub, so the marker is not read as a part of the code, like `+new Date()`, and the code starts at the edge of the text above the block. It stays text, so a selection copies it.
+		*/
+		case marker
 
 		/**
 		The code of a changed line of a diff with a language, after its marker. It has the color of the code, so only the marker and the fill of the line show the change.
@@ -414,6 +479,7 @@ struct CodeBlock: HTML {
 			Style()
 				.color(color)
 				.display(.inlineBlock)
+				// The marker stays in the line (``marker``), so the line paints below the bar and the fade.
 				.frame(minWidth: .length(.percent(100) + Self.codeInset.value * 2))
 				.margin(.horizontal, .length(-Self.codeInset.value))
 				.padding(.horizontal, Self.codeInset.value)
@@ -515,6 +581,17 @@ struct CodeBlock: HTML {
 					.font(.extraSmall)
 					.fontFamily(.monospace)
 					.color(.gray(400))
+			case .fileLink:
+				// The code block is dark in both modes, so the name gets lighter, not darker, under the pointer and with the focus of the keyboard.
+				Style()
+					.noUnderline()
+					.inherits(.color)
+					.hoverColor(.gray(200))
+					.after {
+						$0
+							.content(" ↗", alternativeText: "")
+							.fontFamily(.system)
+					}
 			case .titled:
 				Style()
 					.children(Self.pre.selector) {
@@ -562,6 +639,9 @@ struct CodeBlock: HTML {
 									.display(.inlineBlock)
 									.frame(maxWidth: .percent(100))
 							}
+							.children(Self.longWord.selector) {
+								$0.display(.inline)
+							}
 					}
 					// On a screen with a pointer, the bar shows over the code while the pointer is over it, so the first command wraps before the bar, and the bar does not hide its end. On touch screens, the code starts below the bar.
 					.media(.hover) {
@@ -569,6 +649,9 @@ struct CodeBlock: HTML {
 							$0.frame(maxWidth: .length(.percent(100) - .rootEm(6.5)))
 						}
 					}
+			// Only its display, which the console sets (``console``).
+			case .longWord:
+				Style()
 			case .output:
 				// The font of the code, not the smaller monospace font of `samp` in browsers. The gray of the language in the bar, which is lighter than the code in both modes, as the code is light on dark.
 				Style()
@@ -583,6 +666,12 @@ struct CodeBlock: HTML {
 				Self.changedLine("#ff8170", fillOpacity: 0.15)
 			case .added:
 				Self.changedLine("#acf2a0", fillOpacity: 0.12)
+			case .marker:
+				Style()
+					.display(.inlineBlock)
+					.frame(width: .length(Self.codeInset.value))
+					.margin(.leading, .length(-Self.codeInset.value))
+					.padding(.leading, .rootEm(0.5))
 			// The color of the code (``Style/codeSurface()``).
 			case .changedCode:
 				Style().color(.gray(200))
@@ -612,14 +701,16 @@ struct CodeBlock: HTML {
 }
 
 /**
-A highlighted command of a `console` block. Each word is an element, so a command that wraps breaks only at a space, not after the hyphen of an option, like `-globalDomain`. A word that is wider than the code breaks where a line of code reads well (``BreakableCode``), like between the words of `NSShowAppCentricOpenPanelInsteadOfUntitledFile`, not at any letter. The spaces stay text, so a selection copies the command as it is.
+A highlighted command of a `console` block. Each word is an element, so a command that wraps breaks only at a space, not after the hyphen of an option, like `-globalDomain`. A word that is wider than the code breaks where a line of code reads well (``BreakableCode``), like between the words of `NSShowAppCentricOpenPanelInsteadOfUntitledFile`, not at any letter. The last word, when it is longer than about a line and can break, like a long URL, is inline (``CodeBlock/Styles/longWord``), so it starts on the line of the command. The spaces stay text, so a selection copies the command as it is.
 */
 private struct Command: HTML {
 	let text: String
 
 	var body: some HTML<HTMLTag.span> {
-		span {
-			for (index, word) in CodeBlock.commandWords(text).enumerated() {
+		let words = CodeBlock.commandWords(text)
+
+		return span {
+			for (index, word) in words.enumerated() {
 				if index > 0 {
 					" "
 				}
@@ -636,8 +727,17 @@ private struct Command: HTML {
 						}
 					}
 				}
+				.style(CodeBlock.Styles.longWord, when: index == words.count - 1 && Self.isLong(word))
 			}
 		}
+	}
+
+	/**
+	Whether a word is longer than about a line of a phone and can break, like a long URL.
+	*/
+	private static func isLong(_ word: [CodePart]) -> Bool {
+		let text = word.map(\.text).joined()
+		return text.count > 60 && text.codeLineBreakParts.count > 1
 	}
 }
 
@@ -659,29 +759,41 @@ private struct BreakableCode: HTML {
 }
 
 /**
-A line of a diff: a changed line with the fill and the marker of its change, and the code in the colors of its language when the fence names it (`diff-js`).
+A line of a diff: a changed line with the fill and the marker of its change, and the code in the colors of JavaScript when the fence names the language (`diff-js` or `diff-ts`). The marker is in the space at the side of the code (``CodeBlock/Styles/marker``), so the space at the start of a line that did not change is left out, and all the lines start at the same edge.
 */
 private struct DiffLine: HTML {
 	let text: Substring
-	let language: CodeBlock.Language?
+	let hasCodeColors: Bool
 
 	var body: some HTML {
 		if let style {
 			span {
-				String(text.prefix(1))
+				span {
+					String(text.prefix(1))
+				}
+				.style(CodeBlock.Styles.marker)
 
-				if language == .diff {
-					String(text.dropFirst())
-				} else {
+				if hasCodeColors {
 					span {
-						code(text.dropFirst())
+						code
 					}
 					.style(CodeBlock.Styles.changedCode)
+				} else {
+					code
 				}
 			}
 			.style(style)
 		} else {
-			code(text)
+			code
+		}
+	}
+
+	@HTMLBuilder
+	private var code: some HTML {
+		if hasCodeColors {
+			CodeBlock.highlighted(String(text.diffContent).javaScriptCodeParts)
+		} else {
+			String(text.diffContent)
 		}
 	}
 
@@ -695,8 +807,18 @@ private struct DiffLine: HTML {
 			nil
 		}
 	}
+}
 
-	private func code(_ text: Substring) -> some HTML {
-		CodeBlock.highlighted(language == .diffJS ? String(text).javaScriptCodeParts : [CodePart(text: String(text), token: nil)])
+extension Substring {
+	/**
+	The code to show and copy, without the change marker or the optional space before an unchanged line.
+	*/
+	fileprivate var diffContent: Self {
+		switch first {
+		case "+", "-", " ":
+			dropFirst()
+		default:
+			self
+		}
 	}
 }

@@ -1,5 +1,6 @@
 // 3D Movie Maker on the desktop of the 1999 page, like the movie studio of Microsoft Kids (1995): a set in fake 3D, with a floor in perspective and actors that get smaller further back, three or four camera angles for each set, and a clock that runs while the visitor drags an actor, which records its path frame by frame. A movie is a list of scenes, and a scene has a set, a camera, actors with their paths and actions, and events at frames: speech balloons, sound effects, titles, and camera cuts. McZee, the guide of the studio, and his talking hand speak in the status balloon. Nothing makes a sound until the visitor presses the Sound button.
-import GeoCitiesElement, {cloneTemplate, randomItem, clamp} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {cloneTemplate, randomItem, clamp, hasModifier, whiteNoise} from '/scripts/geocities-element.js';
+import {tracePolygon} from '/scripts/geocities-canvas.js';
 
 const pad = number => String(number).padStart(3, '0');
 
@@ -57,17 +58,6 @@ const floorAt = (camera, stageX, stageY) => {
 };
 
 // The drawing tools.
-const tracePolygon = (context, points) => {
-	context.beginPath();
-	context.moveTo(points[0].x, points[0].y);
-
-	for (const point of points.slice(1)) {
-		context.lineTo(point.x, point.y);
-	}
-
-	context.closePath();
-};
-
 const fillPolygon = (context, points, fill) => {
 	tracePolygon(context, points);
 	context.fillStyle = fill;
@@ -2244,12 +2234,7 @@ class GeoCitiesWindowsMovieMaker extends GeoCitiesElement {
 		}
 
 		const {context: audioContext, output} = this.#audio;
-		const buffer = audioContext.createBuffer(1, Math.ceil(audioContext.sampleRate * duration), audioContext.sampleRate);
-		const samples = buffer.getChannelData(0);
-
-		for (let index = 0; index < samples.length; index++) {
-			samples[index] = (Math.random() * 2) - 1;
-		}
+		const buffer = whiteNoise(audioContext, duration);
 
 		const source = audioContext.createBufferSource();
 		const filter = audioContext.createBiquadFilter();
@@ -2645,7 +2630,7 @@ class GeoCitiesWindowsMovieMaker extends GeoCitiesElement {
 	}
 
 	#keyDown(event) {
-		if (event.ctrlKey || event.altKey || event.metaKey) {
+		if (hasModifier(event)) {
 			return;
 		}
 

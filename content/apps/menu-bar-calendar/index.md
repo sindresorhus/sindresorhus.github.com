@@ -53,6 +53,10 @@ The app is intentionally simple. Check out [Dato](/dato) for more features and s
 
 The calendar displays dates and days in your language, but the rest of the app is in English.
 
+> [!NOTE] Good to know before you buy
+> - It does not show your calendar events. My [Today](/today) (free) and [Dato](/dato) (paid) apps do. <section:does-it-show-calendar-events>
+> - It cannot mark the days with events, as it does not read your calendars. <section:event-indicators>
+
 ## Tips
 
 - **Go to today (current month):** Click the month name or press the ++Space++ key.
@@ -87,7 +91,11 @@ No. The app is intentionally simple and only shows a monthly calendar. It does n
 
 Partly. Click the date and time in the menu bar to open Notification Center, and add the Calendar widget to it. The widget shows the current month, but you cannot go to other months.
 
-Menu Bar Calendar shows a monthly calendar with one click, lets you go to any month or year, and opens a date in the Calendar app or Google Calendar.
+| | macOS | Menu Bar Calendar |
+| --- | --- | --- |
+| Current month, from the menu bar | ✓ | ✓ |
+| Go to any month or year | × | ✓ |
+| Open a date in Google Calendar | × | ✓ |
 
 ### What does Dato add? {#dato}
 <!-- @faq.compares Dato -->

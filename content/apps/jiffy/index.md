@@ -107,7 +107,7 @@ Jiffy lets you quickly search and discover GIFs from GIPHY. When you have found 
 	</tr>
 </table> -->
 
-## Keyboard Shortcuts {#keyboard-shortcuts}
+## Keyboard shortcuts {#keyboard-shortcuts}
 
 You can use the following keyboard shortcuts in the app:
 

@@ -1,7 +1,8 @@
 ---
 title: 'How to Show Outlook Calendar in the Mac Menu Bar'
-description: 'Add your Microsoft account to the Calendar app, and see your Outlook events and your next meeting in the menu bar with Dato.'
+description: 'See your Outlook events and your next meeting in the menu bar with Dato, or with the My Day button of Outlook for Mac.'
 publicationDate: 2026-11-19
+updateDate: 2026-12-20
 topic: 'menu-bar'
 apps: [
 	'dato'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	Add your Outlook account to the Calendar app with “Calendar › Add Account…”. Then click [Dato](/dato) in the menu bar to see a calendar and your Outlook events. macOS has no calendar in the menu bar. It shows Outlook events only in the Calendar app and its widgets.
+	Add your Outlook account to the Calendar app with “Calendar › Add Account…”. Then click [Dato](/dato) in the menu bar to see a calendar and your Outlook events. [Without an app](#without-an-app), turn on “Show My Day in menu bar” in the settings of Outlook for Mac. Its button shows your events while Outlook is open.
 }
 
 ## With Dato
@@ -26,11 +27,12 @@ Dato does not sync the events. macOS syncs them, so they show in Dato as soon as
 
 ## Without an app
 
-With the account in the Calendar app, the widgets of the Calendar app also show your Outlook events:
+If you have Outlook for Mac, it can show your events in the menu bar itself:
 
 @Steps {
-1. ++Control++-click the wallpaper, and choose “Edit Widgets…”.
-1. Search for “Calendar”, and add a widget, like “Up Next”.
+1. In Outlook, choose “Outlook › Settings”, and click “My Day”.
+1. In the menu next to “Show My Day in menu bar”, choose how to show it.
+1. Click the Outlook button in the menu bar to see your events. <source:https://support.microsoft.com/en-us/outlook/my-day-in-outlook-for-mac>
 }
 
-This is enough to see your next events on the desktop. Outlook for Mac shows a reminder before each meeting. Neither puts a calendar in the menu bar.
+This is enough when all your events are in Outlook. Outlook must be open for the button to show. Dato also shows your events from other calendars, like iCloud and Google, and does not need Outlook. To see the events on the desktop, see [how to show Outlook Calendar on the desktop](guide:outlook-calendar-desktop-mac).

@@ -33,9 +33,7 @@ olderVersions: [
 ]
 ---
 
-View, create, and edit color palettes in the [Simple Color Palette](https://github.com/simple-color-palette) format.
-
-The app also provides Quick Look preview and thumbnails for such files.
+Make `.color-palette` files in the [Simple Color Palette](https://github.com/simple-color-palette) format, with Quick Look previews, and import Adobe Swatch Exchange and Color List files.
 
 A color palette is a collection of colors with optional names, essential for designers to maintain consistent branding, create cohesive user interfaces, and share color schemes across projects and teams.
 

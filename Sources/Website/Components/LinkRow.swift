@@ -7,30 +7,10 @@ A list item with a link and a description on its own line below it, like “Dato
 struct LinkRow: HTML {
 	let link: LabeledLink
 
-	/**
-	Secondary text after the link, on its line, like the requirement of an older version of an app, so the link is only the name of what it opens.
-	*/
-	var note: String?
-
-	/**
-	Whether the link has the arrow of a link to another site (``AppFooterLinks/Styles/otherSitePageLink``), like a search on GitHub in a list of pages of the site. A list where all links leave the site, like the downloads of older versions, does not need it.
-	*/
-	var isExternal = false
-
 	var body: some HTML<HTMLTag.li> {
 		li {
 			a(.href(link.destination)) {
 				link.title
-			}
-			.style(AppFooterLinks.Styles.otherSitePageLink, when: isExternal)
-
-			if let note {
-				" "
-
-				span {
-					note
-				}
-				.style(Styles.note)
 			}
 
 			if let description = link.description {
@@ -43,21 +23,16 @@ struct LinkRow: HTML {
 	}
 
 	enum Styles: String, StyleSet {
-		case note
 		case description
 
 		var style: Style {
 			switch self {
-			case .note:
-				// One box, so a note that does not fit after the link goes to the next line as a whole, like “for macOS 15 or later”. With enlarged text, it can still wrap.
-				Style()
-					.display(.inlineBlock)
-					.color(.secondaryText)
 			case .description:
-				// Smaller, like the descriptions of the rows of the App Timeline.
+				// Smaller, like the descriptions of the rows of the App Timeline, and balanced like them, so a last word, like “Mac”, is not alone on the second line.
 				Style()
 					.display(.block)
 					.secondaryText()
+					.textWrap(.balance)
 			}
 		}
 	}

@@ -28,6 +28,6 @@ If you use another screenshot app, set the screenshot tool of macOS to save to t
 ## Without an app
 
 - **Delete by hand:** Select the old screenshots in Finder, and press ++Command+⌫++ to move them to the Trash. Sort the folder by “Date Added” to find the old ones.
-- **Save to another folder:** Press ++Shift+Command+5++, click “Options”, and choose a folder below “Save to”. The desktop stays clean, but the folder still grows.
+- **Save to another folder:** Press ++Shift+Command+5++, click “Options”, and choose a folder below “Save to”. The desktop stays clean, but the folder still grows. <source:https://support.apple.com/guide/mac-help/take-screenshots-mh26782/mac>
 
-[Apple’s instructions.](https://support.apple.com/guide/mac-help/take-screenshots-mh26782/mac) Supercharge is for when you take many screenshots and only need the new ones.
+Supercharge is for when you take many screenshots and only need the new ones.

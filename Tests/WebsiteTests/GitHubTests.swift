@@ -140,40 +140,36 @@ struct GitHubTests {
 	}
 
 	@Test(.temporaryDirectory)
-	func `contribution requests encode typed year boundaries and omit the current end date`() async throws {
+	func `contribution requests end at the last whole day of the year or the day before the build`() async throws {
 		struct Request: Encodable {
 			let query: String
 			let variables: [String: String]
 		}
 
-		let fields = "contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } } totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions totalRepositoryContributions totalRepositoriesWithContributedCommits commitContributionsByRepository(maxRepositories: 5) { repository { nameWithOwner url isPrivate } contributions { totalCount } }"
+		let fields = "contributionCalendar { weeks { contributionDays { date contributionCount } } } totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions totalRepositoryContributions totalRepositoriesWithContributedCommits commitContributionsByRepository(maxRepositories: 5) { repository { nameWithOwner url isPrivate } contributions { totalCount } }"
+		let query = "query($from: DateTime!, $to: DateTime!) { user(login: \"sindresorhus\") { contributionsCollection(from: $from, to: $to) { \(fields) } } }"
 		let encoder = JSONEncoder()
 		encoder.outputFormatting = .sortedKeys
 		var responses = [(body: String, response: String)]()
 
 		for year in 2010...2026 {
-			let query: String
-			var variables = ["from": "\(year)-01-01T00:00:00Z"]
-
-			if year == 2026 {
-				query = "query($from: DateTime!) { user(login: \"sindresorhus\") { contributionsCollection(from: $from) { \(fields) } } }"
-			} else {
-				query = "query($from: DateTime!, $to: DateTime!) { user(login: \"sindresorhus\") { contributionsCollection(from: $from, to: $to) { \(fields) } } }"
-				variables["to"] = "\(year)-12-31T23:59:59Z"
-			}
-
+			let variables = ["from": "\(year)-01-01T00:00:00Z", "to": year == 2026 ? "2026-09-30T23:59:59Z" : "\(year)-12-31T23:59:59Z"]
 			let body = String(decoding: try encoder.encode(Request(query: query, variables: variables)), as: UTF8.self)
 			let response = #"{"data":{"user":{"contributionsCollection":{"contributionCalendar":{"totalContributions":1,"weeks":[{"contributionDays":[{"date":"\#(year)-01-01","contributionCount":1}]}]},"totalCommitContributions":2,"totalPullRequestContributions":3,"totalPullRequestReviewContributions":4,"totalRepositoryContributions":5,"totalRepositoriesWithContributedCommits":6,"commitContributionsByRepository":[{"repository":{"nameWithOwner":"chalk/chalk","url":"https://github.com/chalk/chalk","isPrivate":false},"contributions":{"totalCount":7}}]}}}}"#
 			responses.append((body, response))
 		}
 
 		let cache = try Self.graphQLCache(responses)
-		let years = try await ContributionYear.load(github: GitHub(token: "fixture", cache: cache), until: Date(year: 2026, month: 10, day: 1))
+		let years = try await ContributionYear.load(github: GitHub(token: "fixture", cache: cache), until: Date(year: 2026, month: 10, day: 1).addingTimeInterval(3600))
 		#expect(years.map(\.year) == Array(2010...2026))
 		#expect(years.map(\.totals.repositoryCommits.first?.count) == Array(repeating: Optional(7), count: 17))
 		#expect(years.first?.days.first?.date.description == "2010-01-01")
 		#expect(years.last?.days.first?.date.description == "2026-01-01")
 		#expect(cache.warnings.isEmpty)
+
+		// The new year has no whole day yet on January 1.
+		let newYearYears = try await ContributionYear.load(github: GitHub(token: "fixture", cache: cache), until: Date(year: 2026, month: 1, day: 1))
+		#expect(newYearYears.map(\.year) == Array(2010...2025))
 	}
 
 	@Test(.temporaryDirectory)
@@ -194,6 +190,46 @@ struct GitHubTests {
 		#expect(page.metadata.description?.contains("The latest is 3.0.0") == true)
 		#expect(page.sitemapEntry.lastModified == SOML.Date(Date(year: 2026, month: 10, day: 1)))
 		#expect(AppListing(app: app, releases: releases).currentVersionDate?.description == "2026-10-01")
+	}
+
+	@Test
+	func `release notes page shows feature names in bold and glyph shortcuts as keys`() async throws {
+		let app = try await App(publicationDate: "2025-01-01", frontmatter: "releasesRepository: 'sindresorhus/test'\nolderVersions: [{version: '1.0.0', macOS: '15', url: 'https://example.com/app.zip'}]")
+		let notes = MarkdownDocument(releaseNotes: """
+		- Added tweak: Mute videos — Mutes them.
+		- Added keyboard sounds — Plays a sound.
+		- You can get the last version for macOS 15 on the app’s website.
+		- Get the last macOS 14 compatible version from the app’s website.
+		- Read the instructions on the app’s website.
+		- Keep `last version for macOS 15 on the app’s website`.
+		- [Get the last version for macOS 15 on the app’s website](https://example.com/versions)
+		- ![Get the last version for macOS 15 on the app’s website](https://example.com/versions.png)
+		- Reopen tab with ⇧⌘T (macOS 26 only)
+		- Fixed a bug — It works now. Really.
+		- Keep `⌘K` and <kbd>⌘L</kbd>. ![Press ⌘P](https://example.com/keys.png "⌘P (iOS 26 only)")
+		""", options: .init(theme: .site)).html
+		let release = GitHubRelease(tag: "v1.0.0", publishedAt: Date(year: 2026, month: 1, day: 1), notes: notes)
+		let html = try ReleaseNotesPage(
+			app: app,
+			releaseNotes: try #require(app.releaseNotes),
+			releases: [release],
+			project: .website
+		)
+		.renderedHTML()
+
+		#expect(html.contains("<li>Added tweak: <strong>Mute videos</strong>: Mutes them.</li>"))
+		#expect(html.contains("<li>Added <strong>keyboard sounds</strong>: Plays a sound.</li>"))
+		#expect(html.contains("macOS 15 in <a href=\"\(app.path)#older-versions\">Older Versions</a>."))
+		#expect(html.contains("macOS 14 compatible version in <a href=\"\(app.path)#older-versions\">Older Versions</a>."))
+		#expect(html.contains("Read the instructions on the app’s website."))
+		#expect(html.contains("15 on the app’s website</code>"))
+		#expect(html.contains(">Get the last version for macOS 15 on the app’s website</a>"))
+		#expect(html.contains(#"alt="Get the last version for macOS 15 on the app’s website""#))
+		#expect(html.contains("<li><strong>Fixed a bug</strong>: It works now. Really.</li>"))
+		#expect(html.contains(MarkdownTheme.site.keyboardShortcut("Shift+Command+T").rawValue))
+		#expect(html.contains("(macOS\u{00A0}26\u{00A0}only)"))
+		#expect(html.contains(">⌘K</code> and <kbd>⌘L</kbd>"))
+		#expect(html.contains(#"alt="Press ⌘P" title="⌘P (iOS 26 only)""#))
 	}
 
 	@Test
@@ -400,23 +436,30 @@ struct GitHubTests {
 		}
 	}
 
+	/**
+	The profile request for the 365 whole days before October 2, 2026, with the keys in the order of the cache.
+	*/
+	static var profileRequest: URLRequest {
+		var request = URLRequest(url: #URL("https://api.github.com/graphql"))
+		request.httpMethod = "POST"
+		request.httpBody = Data(#"{"query":"query($from: DateTime!, $to: DateTime!) { user(login: \"sindresorhus\") { sponsors { totalCount } issueComments { totalCount } contributionsCollection(from: $from, to: $to) { contributionCalendar { weeks { contributionDays { date contributionCount } } } } } }","variables":{"from":"2025-10-02T00:00:00Z","to":"2026-10-01T23:59:59Z"}}"#.utf8)
+		return request
+	}
+
 	@Test(.temporaryDirectory)
 	func `the GitHub profile keeps its jointly returned contributions and counts together`() async throws {
 		let directory = try URL.temporaryDirectory()
-		let encoder = JSONEncoder()
-		encoder.outputFormatting = .sortedKeys
-		var request = URLRequest(url: #URL("https://api.github.com/graphql"))
-		request.httpMethod = "POST"
-		request.httpBody = try encoder.encode(["query": "{ user(login: \"sindresorhus\") { sponsors { totalCount } issueComments { totalCount } contributionsCollection { contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } } } } }"])
-		let response = #"{"data":{"user":{"sponsors":{"totalCount":12},"issueComments":{"totalCount":34},"contributionsCollection":{"contributionCalendar":{"totalContributions":56,"weeks":[]}}}}}"#
-		try ResponseCache.writeFixture(for: request, body: Data(response.utf8), directory: directory)
+		let response = #"{"data":{"user":{"sponsors":{"totalCount":12},"issueComments":{"totalCount":34},"contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[{"date":"2026-10-01","contributionCount":56},{"date":"2026-10-02","contributionCount":1}]}]}}}}}"#
+		try ResponseCache.writeFixture(for: Self.profileRequest, body: Data(response.utf8), directory: directory)
 		let cache = ResponseCache(directory: directory, maximumAge: .seconds(3600))
-		let profile = try #require(try await GitHub(token: "fixture", cache: cache).profile())
+		let buildDay = try #require(SOML.Date("2026-10-02"))
+		let profile = try #require(try await GitHub(token: "fixture", cache: cache).profile(before: buildDay))
 
+		// Without the day of the build, which is not over.
 		#expect(profile.contributions.totalCount == 56)
 		#expect(profile.sponsorCount == 12)
 		#expect(profile.commentCount == 34)
-		#expect(try await GitHub(token: nil, cache: cache).profile() == nil)
+		#expect(try await GitHub(token: nil, cache: cache).profile(before: buildDay) == nil)
 	}
 
 	/**
@@ -432,7 +475,7 @@ struct GitHubTests {
 	/**
 	The search of the pull requests from others that were merged, of all time.
 	*/
-	private static let mergedPullRequestsURL = "https://api.github.com/search/issues?q=is:pr%20is:merged%20user:sindresorhus%20user:chalk%20user:avajs%20user:xojs%20user:soml-lang%20user:simple-color-palette%20-author:sindresorhus&per_page=1"
+	private static let mergedPullRequestsURL = "https://api.github.com/search/issues?q=is:pr%20is:merged%20user:sindresorhus%20user:chalk%20user:avajs%20user:xojs%20user:soml-lang%20user:simple-color-palette%20-author:sindresorhus%20-author:app/github-actions%20-author:app/copilot-swe-agent%20-author:app/dependabot&per_page=1"
 
 	/**
 	The search of the reports to Apple in public.
@@ -573,7 +616,7 @@ struct GitHubTests {
 			cache: try ResponseCache(
 				responses: [
 					"https://api.github.com/search/issues?q=is:issue%20is:closed%20user:sindresorhus%20user:chalk%20user:avajs%20user:xojs%20user:soml-lang%20user:simple-color-palette%20closed:%3E%3D2026-01-01T00:00:00Z&per_page=1": #"{"total_count": 1234, "incomplete_results": false, "items": []}"#,
-					"https://api.github.com/search/issues?q=is:pr%20is:merged%20user:sindresorhus%20user:chalk%20user:avajs%20user:xojs%20user:soml-lang%20user:simple-color-palette%20-author:sindresorhus%20merged:%3E%3D2026-01-01T00:00:00Z&per_page=1": #"{"total_count": 56, "incomplete_results": false, "items": []}"#,
+					"https://api.github.com/search/issues?q=is:pr%20is:merged%20user:sindresorhus%20user:chalk%20user:avajs%20user:xojs%20user:soml-lang%20user:simple-color-palette%20-author:sindresorhus%20-author:app/github-actions%20-author:app/copilot-swe-agent%20-author:app/dependabot%20merged:%3E%3D2026-01-01T00:00:00Z&per_page=1": #"{"total_count": 56, "incomplete_results": false, "items": []}"#,
 				]
 			)
 		)

@@ -1,7 +1,8 @@
 ---
-title: 'How to Roll a Die on Apple Watch'
+title: 'How to Roll Dice on Apple Watch'
 description: 'Roll a die, or pick any random number, on your wrist with the free Randa app for Apple Watch, or ask Siri.'
 publicationDate: 2026-11-13
+updateDate: 2026-12-20
 topic: 'iphone'
 apps: [
 	'randa'
@@ -23,9 +24,10 @@ apps: [
 On a watch with the double tap gesture, double tap with your fingers to roll without touching the screen. Randa keeps the range while the app is open or in the background, so you only tap the number.
 
 @Tips {
+- For two dice, tap twice and add the numbers. Leave “Consecutively Unique Numbers” off so you can roll doubles. A range of 2 to 12 gives a 12 as often as a 7.
 - For a die with more sides, like 20, change the second number.
 - For a coin flip, use 0 and 1.
-- To never get the same number two times in a row, tap “Settings”, and turn on “Consecutively Unique Numbers”.
+- For other games where you cannot pick the same number twice in a row, tap “Settings”, and turn on “Consecutively Unique Numbers”.
 }
 
 ## Without an app

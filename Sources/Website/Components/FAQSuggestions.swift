@@ -55,7 +55,7 @@ struct FAQSuggestions: ScriptedElement {
 				.style(Styles.title)
 
 				button(.part(Parts.dismiss), .type(.button)) {
-					Icon.close.size(.rootEm(0.875))
+					Icon.closeButtonIcon
 				}
 				.accessibilityLabel("Dismiss")
 				.style(Styles.dismissButton)
@@ -104,10 +104,15 @@ struct FAQSuggestions: ScriptedElement {
 				Icon.paperclip.size(.rootEm(0.875))
 				"Attach Files"
 			}
+			// A word of the sentence, so its text is on the baseline of the text around it, and only the paper clip is centered.
 			.style {
 				$0
 					.chip(hasIcon: true)
-					.verticalAlign(.middle)
+					.verticalAlign(.baseline)
+					.alignItems(.baseline)
+					.nested(Icon.selector) {
+						$0.alignSelf(.center)
+					}
 			}
 
 			", press "
@@ -274,23 +279,28 @@ struct FAQSuggestions: ScriptedElement {
 							.offset(y: .rootEm(-0.25))
 					}
 			case .crashWarning:
+				// The look of a warning alert of the text (``ProseStyles/alertStyle(_:)``), with the corners of the fields above and below it.
 				Style()
 					.margin(.top, .rootEm(0.75))
-					.padding(.rootEm(0.75))
-					.border()
+					.padding(vertical: .rootEm(0.75), horizontal: .rootEm(1.125))
+					.border(.leading, width: ProseStyles.alertBorderWidth)
+					.combined(with: ProseStyles.alertStyle(.warning))
 					.cornerRadius(.fieldRadius)
 					.textStyle(.caption)
-					.borderColor(.amber(300), dark: .amber(700))
-					.color(.amber(800), dark: .amber(300))
-					.background(.amber(50), dark: .amber(900).opacity(0.2))
+					.color(.bodyText)
 					// The keys and the folder of the steps for a Mac look like in the text of the site.
 					.combined(with: ProseStyles.keyboardKeys)
 					.combined(with: ProseStyles.inlineCode)
 			case .crashReportLink:
+				// Like a link in an alert: the underline has the color of the line of the alert, and it is thicker under the pointer and with the focus of the keyboard.
 				Style()
-					.fontWeight(.medium)
-					.underline()
-					.hoverColor(.amber(900), dark: .amber(200))
+					.textLink()
+					.underlineColor(ProseStyles.alertLinkColor.value)
+					.hoverOrFocusVisible {
+						$0
+							.underlineColor(ProseStyles.alertLinkColor.value)
+							.underlineThickness(.pixels(4))
+					}
 			case .header:
 				Style()
 					.hstack(alignment: .center, justification: .spaceBetween)
@@ -300,7 +310,11 @@ struct FAQSuggestions: ScriptedElement {
 					.fontWeight(.semibold)
 					.color(.secondaryText)
 			case .dismissButton:
-				Style().iconButton(hoverFill: .cardHover, isOutset: true)
+				// It reaches into the padding of the box, so the icon lines up with the end of the questions.
+				Style()
+					.closeButton()
+					.margin(.rootEm(-0.375))
+					.minimumTapArea()
 			case .list:
 				Style().vstack(spacing: .rootEm(0.5))
 			// A question that wraps keeps its lines next to the chevron.

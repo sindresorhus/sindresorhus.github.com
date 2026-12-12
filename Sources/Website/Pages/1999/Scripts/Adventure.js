@@ -1,31 +1,11 @@
-// Sindre’s Quest for the Golden Waffle on the 1999 page, a point-and-click adventure like the games of LucasArts and Sierra in the 1990s, with verbs, an inventory, conversations, deaths, saves, and a hint line, and its box, its manual, its copy protection, and its four floppy disks. The canvas runs only while it is on the screen and the tab is visible. Saved games are kept in the browser. The sound button turns on the sound of the other adventure games of the page too (WAFFLE QUEST, Insult Seagull Fighting, and the linking book), with the `geocities-adventure-sound` event.
-import GeoCitiesElement, {randomItem, clamp, nextFrame} from '/scripts/geocities-element.js';
+// Sindre’s Quest for the Golden Waffle on the 1999 page, a point-and-click adventure like the games of LucasArts and Sierra in the 1990s, with verbs, an inventory, conversations, deaths, saves, and a hint line, and its box, its manual, its copy protection, and its four floppy disks. The canvas runs only while it is on the screen and the tab is visible. Saved games are kept in the browser. The sound button turns on the sound of the other adventure games of the page too (WAFFLE QUEST, Insult Seagull Fighting, and the linking book).
+import GeoCitiesElement, {randomItem, clamp, nextFrame, hasModifier, sum} from '/scripts/geocities-element.js';
 import {canvasPoint, fillShape, fillEllipse, fillPolygon, makeCanvas, pixelTextWidth, drawPixelText} from '/scripts/geocities-canvas.js';
-import {beep, palette, drawSprite} from '/scripts/geocities-adventure.js';
+import {beep as playBeep, palette, drawSprite, characters, showChoices} from '/scripts/geocities-adventure.js';
 
 // The people and animals of Sindre's Quest, as sprites that face right.
 const sprites = {
-	sindre: [
-		'...hhh...',
-		'..hhhhhh.',
-		'.hhhhhhh.',
-		'.hhsssss.',
-		'.hsssksk.',
-		'.hsssssss',
-		'..sssSss.',
-		'...ssss..',
-		'..bbbbb..',
-		'.bbbbbbb.',
-		'.bbbbbbb.',
-		'sbbbbbbbs',
-		's.bbbbb.s',
-		'..bbbbb..',
-		'..BBBBB..',
-		'..BB.BB..',
-		'..BB.BB..',
-		'..BB.BB..',
-		'..kkk.kkk',
-	],
+	...characters,
 	sindreStep: [
 		'..BBBBB..',
 		'.BB...BB.',
@@ -166,15 +146,6 @@ const sprites = {
 		'..TTTTT..TTTTT...',
 		'..TTTTT..TTTTT...',
 	],
-	seagull: [
-		'..www.....',
-		'.wwkww....',
-		'oowwww....',
-		'..wwwwwwll',
-		'..wwwwwlll',
-		'...wwwwll.',
-		'....o.o...',
-	],
 	glitter: [
 		'.......y..',
 		'......yy..',
@@ -262,14 +233,8 @@ const itemIcons = {
 
 class GeoCitiesAdventure extends GeoCitiesElement {
 	#game;
-	#isSoundOn = false;
 
 	connected() {
-		// The sound button of Sindre’s Quest turns the sound on and off for all the adventure games of the page.
-		this.on(document, 'geocities-adventure-sound', event => {
-			this.#isSoundOn = event.detail.isOn;
-		});
-
 		this.#game = this.#setUpGame();
 		this.#setUpBox();
 	}
@@ -285,13 +250,6 @@ class GeoCitiesAdventure extends GeoCitiesElement {
 
 	reducedMotionChanged() {
 		this.#game.reducedMotionChanged();
-	}
-
-	// The audio is made at the first sound, in the click or the key press that makes it, as browsers only let audio start then.
-	#beep(...options) {
-		if (this.#isSoundOn) {
-			beep(this.sound(), ...options);
-		}
 	}
 
 	// Sindre's Quest for the Golden Waffle, a point-and-click adventure like the games of LucasArts: pick a verb, then click a thing in the scene, and Sindre walks there and does it. Things in the inventory go together with Use. The people talk, and the visitor picks what Sindre says from a list. The score and three saved games are kept in the browser.
@@ -327,9 +285,7 @@ class GeoCitiesAdventure extends GeoCitiesElement {
 		const slotButtons = [...this.querySelectorAll('[data-part="slot"]')];
 		const soundButton = this.querySelector('[data-adventure-action="sound"]');
 
-		const beep = (...options) => {
-			this.#beep(...options);
-		};
+		const beep = (...options) => playBeep(this, ...options);
 
 		const width = canvas.width;
 		const height = canvas.height;
@@ -366,14 +322,7 @@ class GeoCitiesAdventure extends GeoCitiesElement {
 		let hintStep = 0;
 		let bill = this.stored('bill', 0);
 
-		const score = () => {
-			let total = 0;
-			for (const points of Object.values(state.points)) {
-				total += points;
-			}
-
-			return total;
-		};
+		const score = () => sum(Object.values(state.points));
 		const has = item => state.items.includes(item);
 		const flag = name => Boolean(state.flags[name]);
 
@@ -475,22 +424,17 @@ class GeoCitiesAdventure extends GeoCitiesElement {
 			verbBar.hidden = true;
 			inventory.hidden = true;
 			choices.hidden = false;
-			for (const [index, button] of choiceButtons.entries()) {
-				const option = options[index];
-				button.hidden = !option;
-				button.textContent = option?.text ?? '';
-				button.onclick = option ? () => {
-					const wasInChoices = choices.contains(document.activeElement);
-					choices.hidden = true;
-					verbBar.hidden = false;
-					inventory.hidden = false;
-					if (wasInChoices) {
-						canvas.focus({preventScroll: true});
-					}
+			showChoices(choiceButtons, options, option => {
+				const wasInChoices = choices.contains(document.activeElement);
+				choices.hidden = true;
+				verbBar.hidden = false;
+				inventory.hidden = false;
+				if (wasInChoices) {
+					canvas.focus({preventScroll: true});
+				}
 
-					resolve(option);
-				} : undefined;
-			}
+				resolve(option);
+			});
 
 			if (hadFocus) {
 				choiceButtons[0].focus({preventScroll: true});
@@ -2109,7 +2053,7 @@ class GeoCitiesAdventure extends GeoCitiesElement {
 				return;
 			}
 
-			if (!isPlaying() || isBusy || event.metaKey || event.ctrlKey || event.altKey) {
+			if (!isPlaying() || isBusy || hasModifier(event)) {
 				return;
 			}
 
@@ -2429,11 +2373,11 @@ class GeoCitiesAdventure extends GeoCitiesElement {
 			call: callHintLine,
 			hint: giveHint,
 			sound: () => {
-				// The other adventure games of the page listen too, so one button turns on the sound of all of them, and this game hears it like they do.
-				document.dispatchEvent(new CustomEvent('geocities-adventure-sound', {detail: {isOn: !this.#isSoundOn}}));
+				// One button controls the sound of all the adventure games on the page.
+				const isOn = soundButton.getAttribute('aria-pressed') !== 'true';
+				soundButton.textContent = isOn ? '🔊 Sound: On' : '🔈 Sound: Off';
+				soundButton.setAttribute('aria-pressed', String(isOn));
 				beep(660, 0.1);
-				soundButton.textContent = this.#isSoundOn ? '🔊 Sound: On' : '🔈 Sound: Off';
-				soundButton.setAttribute('aria-pressed', String(this.#isSoundOn));
 			},
 		};
 

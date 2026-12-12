@@ -1,5 +1,5 @@
 // My room on the 1999 page, as a QuickTime VR panorama with a Polaroid camera. The shared toys of `geocities.js`, like Glitter, are used through events on the document.
-import GeoCitiesElement, {randomItem, clamp, plural} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, clamp, plural, hasModifier} from '/scripts/geocities-element.js';
 import {canvasPoint, makeCanvas, pixelTextWidth, drawPixelText} from '/scripts/geocities-canvas.js';
 
 // Scrolls to a section and focuses it, like a link to it, so the keyboard goes on from there.
@@ -826,9 +826,13 @@ const setUpPanorama = (room, {view, flash, status}) => {
 	});
 
 	const movementKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+	const describeCenter = () => {
+		const id = hotspotAt(view.width / 2, view.height / 2);
+		status.textContent = id ? `In the middle: ${names[id]}. Press Enter to click it.` : 'Use the arrow keys to look around.';
+	};
 
 	room.on(view, 'keydown', event => {
-		if (event.metaKey || event.altKey) {
+		if (hasModifier(event)) {
 			return;
 		}
 
@@ -842,8 +846,7 @@ const setUpPanorama = (room, {view, flash, status}) => {
 			}
 
 			if (!event.repeat) {
-				const id = hotspotAt(view.width / 2, view.height / 2);
-				status.textContent = id ? `In the middle: ${names[id]}. Press Enter to click it.` : 'Use the arrow keys to look around.';
+				describeCenter();
 			}
 		} else if (event.key === '+' || event.key === '=') {
 			event.preventDefault();
@@ -865,11 +868,9 @@ const setUpPanorama = (room, {view, flash, status}) => {
 	});
 
 	room.on(view, 'keyup', event => {
-		input.keys.delete(event.key);
 		// The status says what is in the middle once the turn stops.
-		if (movementKeys.has(event.key) && input.keys.size === 0) {
-			const id = hotspotAt(view.width / 2, view.height / 2);
-			status.textContent = id ? `In the middle: ${names[id]}. Press Enter to click it.` : 'Use the arrow keys to look around.';
+		if (input.keys.delete(event.key) && input.keys.size === 0) {
+			describeCenter();
 		}
 	});
 

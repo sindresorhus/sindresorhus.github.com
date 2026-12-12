@@ -8,7 +8,7 @@ redirectFrom: [
 sponsorTiers: [
 	# A “🦄🌈 Sponsor” tier for $1500/month has no sponsors now.
 	{
-		title: '🦄 Sponsor'
+		title: '🦄 Sponsors'
 		price: '$1000/month'
 		sponsors: [
 			{
@@ -32,7 +32,7 @@ sponsorTiers: [
 		]
 	}
 	{
-		title: 'Silver Sponsor'
+		title: 'Silver Sponsors'
 		price: '$100/month'
 		sponsors: [
 			{
@@ -69,7 +69,7 @@ sponsorTiers: [
 		]
 	}
 	{
-		title: 'Top Supporter'
+		title: 'Top Supporters'
 		price: '$50/month'
 		sponsors: [
 			{
@@ -99,7 +99,7 @@ sponsorTiers: [
 
 # Thanks! 🙌
 
-I’m truly grateful to all the wonderful humans and companies supporting my open source work on [GitHub Sponsors](https://github.com/sponsors/sindresorhus) and [Open Collective](https://opencollective.com/sindresorhus).
+I’m truly grateful to all the wonderful humans and companies supporting my open-source work on [GitHub Sponsors](https://github.com/sponsors/sindresorhus) and [Open Collective](https://opencollective.com/sindresorhus).
 
 @Sponsors
 
@@ -107,4 +107,4 @@ See all supporters on [GitHub Sponsors](https://github.com/sponsors/sindresorhus
 
 ## Become a Supporter
 
-[Support my open source work 🙌](/donate)
+[Support my open-source work 🙌](/donate)

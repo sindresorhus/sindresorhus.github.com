@@ -2,6 +2,7 @@
 title: 'How to Transcribe a Video to Text on iPhone'
 description: 'Get the speech of a video in your photo library as text or subtitles with Aiko, which transcribes about 100 languages on your iPhone, or use Live Captions.'
 publicationDate: 2026-11-11
+updateDate: 2026-12-20
 topic: 'iphone'
 apps: [
 	'aiko'
@@ -37,4 +38,6 @@ Live Captions writes the words of any audio that plays on the iPhone:
 
 It needs iPhone 11 or later, and it is not in all languages, countries, or regions. <source:https://support.apple.com/guide/iphone/iphe0990f7bb/ios>
 
-It is good to follow a video without sound. But you must play all of the video, and you get only the text. Aiko transcribes the file without playing it, and it can save subtitles with times.
+On iOS 27 or later, iPhone 15 Pro, iPhone 16, and later models can also generate English subtitles for a video that has none, in supported apps, like Photos and Messages. They can show by themselves, like when the iPhone is muted, and you can choose them in “Subtitles” of the video player. <source:https://support.apple.com/guide/iphone/iph3e2e23d1/ios>
+
+Both are good to follow a video without sound. But you must play all of the video. Aiko transcribes the file without playing it, and it can save subtitles with times.

@@ -1,6 +1,9 @@
 ---
 title: 'About'
 description: 'Sindre Sorhus is a full-time open-source developer who makes apps for Apple devices.'
+searchKeywords: [
+	'Sindre Sorhus'
+]
 ---
 
 Hi, I’m Sindre ([hear how to say&nbsp;it](/assets/sindre-sorhus-pronunciation.m4a)). I make apps and open&#8209;source software, full time and on my own. In 2014, I quit my office job to backpack around Southeast Asia and work on open source. The backpacking ended, but the open source never did.
@@ -95,7 +98,7 @@ That era is mostly gone. Even [Delicious Library shut down](https://daringfireba
 	- Added: [Ky](https://github.com/sindresorhus/ky)
 - 2017
 	- Added: Released my [first Mac app](/battery-indicator)
-	- Added: My first app on [Setapp](/lungo)
+	- Added: My first app on Setapp, [Lungo](/lungo)
 - 2016
 	- Removed: Being broke
 	- Added: More unicorns, with [eslint-plugin-unicorn](https://github.com/sindresorhus/eslint-plugin-unicorn)
@@ -243,7 +246,7 @@ Open source travels. I write a small package to solve my own problem, and years 
 - [Google’s Gemini dictation demo for Mac](https://github.com/google-gemini/jot-gemini-transcribe-macOS/blob/9976926959a6043eac01ffff4d914a7c7762ecfa/JotCore/Package.swift#L27) uses KeyboardShortcuts for push-to-talk
 	- Hold a key, speak, and it types
 - [Got](https://github.com/sindresorhus/got/blob/eac0aa1294395a1bbe2a9825141fd320346aa6c1/readme.md?plain=1#L436) once powered Segment’s main backend API
-	- And the RPC client for all their microservices. That’s a long journey for a package with a three-letter name
+	- And the RPC client for all their microservices. That’s a long journey for a package with a three&#8209;letter name
 - [Chalk](https://github.com/chalk/chalk) prints NASA’s green checkmarks
 	- NASA’s [app generator for Terra UI](https://github.com/nasa/terra-ui-components/blob/656f320a3245be325ce79f10f1826cf0710bbe3a/packages/create-terra-ui-app/bin/create-terra-ui-app.js#L29) uses it for its build messages, and Google’s [zx](https://github.com/google/zx/blob/d24bef75cc3ad7cabc51ae4db993978cbe3d2202/src/log.ts#L96-L105) colors its output with it
 - NASA, Wikimedia, and the BBC lint their code with unicorns
@@ -267,6 +270,8 @@ Open source travels. I write a small package to solve my own problem, and years 
 	- A short name for an app that shows the date in the menu bar
 - [Imago](/imago) is Latin for “image”
 	- In biology, it’s also the adult stage of an insect, like a butterfly
+- [XO](https://github.com/xojs/xo) means “hugs and kisses”
+	- A kind name for a linter. [Ky](https://github.com/sindresorhus/ky) is just a short name, but in Japanese slang, KY is a person who “cannot read the air”
 - My package that does nothing gets thousands of downloads a week
 	- [noop3](https://www.npmjs.com/package/noop3) is “Supreme nothingness”, now at version 1000.0.0
 }

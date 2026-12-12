@@ -1,4 +1,4 @@
-import {parts, prefersReducedMotion} from '/scripts/dom.js';
+import {isComposingKey, parts, prefersReducedMotion} from '/scripts/dom.js';
 
 class AppMedia extends HTMLElement {
 	// The videos that the visitor paused, which stay paused when they come back into view.
@@ -21,6 +21,9 @@ class AppMedia extends HTMLElement {
 	#playVideosInView() {
 		const {signal} = this.#abortController;
 		const videos = this.querySelectorAll('video');
+		if (videos.length === 0) {
+			return;
+		}
 
 		const videosInView = new WeakSet();
 
@@ -93,6 +96,10 @@ class AppMedia extends HTMLElement {
 
 			video.addEventListener('click', () => toggle(video), {signal});
 			video.addEventListener('keydown', event => {
+				if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isComposingKey(event)) {
+					return;
+				}
+
 				if (event.key === 'Enter' || event.key === ' ') {
 					event.preventDefault();
 
@@ -197,6 +204,17 @@ class AppMedia extends HTMLElement {
 				scrollTo(index);
 			}, {signal});
 		}
+
+		// A tap on the item that peeks in at the side, like on phones, scrolls to it. In the capture phase, so the tap does not also play or pause a video in that item. A tap on the item in view does what it did before.
+		carousel.addEventListener('click', event => {
+			const index = items.findIndex(item => item.contains(event.target));
+			if (index === -1 || index === visibleIndex()) {
+				return;
+			}
+
+			event.stopPropagation();
+			scrollTo(index);
+		}, {signal, capture: true});
 
 		dotList.hidden = false;
 

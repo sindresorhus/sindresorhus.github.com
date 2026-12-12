@@ -102,10 +102,19 @@ Google Meet links can open in Chrome, Figma links in the Figma app, and links fr
 
 @Feature(title: "Open each link in the right place", label: "Rules") {
 	Make a rule for a website or for the app you click links in, and choose the browser, browser profile, or app that opens them. Some links need no rule at all: Velja can open Google Meet links in Chrome, and Zoom, Microsoft Teams, and Figma links in their desktop apps. <guide:open-links-in-specific-browser-mac>
+
+	| When you click | Velja opens it in |
+	| --- | --- |
+	| A Google Meet link | Chrome |
+	| A Figma link | The Figma app |
+	| A link in Slack | Chrome, with your “Work” profile |
+	| Any other link | Safari |
 }
 
 @Feature(title: "Pick a browser when you click", label: "Browser prompt") {
 	Velja can show a prompt with your browsers for all links, only for links from some apps, or only when you hold ++Fn++ while you click. Press a key to pick a browser. ++Command++-click a browser to always open that website there. <guide:browser-picker-mac>
+
+	![The Velja prompt with four browsers, each with a number to press](screenshot2.jpg)
 }
 
 @Feature(title: "Keep work and personal browsing apart", label: "Profiles") {
@@ -146,10 +155,10 @@ Any browser.
 - [Helium](https://helium.computer)
 - Thorium
 - Wavebox
-- Firefox *(and Firefox Nightly, Firefox Developer Edition)* \*
-- Zen \*
-
-\* Only supports [new-style profiles](https://support.mozilla.org/en-US/kb/profile-management), not ones created with `about:profiles`. [How to migrate.](#firefox-migrate-profiles)
+- Firefox *(and Firefox Nightly, Firefox Developer Edition)*
+	:: Only [new-style profiles](https://support.mozilla.org/en-US/kb/profile-management), not ones created with `about:profiles`. [How to migrate.](#firefox-migrate-profiles)
+- Zen
+	:: Only [new-style profiles](https://support.mozilla.org/en-US/kb/profile-management), not ones created with `about:profiles`. [How to migrate.](#firefox-migrate-profiles)
 
 Not supported: [Safari](#safari-profiles), [Dia](#dia-profiles), Arc, and Opera.
 
@@ -170,7 +179,30 @@ Safari is not supported built-in, but can be supported with [Safari-Private](htt
 
 ## Tips
 
-### Prompt
+@Chips(label: "Tips") {
+- [Prompt](#prompt)
+- [Prompt shortcuts](#prompt-shortcuts)
+- [Copy URL](#copy-url)
+- [Alternative browser](#alternative-browser-rules)
+- [Links from an app](#app-rule)
+- [Run a shortcut](#shortcut-rule)
+- [Transform URLs](#global-url-transformation)
+- [Extension to another browser](#extension-to-browser)
+- [Private window](#private-window)
+- [Multiple URLs](#open-multiple-urls)
+- [Website-wrapper apps](#website-wrapper-app)
+- [Default browser](#open-default-browser)
+- [System services](#macos-services)
+- [Browser extensions](#browser-extensions)
+- [Current website](#current-website)
+- [Links from a browser](#browser-links)
+- [Launch browsers](#launch-browsers)
+- [Browser profiles](#profile-rule)
+- [Switch by time or place](#automatic-switch)
+- [Miscellaneous](#miscellaneous)
+}
+
+### Prompt {#prompt}
 
 Instead of showing the browser prompt by default, you could set it as the alternative browser, which would make it show when you hold the ++Fn++ key while clicking a link.
 
@@ -178,7 +210,7 @@ You could also create a custom rule and select “Prompt” as the browser. For 
 
 If you want to open a link in the background, press ++Control++ when selecting a browser in the prompt. [Known issue.](#chrome-background-bug)
 
-### Prompt shortcuts
+### Prompt shortcuts {#prompt-shortcuts}
 
 While showing the browser prompt, you can press ++Option++ to show buttons to copy or share the link. Or press ++Shift++ or ++Command+C++ to quickly copy the link.
 
@@ -188,13 +220,19 @@ Press ++Control+Tab++ / ++Control+Shift+Tab++ or arrow keys to cycle through bro
 
 ++Command++-click a browser to create a rule that always opens the current domain in that browser. You can also right-click a browser for more options, including creating a rule and opening in a new window (if supported by the browser).
 
-### Copy URL
+### Copy URL {#copy-url}
 
-See the above tip.
+Select “Copy” as the browser to copy links to the clipboard instead of opening them. You can use it as your primary browser, as your alternative browser, or in a custom rule. For example, a rule could copy links clicked in Slack instead of opening them.
+
+In the browser prompt, see the above tip.
 
 You can also have “copy URL” as a browser choice in the prompt by installing [this app](https://github.com/sindresorhus/Copy-URL).
 
-### Open links clicked in a specific app in a specific browser
+### Apply rules when using the alternative browser {#alternative-browser-rules}
+
+By default, holding the alternative browser modifier while clicking a link skips your rules and opens the link in the alternative browser. If you would rather have your rules still apply, enable “Apply rules to alternative browser” below the alternative browser setting in the “Browsers” pane. Links matching one of your rules then open according to the rule, and only the remaining links open in the alternative browser. Rules set to open in the “Default” browser open in the alternative browser instead. The “Apps” settings are not applied, as you asked for a browser.
+
+### Open links clicked in a specific app in a specific browser {#app-rule}
 
 For example, to open all links you click in Slack in Chrome:
 
@@ -220,7 +258,7 @@ This differs from the “Transform URL” option inside a rule. A rule’s trans
 
 Keep the [log window](#debug) open while testing. It records whether the global script changed the URL, made no changes, or failed. Failures include the transformation error and input URL. If the script fails, Velja continues matching rules with the URL from before the script ran.
 
-### Using the Velja browser extension to open links directly in another browser
+### Using the Velja browser extension to open links directly in another browser {#extension-to-browser}
 
 To open links from one browser to another when clicking the Velja browser extension icon without seeing a prompt:
 
@@ -231,7 +269,7 @@ To open links from one browser to another when clicking the Velja browser extens
 
 For example, clicking the Velja extension icon in Safari should now open the link directly in Firefox.
 
-### Open links in a private/incognito window
+### Open links in a private/incognito window {#private-window}
 
 Select a destination such as **Firefox (Private)** or **Chrome (Private)** in Velja’s browser picker. You can use it as your primary browser to open external links privately, as your alternative browser, or in a custom rule for specific websites or source apps. <guide:open-links-in-private-window-mac>
 
@@ -241,11 +279,11 @@ To show private destinations in the browser prompt and menu, enable them in “S
 
 For Safari, use [Safari Private](https://github.com/sindresorhus/Safari-Private).
 
-### Open multiple URLs
+### Open multiple URLs {#open-multiple-urls}
 
 If you have a document with many URLs you want to open, select them, right-click, go to “Services”, and click “Open URLs with Velja”. [More about the system services.](#macos-services)
 
-### Open links in a website-wrapper app
+### Open links in a website-wrapper app {#website-wrapper-app}
 
 Let’s say you have generated a website wrapper app for facebook.com using an app like [Unite](https://www.bzgapps.com/unite) or [Coherence](https://www.bzgapps.com/coherence), and you want all links to Facebook to go to this app instead of your browser:
 
@@ -255,7 +293,7 @@ Let’s say you have generated a website wrapper app for facebook.com using an a
 4. Create a new “URL Matchers” matcher and write “facebook.com” in the “Match” field.
 5. Click “Save”.
 
-### Open default browser
+### Open default browser {#open-default-browser}
 
 You can use the [“Open Default Browser” shortcut](https://www.icloud.com/shortcuts/c0104150c4054ff2a577237056aad083) to open the default browser.
 
@@ -273,7 +311,7 @@ If you want to force the link to open in the background, press ++Shift++ when ac
 
 *You may have to enable the service in “[System Settings › Keyboard › Keyboard Shortcuts… › Services](x-apple.systempreferences:com.apple.Keyboard-Settings.extension)”.*
 
-### Browser extensions
+### Browser extensions {#browser-extensions}
 
 - Safari
 	:: Built-in. Turn it on in the Safari settings.
@@ -281,7 +319,7 @@ If you want to force the link to open in the background, press ++Shift++ when ac
 	:: Also works in Edge, Brave, and other Chromium-based browsers.
 - [Firefox](https://addons.mozilla.org/firefox/addon/velja/)
 
-### Open the current website in a different browser
+### Open the current website in a different browser {#current-website}
 
 For example, you are surfing a website in Safari and want to open it in Chrome.
 
@@ -295,7 +333,7 @@ You could also show the browser prompt when pressing a keyboard shortcut:
 
 If you want to open the website in a specific browser directly instead of showing the browser prompt, add the [“Open Safari URL in Arc” shortcut](https://www.icloud.com/shortcuts/d3f833d1a1334d169ccefe26fa0ec240) instead, and change Arc to your browser in the shortcut. Arc stops working on 22 December 2026.
 
-### Open links clicked in a browser or PWA in a specific browser
+### Open links clicked in a browser or PWA in a specific browser {#browser-links}
 
 Velja generally cannot handle links clicked in a browser because browsers don’t notify the system about it. However, there is a workaround. Install the [Redirector browser extension](https://rxliuli.com/project/redirector/) and make a rule in that extension to open links in Velja. Here’s an [example rule](https://www.dropbox.com/scl/fi/nlfz76zbfd2fy0sg2ebz1/rules-1750189056.json?rlkey=32vbyznt3051ibd1lhbafbhtb&raw=1) (import it into the Redirector extension) that opens certain URLs clicked in a browser in Velja.
 
@@ -317,11 +355,11 @@ defaults write com.microsoft.Edge ExternalProtocolDialogShowAlwaysOpenCheckbox -
 
 For other Chrome-based browsers, replace `com.google.Chrome` with their bundle identifier in the above commands.
 
-### Launch browsers from Velja menu
+### Launch browsers from Velja menu {#launch-browsers}
 
 Hold the ++Option++ key when clicking a browser in the Velja menu to launch it instead of setting it as the current browser. You can also press ++Option+1++ through ++Option+9++ to quickly open a browser by its position in the list. This even works with browser profiles.
 
-### Open certain URLs in a specific browser profile
+### Open certain URLs in a specific browser profile {#profile-rule}
 
 1. Open the Velja settings.
 2. Go to the “Browsers” tab and grant access to browser profiles.
@@ -334,15 +372,15 @@ Hold the ++Option++ key when clicking a browser in the Velja menu to launch it i
 
 Chrome’s AppleScript support does not know about profiles. Please star [the Chrome issue about AppleScript and profiles](https://issues.chromium.org/issues/40962200), as a fix would help Velja users.
 
-### Automatically switch browser or browser profile based on time, location, or Focus mode
+### Automatically switch browser or browser profile based on time, location, or Focus mode {#automatic-switch}
 
 Say you use different browser profiles for work and home and want them to switch automatically. This is a good use for the Shortcuts app. Create a shortcut with the “Set Default Browser” action that sets the browser profile to the one you want at home and another for work. Then use Shortcuts automations to run these shortcuts at specific times, or based on your Focus mode if you have one for work. You could even run the shortcuts based on Wi-Fi name, which may be easier than defining work times if you work from an office.
 
-### Miscellaneous
+### Miscellaneous {#miscellaneous}
 
 - In the Velja menu, you can click “History” to directly open the history window.
 - In “Settings › Advanced”, set a keyboard shortcut to open the copied link in your primary browser, and one for your alternative browser.
-- In “Settings › Extras”, turn on “Force opened links to be HTTPS” to open `http://` links that no rule handles with HTTPS, except local addresses. You can also turn on “Remove leading “mailto:” when copying email addresses”.
+- In “Settings › Extras”, turn on “Force opened links to be HTTPS” to open `http://` links that no rule handles with HTTPS, except local addresses. You can also turn on “Remove leading ‘mailto:’ when copying email addresses”.
 
 ## Frequently Asked Questions {#faq}
 
@@ -478,6 +516,8 @@ However, some apps are not feasible:
 	+ Only supports opening links to a todo item and it only works when the app is already running.
 - Craft.do
 	+ The app does not accept any links. It does accept [custom URL scheme](https://support.craft.do/hc/articles/360020168838-Using-URL-Scheme) links, but I’m not interested in having to maintain more code to transform URLs in Velja when the services should just handle it themselves in their desktop apps.
+- [Indigo](https://apps.apple.com/app/id6763755310) (Mastodon and Bluesky client)
+	+ The app does not accept Mastodon links.
 
 And some apps do not need special support because they already support [universal links](https://developer.apple.com/ios/universal-links/):
 - ChatGPT

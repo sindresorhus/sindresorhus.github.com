@@ -91,7 +91,7 @@ struct AttachmentPicker: ScriptedElement {
 					.style(Styles.size)
 
 				button(.type(.button), .part(Parts.removeButton)) {
-					Icon.close.size(.rootEm(0.75))
+					Icon.closeButtonIcon
 				}
 				.style(Styles.removeButton)
 
@@ -184,7 +184,7 @@ struct AttachmentPicker: ScriptedElement {
 				Style()
 					.margin(.leading, .rootEm(0.75))
 					.secondaryText()
-					.nested("&:has(+ :not(:empty))") {
+					.directlyBefore(":not(:empty)") {
 						$0.hidden()
 					}
 			case .summary:
@@ -245,16 +245,11 @@ struct AttachmentPicker: ScriptedElement {
 						$0.color(.red(600), dark: .red(400))
 					}
 			case .removeButton:
-				// A round button at the end of the row. The auto margin moves it there.
+				// At the end of the row. The auto margin moves it there.
 				Style()
-					.hstack(alignment: .center, justification: .center)
-					.frame(size: .rootEm(1.75))
+					.closeButton()
 					.margin(.leading, .auto)
-					.flexShrink(0)
-					.cornerRadius(.capsule)
 					.minimumTapArea()
-					.color(.secondaryText)
-					.hoverFill(.cardHover, color: .primaryText)
 			case .tooLargeNotice:
 				Style()
 					.hidden()

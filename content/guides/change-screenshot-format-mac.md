@@ -4,13 +4,14 @@ description: 'macOS saves screenshots as PNG files. Change the format to JPG, HE
 publicationDate: 2026-11-11
 topic: 'text-and-images'
 isForNewMacOwners: true
+command: 'defaults write com.apple.screencapture type jpg'
 apps: [
 	'shortcutie'
 ]
 ---
 
 @QuickAnswer {
-	macOS saves screenshots as PNG files, which can be large. To save them as JPG, run `defaults write com.apple.screencapture type jpg` in the Terminal app. To change the format without Terminal, or to change it often, use the “Set Screenshot Format” action of [Shortcutie](/shortcutie) in the Shortcuts app.
+	macOS saves screenshots as PNG files, which can be large. [Without an app](#without-an-app), you can switch to JPG with one Terminal command. To change the format without Terminal, or to change it often, use the “Set Screenshot Format” action of [Shortcutie](/shortcutie) in the Shortcuts app.
 }
 
 ## With Shortcutie
@@ -24,7 +25,7 @@ A shortcut is better than the Terminal command when you use more than one format
 1. Run the shortcut. The next screenshot that you take has the new format.
 }
 
-Make one shortcut for each format that you use. To change the format in one click, [put the shortcuts in the menu bar](guide:add-shortcut-to-menu-bar-mac), or [give them a keyboard shortcut](https://support.apple.com/guide/shortcuts-mac/apd163eb9f95/mac). The “Get Screenshot Format” action gives the format that is set now.
+Make one shortcut for each format that you use. To change the format in one click, [put the shortcuts in the menu bar](guide:add-shortcut-to-menu-bar-mac), or [give them a keyboard shortcut](guide:keyboard-shortcut-to-open-app-mac#without-an-app). The “Get Screenshot Format” action gives the format that is set now.
 
 ## Without an app
 
@@ -44,4 +45,4 @@ The command changes the same setting as the action of Shortcutie, so it is all y
 
 On the Mac models that support it, macOS 26 and later can also save HDR screenshots in the HEIF format: press ++Shift+Command+5++, click “Options”, and choose “HDR”. This menu has no JPG format. <source:https://support.apple.com/102646>
 
-To change the folder of the screenshots, see [how to change the screenshot location](guide:change-screenshot-location-mac).
+To change the folder or the name of the screenshots, see [how to change the screenshot location](guide:change-screenshot-location-mac) and [how to change the screenshot name](guide:change-screenshot-name-mac).

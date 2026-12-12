@@ -343,13 +343,7 @@ class GeoCitiesWindowsSpider extends GeoCitiesElement {
 	}
 
 	#tone(frequency, start, duration, {type = 'triangle', volume = 0.1, slide} = {}) {
-		const sound = this.#audio();
-
-		if (!sound) {
-			return;
-		}
-
-		playTone(sound, frequency, start, duration, {type, volume, slide});
+		playTone(this.#audio(), frequency, start, duration, {type, volume, slide});
 	}
 
 	// The snap of a card on the table, a short burst of noise through a filter.

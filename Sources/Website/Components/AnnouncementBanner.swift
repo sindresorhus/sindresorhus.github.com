@@ -21,7 +21,7 @@ struct AnnouncementBanner: HTML {
 		aside {
 			div {
 				span {
-					Icon.sparkles.size(.rootEm(1))
+					Icon.tag.size(.rootEm(1))
 				}
 				.style(Styles.icon)
 
@@ -78,8 +78,8 @@ struct AnnouncementBanner: HTML {
 						)
 					)
 					.textAlign(.center)
-					// In a row, the corners follow the round ends of the button: the padding plus half the height of a small button (2.3125rem).
-					.from(.smallTablet) {
+					// In a row, the corners follow the round ends of the button: the padding plus half the height of a small button (2.3125rem). Not below tablets, where a long text, like the one of a bundle, would be three short lines next to the button.
+					.from(.tablet) {
 						$0
 							.flexDirection(.row)
 							.textAlign(.leading)
@@ -93,17 +93,17 @@ struct AnnouncementBanner: HTML {
 					.cornerRadius(.capsule)
 					.color(.white)
 					.backgroundImage(.brandGradient)
-					.hidden(below: .smallTablet)
+					.hidden(below: .tablet)
 			case .text:
-				// On phones, the text is centered above the button, so its lines have about the same length, and the last line is not one or two words, like the date of a sale. Not from small tablets, where the text is in a row with the button, and shorter lines would leave a gap before the button.
+				// Below tablets, the text is centered above the button, so its lines have about the same length, and the last line is not one or two words, like the date of a sale. Not from tablets, where the text is in a row with the button, and shorter lines would leave a gap before the button.
 				Style()
 					.font(size: TextSize.callout.size)
 					.fontWeight(.medium)
 					.color(.bodyText)
-					.below(.smallTablet) {
+					.below(.tablet) {
 						$0.textWrap(.balance)
 					}
-					.from(.smallTablet) {
+					.from(.tablet) {
 						$0.textStyle(.body)
 					}
 			case .button:
@@ -114,14 +114,14 @@ struct AnnouncementBanner: HTML {
 }
 
 /**
-What the page of a sale shows below the name of the sale before its first day: the dates, and a button that downloads the event of the sale, so a visitor who comes early does not forget it.
+What the page of a sale shows below the dates of the sale before its first day: what happens then, and a button that downloads the event of the sale, so a visitor who comes early does not forget it.
 */
 struct SaleAnnouncementNote: HTML {
 	let announcement: SaleAnnouncement
 
 	var body: some HTML {
 		p {
-			announcement.message
+			SaleAnnouncement.message
 		}
 
 		p {
@@ -130,7 +130,16 @@ struct SaleAnnouncementNote: HTML {
 				"Add to Calendar"
 			}
 			.style {
-				$0.chip(hasIcon: true)
+				// In the green of the alert around it (``ProseStyles/alertStyle(_:)``), as the gray fill of a chip looks dirty on a green box.
+				$0
+					.chip(hasIcon: true)
+					.color(.emerald(700), dark: .emerald(400))
+					.background(.emerald(400).opacity(0.15))
+					.hoverOrFocusVisibleOrActive {
+						$0
+							.background(.emerald(400).opacity(0.25))
+							.color(.emerald(700), dark: .emerald(400))
+					}
 			}
 		}
 		.style {

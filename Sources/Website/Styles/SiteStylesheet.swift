@@ -31,6 +31,7 @@ extension Stylesheet {
 			IconLink.Styles.self
 			SiteFooter.Styles.self
 			UnicornEasterEgg.Styles.self
+			SiteShortcuts.Styles.self
 			LinkPreview.Styles.self
 		}
 

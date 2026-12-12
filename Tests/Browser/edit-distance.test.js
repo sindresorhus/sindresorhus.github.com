@@ -37,3 +37,18 @@ test('word starts count the normalized form of accented and punctuation-separate
 	assert.deepEqual(wordStarts(title), [0, 4, 6, 11]);
 	assert.deepEqual(wordStarts(title).map(start => key.slice(start, start + 2)), ['ca', 'ds', 'st', 'in']);
 });
+
+test('an exact name ends the search even if later items have the same key', () => {
+	const first = {name: 'Dato'};
+	const seen = [];
+	const best = closest('dato', [{name: 'Data'}, first, {name: 'DATO'}, {name: 'Day'}], {
+		key(item) {
+			seen.push(item.name);
+			return searchKey(item.name);
+		},
+	});
+	assert.equal(best, first);
+	assert.deepEqual(seen, ['Data', 'Dato']);
+	assert.equal(closest('abcd', ['abc', 'abcdx']), 'abcdx');
+	assert.equal(closest('ab', ['ab', 'ba'], {maximumRatio: 0}), 'ab');
+});

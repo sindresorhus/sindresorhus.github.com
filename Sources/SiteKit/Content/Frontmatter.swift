@@ -684,6 +684,23 @@ extension SOML.Date {
 		// Every SOML date is a valid date component of an instant.
 		SOML.Instant(year: year, month: month, day: day)!.date
 	}
+
+	// Each day has 24 hours because the dates are at midnight UTC.
+	private static let secondsPerDay: TimeInterval = 24 * 60 * 60
+
+	/**
+	The date a number of days after this date, or before it for a negative number. The result must be within SOML's year range of 1 through 9999.
+	*/
+	public func adding(days: Int) -> Self {
+		Self(foundationDate.addingTimeInterval(Double(days) * Self.secondsPerDay))
+	}
+
+	/**
+	The signed number of days from the other date in the proleptic Gregorian calendar.
+	*/
+	public func days(since other: Self) -> Int {
+		Int(foundationDate.timeIntervalSince(other.foundationDate) / Self.secondsPerDay)
+	}
 }
 
 struct AnyCodingKey: CodingKey {

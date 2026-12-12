@@ -2,6 +2,7 @@
 title: 'How to Turn a Screen Recording into a GIF on Mac'
 description: 'Record a part of the screen with Shift+Command+5, and convert the recording to a GIF with the free Gifski app, which keeps text sharp and colors smooth.'
 publicationDate: 2026-11-11
+updateDate: 2026-12-20
 topic: 'audio-and-video'
 apps: [
 	'gifski'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	Press ++Shift+Command+5++, record a part of the screen, and drop the recording on the free [Gifski](/gifski) app. It makes a GIF with sharp text and smooth colors. macOS can record the screen, but only as a video.
+	Press ++Shift+Command+5++, record a part of the screen, and drop the recording on the free [Gifski](/gifski) app. It makes a GIF with sharp text and smooth colors. [Without an app](#without-an-app), the “Make GIF” action of the Shortcuts app converts the recording, but you cannot choose the quality or trim the video.
 }
 
 ## With Gifski

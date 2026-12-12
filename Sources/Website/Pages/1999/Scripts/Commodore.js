@@ -1,5 +1,5 @@
 // My Old Commodore 64 on the 1999 page: Pappa’s C64 from 1984 on the old Tandberg TV. The screen is drawn pixel by pixel from the memory of the C64, with its own font, so POKE and PEEK work like on the real one. It runs a little BASIC V2 in the screen editor of the C64, loads from the 1541 floppy drive and the Datassette with their sounds, keeps the programs of the visitor on Pappa’s disk in the browser, and has the cracktro of TEAM WAFFLE and the game Waffle Raid with SID music. The joystick is broken to the left, the power brick gets warm, and Pappa’s notebook types the famous programs in. It runs only while it is on the screen and the tab is visible. For visitors who prefer reduced motion, nothing moves by itself: the cursor does not blink, a program pauses until a key is pressed, and the game moves only while the joystick is held. The sound is off until the visitor turns it on.
-import GeoCitiesElement, {clamp, midiFrequency} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {clamp, midiFrequency, whiteNoise} from '/scripts/geocities-element.js';
 
 // The 16 colors of the C64, as the VIC-II chip makes them on a PAL TV, as words for the pixels of the canvas.
 const rgbWord = (red, green, blue) => ((255 << 24) | (blue << 16) | (green << 8) | red) >>> 0;
@@ -188,6 +188,8 @@ const matchKeyword = (text, index) => keywords.find(keyword => text.startsWith(k
 const isLetter = character => character >= 'A' && character <= 'Z';
 const isDigit = character => character >= '0' && character <= '9';
 
+const numberPrefix = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?/;
+
 const tokenize = text => {
 	const tokens = [];
 	let index = 0;
@@ -206,28 +208,14 @@ const tokenize = text => {
 		}
 
 		if (isDigit(character) || character === '.') {
-			let end = index;
-			while (end < text.length && (isDigit(text[end]) || text[end] === '.')) {
-				end++;
+			const literal = numberPrefix.exec(text.slice(index))?.[0] ?? '.';
+			index += literal.length;
+			// Defer errors until execution so a skipped statement can still be listed.
+			if (text[index] === '.') {
+				tokens.push({type: 'symbol', value: '.'});
+			} else {
+				tokens.push({type: 'number', value: literal === '.' ? 0 : Number(literal)});
 			}
-
-			if (text[end] === 'E') {
-				let probe = end + 1;
-				if (text[probe] === '+' || text[probe] === '-') {
-					probe++;
-				}
-
-				if (isDigit(text[probe])) {
-					end = probe;
-					while (end < text.length && isDigit(text[end])) {
-						end++;
-					}
-				}
-			}
-
-			const value = Number(text.slice(index, end));
-			tokens.push({type: 'number', value: Number.isNaN(value) ? Number.parseFloat(text.slice(index, end)) || 0 : value});
-			index = end;
 			continue;
 		}
 
@@ -321,8 +309,7 @@ const parseNumber = text => {
 		return 0;
 	}
 
-	const number = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?$/.test(trimmed) ? Number(trimmed) : undefined;
-	return number === undefined ? undefined : checkNumber(number);
+	return numberPrefix.exec(trimmed)?.[0] === trimmed ? Number(trimmed) : undefined;
 };
 
 // Splits the items of INPUT or DATA at the commas that are not in quotes.
@@ -381,10 +368,7 @@ const coerce = (key, value) => {
 		return value;
 	}
 
-	if (typeof value !== 'number') {
-		fail('TYPE MISMATCH');
-	}
-
+	checkNumber(value);
 	return key.endsWith('%') ? toInteger(value, -32768, 32767) : value;
 };
 
@@ -394,7 +378,8 @@ const checkNumber = value => {
 		fail('TYPE MISMATCH');
 	}
 
-	if (!Number.isFinite(value)) {
+	// A BASIC number has a 32-bit mantissa and its largest exponent is 127.
+	if (!Number.isFinite(value) || Math.abs(value) > (2 ** 127) - (2 ** 95)) {
 		fail('OVERFLOW');
 	}
 
@@ -688,14 +673,7 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 			return this.isOn && this.context?.state === 'running';
 		},
 		noise() {
-			if (!this.noiseBuffer) {
-				const {sampleRate} = this.context;
-				this.noiseBuffer = new AudioBuffer({length: sampleRate, numberOfChannels: 1, sampleRate});
-				const data = this.noiseBuffer.getChannelData(0);
-				for (let index = 0; index < data.length; index++) {
-					data[index] = (Math.random() * 2) - 1;
-				}
-			}
+			this.noiseBuffer ??= whiteNoise(this.context);
 
 			return this.noiseBuffer;
 		},
@@ -735,8 +713,8 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 	#waiting;
 	#continuePoint;
 	#gameInMemory;
-	#clockOffset = 0;
-	#keyboardBuffer = [];
+	// BASIC programs read and write the keyboard buffer at 631 through 640 and its count at 198.
+	#keyboardBuffer = this.#memory.subarray(631, 641);
 
 	#jiffies = 0;
 
@@ -804,11 +782,7 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 		},
 		GOSUB: () => {
 			const target = this.#readLineNumber();
-			if (this.#stack.length > 200) {
-				fail('OUT OF MEMORY');
-			}
-
-			this.#stack.push({type: 'gosub', ...this.#pointer()});
+			this.#pushFrame({type: 'gosub'});
 			this.#goToLine(target);
 		},
 		RETURN: () => {
@@ -853,13 +827,7 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 			this.#isJumping = true;
 		},
 		FOR: () => {
-			const token = this.#tokens[this.#position];
-			if (token?.type !== 'name') {
-				fail('SYNTAX');
-			}
-
-			this.#position++;
-			const key = variableKey(token.value);
+			const key = this.#readName();
 			if (isStringKey(key)) {
 				fail('TYPE MISMATCH');
 			}
@@ -886,30 +854,10 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 				}
 			}
 
-			if (this.#stack.length > 200) {
-				fail('OUT OF MEMORY');
-			}
-
-			this.#stack.push({type: 'for', key, limit, step, ...this.#pointer()});
+			this.#pushFrame({type: 'for', key, limit, step});
 		},
 		NEXT: () => {
-			const keys = [];
-			if (this.#tokens[this.#position]?.type === 'name') {
-				keys.push(variableKey(this.#tokens[this.#position].value));
-				this.#position++;
-				while (isSymbol(this.#tokens[this.#position], ',')) {
-					this.#position++;
-					const token = this.#tokens[this.#position];
-					if (token?.type !== 'name') {
-						fail('SYNTAX');
-					}
-
-					this.#position++;
-					keys.push(variableKey(token.value));
-				}
-			} else {
-				keys.push(undefined);
-			}
+			const keys = this.#tokens[this.#position]?.type === 'name' ? this.#parseList(() => this.#readName()) : [undefined];
 
 			for (const key of keys) {
 				let index = this.#stack.length - 1;
@@ -944,11 +892,7 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 				this.#position += 2;
 			}
 
-			const references = [this.#parseReference()];
-			while (isSymbol(this.#tokens[this.#position], ',')) {
-				this.#position++;
-				references.push(this.#parseReference());
-			}
+			const references = this.#parseList(() => this.#parseReference());
 
 			this.#waiting = {references, values: []};
 			this.#printText(`${prompt}? `);
@@ -959,14 +903,10 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 				fail('ILLEGAL DIRECT');
 			}
 
-			const references = [this.#parseReference()];
-			while (isSymbol(this.#tokens[this.#position], ',')) {
-				this.#position++;
-				references.push(this.#parseReference());
-			}
+			const references = this.#parseList(() => this.#parseReference());
 
 			for (const reference of references) {
-				const code = this.#keyboardBuffer.shift();
+				const code = this.#takeKey();
 				if (isStringKey(reference.key)) {
 					this.#writeReference(reference, code === undefined ? '' : String.fromCharCode(code));
 				} else if (code === undefined) {
@@ -1032,19 +972,9 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 		},
 		DIM: () => {
 			while (true) {
-				const token = this.#tokens[this.#position];
-				if (token?.type !== 'name') {
-					fail('SYNTAX');
-				}
-
-				this.#position++;
-				const key = variableKey(token.value);
+				const key = this.#readName();
 				this.#expectSymbol('(');
-				const sizes = [toInteger(this.#evaluateNumber(), 0, 32767)];
-				while (isSymbol(this.#tokens[this.#position], ',')) {
-					this.#position++;
-					sizes.push(toInteger(this.#evaluateNumber(), 0, 32767));
-				}
+				const sizes = this.#parseList(() => toInteger(this.#evaluateNumber(), 0, 32767));
 
 				this.#expectSymbol(')');
 				if (this.#arrays.has(key)) {
@@ -1067,11 +997,7 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 			}
 
 			this.#position++;
-			const targets = [this.#readLineNumber()];
-			while (isSymbol(this.#tokens[this.#position], ',')) {
-				this.#position++;
-				targets.push(this.#readLineNumber());
-			}
+			const targets = this.#parseList(() => this.#readLineNumber());
 
 			if (value < 0 || value > 255) {
 				fail('ILLEGAL QUANTITY');
@@ -1082,7 +1008,7 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 			}
 
 			if (isGosub) {
-				this.#stack.push({type: 'gosub', ...this.#pointer()});
+				this.#pushFrame({type: 'gosub'});
 			}
 
 			this.#goToLine(targets[value - 1]);
@@ -1093,16 +1019,16 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 			}
 
 			this.#expectKeyword('FN');
-			const nameToken = this.#tokens[this.#position];
-			const parameterToken = this.#tokens[this.#position + 2];
-			if (nameToken?.type !== 'name' || !isSymbol(this.#tokens[this.#position + 1], '(') || parameterToken?.type !== 'name') {
-				fail('SYNTAX');
+			const key = this.#readName();
+			this.#expectSymbol('(');
+			const parameter = this.#readName();
+			if (isStringKey(parameter)) {
+				fail('TYPE MISMATCH');
 			}
 
-			this.#position += 3;
 			this.#expectSymbol(')');
 			this.#expectSymbol('=');
-			this.#functions.set(variableKey(nameToken.value), {parameter: variableKey(parameterToken.value), tokens: this.#tokens, position: this.#position});
+			this.#functions.set(key, {parameter, tokens: this.#tokens, position: this.#position});
 			while (!this.#isStatementEnd()) {
 				this.#position++;
 			}
@@ -2347,6 +2273,14 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 		return {lineIndex: this.#lineIndex, tokens: this.#tokens, position: this.#position};
 	}
 
+	#pushFrame(frame) {
+		if (this.#stack.length > 200) {
+			fail('OUT OF MEMORY');
+		}
+
+		this.#stack.push({...frame, ...this.#pointer()});
+	}
+
 	#restorePointer(saved) {
 		this.#lineIndex = saved.lineIndex;
 		this.#tokens = saved.tokens;
@@ -2407,9 +2341,30 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 		this.#position++;
 	}
 
+	// Each item consumes its own commas, like the subscripts of an array in a list of variables.
+	#parseList(parseItem) {
+		const items = [parseItem()];
+		while (isSymbol(this.#tokens[this.#position], ',')) {
+			this.#position++;
+			items.push(parseItem());
+		}
+
+		return items;
+	}
+
+	#readName() {
+		const token = this.#tokens[this.#position];
+		if (token?.type !== 'name') {
+			fail('SYNTAX');
+		}
+
+		this.#position++;
+		return variableKey(token.value);
+	}
+
 	#readLineNumber() {
 		const token = this.#tokens[this.#position];
-		if (token?.type !== 'number') {
+		if (token?.type !== 'number' || !Number.isInteger(token.value) || token.value > 63_999) {
 			fail('SYNTAX');
 		}
 
@@ -2417,14 +2372,18 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 		return token.value;
 	}
 
+	get #time() {
+		return Math.floor(this.#jiffies) % 5_184_000;
+	}
+
 	// TI is the clock in sixtieths of a second, TI$ the time as HHMMSS, and ST the status of the last device.
 	#getVariable(key) {
 		if (key === 'TI') {
-			return Math.floor(this.#jiffies + this.#clockOffset) % 5_184_000;
+			return this.#time;
 		}
 
 		if (key === 'TI$') {
-			const seconds = Math.floor((this.#jiffies + this.#clockOffset) / 60) % 86_400;
+			const seconds = Math.floor(this.#time / 60);
 			return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(part => String(part).padStart(2, '0')).join('');
 		}
 
@@ -2446,7 +2405,7 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 			}
 
 			const seconds = (Number(value.slice(0, 2)) * 3600) + (Number(value.slice(2, 4)) * 60) + Number(value.slice(4));
-			this.#clockOffset = (seconds * 60) - this.#jiffies;
+			this.#jiffies = seconds * 60;
 			return;
 		}
 
@@ -2488,23 +2447,13 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 
 	// A variable or an element of an array, which a statement reads or sets.
 	#parseReference() {
-		const token = this.#tokens[this.#position];
-		if (token?.type !== 'name') {
-			fail('SYNTAX');
-		}
-
-		this.#position++;
-		const key = variableKey(token.value);
+		const key = this.#readName();
 		if (!isSymbol(this.#tokens[this.#position], '(')) {
 			return {key};
 		}
 
 		this.#position++;
-		const indexes = [toInteger(this.#evaluateNumber(), 0, 32767)];
-		while (isSymbol(this.#tokens[this.#position], ',')) {
-			this.#position++;
-			indexes.push(toInteger(this.#evaluateNumber(), 0, 32767));
-		}
+		const indexes = this.#parseList(() => toInteger(this.#evaluateNumber(), 0, 32767));
 
 		this.#expectSymbol(')');
 		return {key, indexes};
@@ -2654,10 +2603,10 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 		let value = this.#parsePrimary();
 		while (isSymbol(this.#tokens[this.#position], '^')) {
 			this.#position++;
-			let isNegative = false;
-			if (isSymbol(this.#tokens[this.#position], '-')) {
+			const sign = this.#tokens[this.#position];
+			const isNegative = isSymbol(sign, '-');
+			if (isNegative || isSymbol(sign, '+')) {
 				this.#position++;
-				isNegative = true;
 			}
 
 			const exponent = checkNumber(this.#parsePrimary());
@@ -2803,7 +2752,7 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 
 			case 'VAL': {
 				const text = this.#stringArgument().trim();
-				const match = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?/.exec(text);
+				const match = numberPrefix.exec(text);
 				return match ? checkNumber(Number(match[0])) : 0;
 			}
 
@@ -2850,18 +2799,18 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 			}
 
 			case 'FN': {
-				const nameToken = this.#tokens[this.#position];
-				if (nameToken?.type !== 'name') {
-					fail('SYNTAX');
-				}
-
-				this.#position++;
-				const definition = this.#functions.get(variableKey(nameToken.value));
+				const definition = this.#functions.get(this.#readName());
 				if (!definition) {
 					fail('UNDEF\'D FUNCTION');
 				}
 
 				const argument = this.#numberArgument();
+				// DEF FN has no conditional branch, so an expression that calls itself cannot finish.
+				if (definition.isEvaluating) {
+					fail('OUT OF MEMORY');
+				}
+
+				definition.isEvaluating = true;
 				const savedTokens = this.#tokens;
 				const savedPosition = this.#position;
 				const hadParameter = this.#variables.has(definition.parameter);
@@ -2870,8 +2819,14 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 				this.#tokens = definition.tokens;
 				this.#position = definition.position;
 				try {
-					return this.#evaluate();
+					const result = this.#evaluateNumber();
+					if (!this.#isStatementEnd()) {
+						fail('SYNTAX');
+					}
+
+					return result;
 				} finally {
+					definition.isEvaluating = false;
 					this.#tokens = savedTokens;
 					this.#position = savedPosition;
 					if (hadParameter) {
@@ -2951,19 +2906,21 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 			return this.#memory[address] | 240;
 		}
 
-		if (address === 160 || address === 161 || address === 162) {
-			return Math.floor((this.#jiffies + this.#clockOffset) / (256 ** (162 - address))) & 255;
-		}
-
-		if (address === keyCountAddress) {
-			return this.#keyboardBuffer.length;
+		if (address >= 160 && address <= 162) {
+			return Math.floor(this.#time / (256 ** (162 - address))) & 255;
 		}
 
 		return this.#memory[address];
 	}
 
 	#pokeMemory(address, value) {
-		this.#memory[address] = value;
+		if (address >= 160 && address <= 162) {
+			const place = 256 ** (162 - address);
+			this.#jiffies += (value - this.#peekMemory(address)) * place;
+			return;
+		}
+
+		this.#memory[address] = address === keyCountAddress ? Math.min(value, this.#keyboardBuffer.length) : value;
 		if (address >= sidStart && address <= sidStart + 24) {
 			this.#writeSid(address);
 		}
@@ -3138,7 +3095,8 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 		this.#blinkStart = this.#clock;
 
 		// The keys typed while the program ran come out now, like on the C64.
-		const typed = this.#keyboardBuffer.splice(0);
+		const typed = this.#keyboardBuffer.slice(0, this.#memory[keyCountAddress]);
+		this.#memory[keyCountAddress] = 0;
 		for (const code of typed) {
 			if (!isControl(code)) {
 				this.#typeCode(code);
@@ -4266,6 +4224,7 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 		this.#silenceSid();
 		this.#stopDrive();
 		this.#memory.fill(0);
+		this.#jiffies = 0;
 		this.#memory[borderRegister] = colors.lightBlue;
 		this.#memory[backgroundRegister] = colors.blue;
 		this.#memory[textColorAddress] = colors.lightBlue;
@@ -4278,7 +4237,6 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 		this.#continuePoint = undefined;
 		this.#isRunning = false;
 		this.#waiting = undefined;
-		this.#keyboardBuffer.length = 0;
 		this.#gameInMemory = undefined;
 		this.#lineIndex = -1;
 		this.#tokens = [];
@@ -4341,6 +4299,17 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 		}
 	}
 
+	#takeKey() {
+		if (this.#memory[keyCountAddress] === 0) {
+			return;
+		}
+
+		const code = this.#keyboardBuffer[0];
+		this.#keyboardBuffer.copyWithin(0, 1);
+		this.#memory[keyCountAddress]--;
+		return code;
+	}
+
 	#pressKey(key, modifiers = {}) {
 		if (!this.#isPowered) {
 			this.say('It is off. Flip the power switch!');
@@ -4380,8 +4349,8 @@ class GeoCitiesCommodore extends GeoCitiesElement {
 		}
 
 		if (this.#isRunning && !this.#waiting) {
-			if (this.#keyboardBuffer.length < 10) {
-				this.#keyboardBuffer.push(code);
+			if (this.#memory[keyCountAddress] < this.#keyboardBuffer.length) {
+				this.#keyboardBuffer[this.#memory[keyCountAddress]++] = code;
 			}
 
 			return;

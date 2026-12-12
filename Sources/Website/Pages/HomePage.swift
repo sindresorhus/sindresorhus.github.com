@@ -295,7 +295,6 @@ extension HomePage {
 						.borderColor,
 						timing: .default(duration: .milliseconds(250))
 					)
-					.transition(.offset, timing: .default(duration: .milliseconds(200)))
 					.dark {
 						$0
 							.backdropFilter(.blur(radius: .pixels(20)), .saturation(1.8))
@@ -318,9 +317,6 @@ extension HomePage {
 										)
 									)
 									.allowsHitTesting(false)
-							}
-							.hoverOrFocusVisible {
-								$0.offset(y: .pixels(-1))
 							}
 					}
 			case .glassPrimary:

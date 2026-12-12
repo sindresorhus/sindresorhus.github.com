@@ -2,6 +2,7 @@
 title: 'How to Use Gemini in Shortcuts on iPhone and Mac'
 description: 'Use Google Gemini in the Shortcuts app with the Ask AI action of AI Actions and your own Gemini API key.'
 publicationDate: 2026-11-12
+updateDate: 2026-12-20
 topic: 'shortcuts'
 apps: [
 	'ai-actions'
@@ -36,7 +37,7 @@ The base URL is for all “Ask AI” actions. While it is the Gemini URL, “Ask
 
 ## Without an app
 
-The Shortcuts app has no action for Gemini. Its built-in “Use Model” action uses the models of Apple or ChatGPT, on iOS 26 and macOS 26 or later with Apple Intelligence. It is free. If you do not need Gemini, use it:
+The Shortcuts app has no action for Gemini. Its built-in “Use Model” action uses the models of Apple, or ChatGPT (“Extension Model” in iOS 27 and macOS 27). It needs iOS 26 or macOS 26 or later, and Apple Intelligence. It is free. <source:https://support.apple.com/guide/shortcuts/tpg3vrvwmclv/ios> If you do not need Gemini, use it:
 
 @Steps {
 1. In the Shortcuts app, make a new shortcut.

@@ -1,6 +1,7 @@
 // My Furby on the 1999 page: a Furby of 1998, drawn on a canvas, that blinks, wiggles its ears, talks Furbish, learns English as the visitor plays with it, gets hungry, sleepy, and sick, dances to music, chatters with Lillesøster’s Furby, and wakes the house at 3 in the morning until its batteries come out. What it learns is kept in the browser. The canvas runs only while it is on screen and the tab is visible. Nothing makes a sound until the visitor turns on the sound or plays music.
-import GeoCitiesElement, {randomItem, clamp, seededRandom} from '/scripts/geocities-element.js';
-import {canvasPoint} from '/scripts/geocities-canvas.js';
+import GeoCitiesElement, {randomItem, clamp, seededRandom, hasModifier, whiteNoise} from '/scripts/geocities-element.js';
+import {timeOfDay} from '/scripts/geocities-time.js';
+import {angleChange, canvasPoint} from '/scripts/geocities-canvas.js';
 
 const now = () => performance.now() / 1000;
 
@@ -189,11 +190,6 @@ const render = (parts, englishLevel) => {
 	// Each sentence starts with a capital letter.
 	const capitalize = value => value.replaceAll(/(^|[.!?…] )(\p{Ll})/gu, (_, before, letter) => before + letter.toUpperCase());
 	return {text: capitalize(text.trim()), meaning: capitalize(meaning.trim()), heard};
-};
-
-const clockText = minutes => {
-	const hours = Math.floor(minutes / 60) % 24;
-	return `${String(hours).padStart(2, '0')}:${String(Math.floor(minutes % 60)).padStart(2, '0')}`;
 };
 
 // “Blinke, blinke, lille stjerne”, the Norwegian Twinkle, Twinkle, Little Star, which the Furby dances to.
@@ -488,13 +484,7 @@ class GeoCitiesFurby extends GeoCitiesElement {
 		}
 
 		const {context, output} = sound;
-		if (!this.#noiseBuffer) {
-			this.#noiseBuffer = new AudioBuffer({length: context.sampleRate, sampleRate: context.sampleRate});
-			const data = this.#noiseBuffer.getChannelData(0);
-			for (let index = 0; index < data.length; index++) {
-				data[index] = (Math.random() * 2) - 1;
-			}
-		}
+		this.#noiseBuffer ??= whiteNoise(context);
 
 		const start = context.currentTime + when;
 		const source = new AudioBufferSourceNode(context, {buffer: this.#noiseBuffer});
@@ -1297,7 +1287,7 @@ class GeoCitiesFurby extends GeoCitiesElement {
 		this.#persist();
 		this.#mine.perkUntil = now() + 1.5;
 		if (this.#night) {
-			this.#startAlarm(`It is ${clockText(Math.max(this.#night.minutes, 27 * 60))}, and it is still night. It starts again.`);
+			this.#startAlarm(`It is ${timeOfDay(Math.max(this.#night.minutes, 27 * 60))}, and it is still night. It starts again.`);
 			return;
 		}
 
@@ -1654,7 +1644,7 @@ class GeoCitiesFurby extends GeoCitiesElement {
 		context.fillStyle = '#120404';
 		context.fillRect(22, 318, 76, 26);
 		const date = new Date();
-		const text = this.#night ? clockText(this.#night.minutes) : clockText((date.getHours() * 60) + date.getMinutes());
+		const text = this.#night ? timeOfDay(this.#night.minutes) : timeOfDay((date.getHours() * 60) + date.getMinutes());
 		context.fillStyle = '#ff3a1e';
 		context.font = 'bold 22px "Courier New", monospace';
 		context.textAlign = 'center';
@@ -2543,12 +2533,7 @@ class GeoCitiesFurby extends GeoCitiesElement {
 		const point = canvasPoint(this.parts.canvas, event);
 		if (drag.isScrew) {
 			const angle = Math.atan2(point.y - screw.y, point.x - screw.x);
-			let delta = angle - drag.angle;
-			if (delta > Math.PI) {
-				delta -= Math.PI * 2;
-			} else if (delta < -Math.PI) {
-				delta += Math.PI * 2;
-			}
+			const delta = angleChange(drag.angle, angle);
 
 			drag.angle = angle;
 			if (this.#puzzle?.step === 'screw') {
@@ -2612,7 +2597,7 @@ class GeoCitiesFurby extends GeoCitiesElement {
 	}
 
 	#keyDown(event) {
-		if (event.altKey || event.ctrlKey || event.metaKey) {
+		if (hasModifier(event)) {
 			return;
 		}
 

@@ -40,13 +40,6 @@ struct Price: Hashable {
 	var formatted: String {
 		amount.formatted(.currency(code: currency.identifier).locale(.site).precision(.fractionLength(amount.isWholeNumber ? 0 : 2)))
 	}
-
-	/**
-	Like “$4.99, one-time purchase”.
-	*/
-	var oneTimePurchaseText: String {
-		"\(formatted), one-time purchase"
-	}
 }
 
 extension Price: ValidatedValue {

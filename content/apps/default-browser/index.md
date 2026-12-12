@@ -119,7 +119,12 @@ With the exception of Orion, which implements profiles as separate apps.
 
 Yes. Go to “[System Settings › Desktop & Dock](x-apple.systempreferences:com.apple.Desktop-Settings.extension)”, and change “Default web browser”.
 
-Default Browser lets you change it from the menu bar or with a keyboard shortcut, without the confirmation prompt of macOS, and it can change it automatically with your Focus mode or the Shortcuts app.
+| | macOS | Default Browser |
+| --- | --- | --- |
+| Change the default browser | ✓ | ✓ |
+| Change it from the menu bar or with a keyboard shortcut | × | ✓ |
+| Change it without a confirmation prompt | × | ✓ |
+| Change it automatically with the Shortcuts app | × | ✓ |
 
 ### How is it different from your Velja app? {#how-is-it-different-from-your-velja-app}
 <!-- @faq.compares Velja -->
@@ -144,7 +149,12 @@ No. macOS does not expose the active [Space](https://support.apple.com/guide/mac
 
 ### Shortcuts
 
-The app comes with support for the Shortcuts app. Look up the app in the Shortcuts app to see what actions it provides.
+The app comes with support for the Shortcuts app. It provides these actions:
+
+@ShortcutsActions {
+- Set default browser to `Browser`
+- Get the default browser
+}
 
 For example, you could use Shortcuts automations to switch to a certain browser at a [specific time of the day](#auto-switch-browser), or maybe when joining a specific Wi-Fi network.
 

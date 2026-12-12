@@ -2,6 +2,7 @@
 title: 'How to Add a Quote Widget to the iPhone Home Screen'
 description: 'Show your favorite quote, or a new quote each day, in a widget on the iPhone Home Screen and Lock Screen with Any Text, or show a note with the Notes widget.'
 publicationDate: 2026-11-12
+updateDate: 2026-12-20
 topic: 'lock-screen-and-home-screen'
 apps: [
 	'any-text'
@@ -29,8 +30,11 @@ You can change the font and the colors of the widget in the app, and make a part
 1. In the Shortcuts app, make a new shortcut, and add the “List” action with your quotes, one in each item.
 1. Add “Get Item from List”, and change “First Item” to “Random Item”.
 1. Add the “Set Widget Text” action of Any Text. Keep “Widget 1”, and select “Item from List” as the text.
-1. Make the shortcut run each day with a “Time of Day” automation, like at 7:00, and choose “Run Immediately”, so it runs without asking. <source:https://support.apple.com/guide/shortcuts/apdfbdbd7123/ios> If it does not run while the iPhone is locked, tap “Edit”, then the Info button of the shortcut, tap “Privacy”, and turn on “Allow Running When Locked”.
+1. Tap “Edit”, then “Automation”, and choose the “Time of Day” trigger, like each day at 7:00. <source:https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios>
+1. Tap “Edit”, then the Info button, tap “Privacy”, and turn on “Allow Running When Locked”, so the shortcut runs without asking.
 }
+
+On iOS 26, an automation is not a part of the shortcut: make the automation by itself, and choose the shortcut in it.
 
 iOS can update the widget some minutes later, not at the second that the shortcut runs.
 

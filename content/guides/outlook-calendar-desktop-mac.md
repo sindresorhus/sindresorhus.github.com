@@ -1,7 +1,8 @@
 ---
 title: 'How to Show Outlook Calendar on the Mac Desktop'
-description: 'Put Outlook Calendar on the Mac desktop, behind your windows, with the free Plash app, or show your Outlook events in a Calendar widget.'
+description: 'Put the Outlook Calendar page on the Mac desktop with the free Plash app, with the right address for a work or personal account, or use the widget of Outlook.'
 publicationDate: 2026-11-19
+updateDate: 2026-12-20
 topic: 'finder-and-desktop'
 apps: [
 	'plash'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	In the free [Plash](/plash) app, choose “Add Website…”, and enter the address of Outlook Calendar on the web. Sign in once in Browsing Mode. Outlook Calendar is then your desktop wallpaper, behind your windows. [Without an app](#without-an-app), add your Outlook account to the Calendar app, and put a Calendar widget on the desktop.
+	In the free [Plash](/plash) app, choose “Add Website…”, and enter `https://outlook.office.com/calendar/` for a work or school account, or `https://outlook.live.com/calendar/` for a personal account. Sign in once in Browsing Mode. Outlook Calendar is then your desktop wallpaper. [Without an app](#without-an-app), put a widget with your events on the desktop, from Outlook for Mac or from the Calendar app.
 }
 
 ## With Plash
@@ -21,7 +22,7 @@ apps: [
 1. Turn off “Browsing Mode”.
 }
 
-Outlook Calendar is now on the desktop, behind your windows, in the view that you chose, like the week. Plash keeps you signed in. To add or change an event, turn on “Browsing Mode” again.
+Outlook Calendar is now on the desktop, behind your windows, in the view that you chose, like the week. To add or change an event, turn on “Browsing Mode” again. If your company makes you sign in again after some time, do that in “Browsing Mode” too.
 
 @Tips {
 - To keep the calendar up to date, turn on “Reload every” in the settings.
@@ -30,12 +31,14 @@ Outlook Calendar is now on the desktop, behind your windows, in the view that yo
 
 ## Without an app
 
-macOS cannot show a website on the desktop, but it can show your Outlook events in a widget:
+If you use Outlook for Mac, it has a calendar widget of its own, so you do not need the Calendar app. <source:https://support.microsoft.com/en-us/outlook/outlook-for-mac-features>
 
 @Steps {
-1. In the Calendar app, choose “Calendar › Add Account…”, select “Microsoft Exchange”, and sign in with your Outlook account. <source:https://support.apple.com/guide/calendar/add-or-delete-calendar-accounts-icl4308d6701/mac>
+1. Open Outlook, and sign in.
 1. ++Control++-click the wallpaper, and choose “Edit Widgets…”.
-1. Search for “Calendar”, and drag a widget to the desktop.
+1. Search for “Outlook”, and drag the widget to the desktop.
 }
 
-The widget is the simple way to see your next events. Plash is for when you want the whole Outlook Calendar page, like the week view, on the desktop itself.
+If you use Outlook only in the browser, add the account to the Calendar app: choose “Calendar › Add Account…”, and select “Microsoft Exchange”. Then add a widget of the Calendar app in the same way. <source:https://support.apple.com/guide/calendar/add-or-delete-calendar-accounts-icl4308d6701/mac>
+
+A widget shows only a small part of the calendar. Plash is for when you want the whole page, like the week view. To see the events in the menu bar, see [how to show Outlook Calendar in the menu bar](guide:outlook-calendar-menu-bar-mac).

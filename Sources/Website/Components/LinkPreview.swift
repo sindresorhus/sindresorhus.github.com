@@ -234,9 +234,9 @@ extension LinkPreview {
 			)
 		}
 
-		func addQuestions(_ questions: [FAQQuestionPreview], facts: String) {
+		func addQuestions(_ questions: [SectionPreview], facts: String) {
 			for question in questions {
-				previews[question.destination.description] = Content(name: question.heading.text, subtitle: question.answerSnippet, facts: facts)
+				previews[question.destination.description] = Content(name: question.heading.text, subtitle: question.snippet, facts: facts)
 			}
 		}
 
@@ -253,25 +253,43 @@ extension LinkPreview {
 }
 
 /**
-A question, its link on the page, and the answer text shared by search and link previews.
+A question or tip and its section. Search and link previews each read the text they need.
 */
-struct FAQQuestionPreview {
+struct SectionPreview {
 	let heading: SiteKit.Heading
 	let destination: LinkDestination
-	let answerSnippet: String?
+	fileprivate let blocks: ArraySlice<any BlockMarkup>
+
+	var snippet: String? {
+		blocks.previewText
+	}
+
+	/**
+	The text of the whole section, including its subsections, for the site search.
+	*/
+	var searchText: String {
+		blocks.map(\.searchText).joined(separator: " ")
+	}
 }
 
 extension App {
 	/**
 	Previews of the questions of the app, including the questions the build adds.
 	*/
-	func faqQuestionPreviews(matching includes: (LinkDestination) -> Bool = { _ in true }) -> [FAQQuestionPreview] {
-		file.questionPreviews(
+	func faqQuestionPreviews(matching includes: (LinkDestination) -> Bool = { _ in true }) -> [SectionPreview] {
+		file.sectionPreviews(
 			faqHeadings,
 			on: path,
 			in: documentWithGeneratedSections,
 			matching: includes
 		)
+	}
+
+	/**
+	Previews of the tips with a custom ID (``tipHeadings``), whose sections have the shape of a question and its answer.
+	*/
+	var tipPreviews: [SectionPreview] {
+		file.sectionPreviews(tipHeadings, on: path, in: documentWithGeneratedSections)
 	}
 }
 
@@ -279,8 +297,8 @@ extension MarkdownPage {
 	/**
 	Previews of the level 3 questions of the general FAQ page.
 	*/
-	func faqQuestionPreviews(matching includes: (LinkDestination) -> Bool = { _ in true }) -> [FAQQuestionPreview] {
-		file.questionPreviews(
+	func faqQuestionPreviews(matching includes: (LinkDestination) -> Bool = { _ in true }) -> [SectionPreview] {
+		file.sectionPreviews(
 			markdown.headings.filter { $0.level == .h3 },
 			on: path,
 			in: file.parsedBody,
@@ -293,27 +311,27 @@ extension MarkdownFile {
 	/**
 	Extracts previews only for the selected links, so pages without a match do not need to parse their answers.
 	*/
-	fileprivate func questionPreviews(
+	fileprivate func sectionPreviews(
 		_ headings: [SiteKit.Heading],
 		on page: RoutePath,
 		in document: @autoclosure () -> Document,
-		matching includes: (LinkDestination) -> Bool
-	) -> [FAQQuestionPreview] {
-		let questions = headings.compactMap { heading -> (heading: SiteKit.Heading, destination: LinkDestination)? in
+		matching includes: (LinkDestination) -> Bool = { _ in true }
+	) -> [SectionPreview] {
+		let sections = headings.compactMap { heading -> (heading: SiteKit.Heading, destination: LinkDestination)? in
 			let destination = LinkDestination.path(page, fragment: heading.id)
 			return includes(destination) ? (heading, destination) : nil
 		}
 
-		guard !questions.isEmpty else {
+		guard !sections.isEmpty else {
 			return []
 		}
 
 		let blocks = Array(document().blockChildren)
-		return questions.map { heading, destination in
-			FAQQuestionPreview(
+		return sections.map { heading, destination in
+			SectionPreview(
 				heading: heading,
 				destination: destination,
-				answerSnippet: blocks.previewText(ofSection: heading, in: self)
+				blocks: blocks.section(of: heading, in: self)
 			)
 		}
 	}
@@ -321,24 +339,33 @@ extension MarkdownFile {
 
 extension [any BlockMarkup] {
 	/**
-	The start of the section of the heading as text for a preview, like the start of the answer of a question: the paragraphs and the list items before its next heading, shortened to a few lines. An authored heading without a custom ID is found by its source line, so questions with the same title keep their own answers. A list item is its first paragraph, and it gets a period when it has no punctuation mark at its end, so the items read as sentences. `nil` when the section has no such text, like an answer that is only an image. The site search shows it below a question too (``SiteSearch/Index``).
+	The blocks of the section, including its subsections. An authored heading without a custom ID is found by its source line, so questions with the same title keep their own answers.
 	*/
-	fileprivate func previewText(ofSection question: SiteKit.Heading, in file: MarkdownFile) -> String? {
+	fileprivate func section(of section: SiteKit.Heading, in file: MarkdownFile) -> SubSequence {
 		guard let heading = firstIndex(where: { block in
 			guard let heading = block as? Markdown.Heading else {
 				return false
 			}
 
 			if let id = heading.customID {
-				return id == question.id
+				return id == section.id
 			}
 
-			return question.line == file.line(of: heading)
+			return section.line == file.line(of: heading)
 		}) else {
-			return nil
+			return []
 		}
 
-		let paragraphs = self[(heading + 1)...].prefix { !($0 is Markdown.Heading) }.flatMap { block -> [Paragraph] in
+		return contentOfSection(afterHeadingAt: heading, level: section.level) { ($0 as? Markdown.Heading)?.headingLevel }
+	}
+}
+
+extension ArraySlice<any BlockMarkup> {
+	/**
+	The start of a section as text for a preview, like the start of the answer of a question: the paragraphs and list items before the first subheading, shortened to a few lines. A list item is its first paragraph, and it gets a period when it has no punctuation mark at its end, so the items read as sentences. `nil` when the section has no such text, like an answer that is only an image. The site search shows it below a question too (``SiteSearch/Index``).
+	*/
+	fileprivate var previewText: String? {
+		let paragraphs = prefix { !($0 is Markdown.Heading) }.flatMap { block -> [Paragraph] in
 			switch block {
 			// A paragraph that is only bold text is a label for the text below it, like `**macOS**`, not the start of the answer (the rule of the `boldLabel` class of the renderer).
 			case let paragraph as Paragraph:
@@ -351,12 +378,25 @@ extension [any BlockMarkup] {
 		}
 
 		return paragraphs
-			.map { $0.previewText }
+			.map(\.previewText)
 			.filter { !$0.isEmpty }
 			.map { text in text.last.map { ".!?:…".contains($0) } == true ? text : "\(text)." }
 			.joined(separator: " ")
 			.nilIfEmpty?
 			.shortenedForSnippet
+	}
+}
+
+extension Markup {
+	/**
+	The text of the paragraphs in the markup, or of the paragraph itself, for the words of the site search, without code blocks and the syntax of the site (``Markdown/Paragraph/previewText``).
+	*/
+	var searchText: String {
+		if let paragraph = self as? Paragraph {
+			return paragraph.previewText
+		}
+
+		return descendants(of: Paragraph.self).map(\.previewText).joined(separator: " ")
 	}
 }
 

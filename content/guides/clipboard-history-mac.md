@@ -2,6 +2,7 @@
 title: 'How to See the Clipboard History on Mac'
 description: 'macOS 26 and later has a clipboard history in Spotlight: press Command+Space, then Command+4. Supercharge opens it with one keyboard shortcut.'
 publicationDate: 2026-11-11
+updateDate: 2026-12-20
 topic: 'text-and-images'
 isForWindowsUsers: true
 apps: [
@@ -35,6 +36,8 @@ The same section has shortcuts for the “Files” and “Actions” tabs of Spo
 
 To erase the history, click the More button to the right of the search field, and choose “Clear History”. <source:https://support.apple.com/guide/mac-help/mchl40d5b86b/mac>
 
-The history is not kept forever, and private text that you copy can show in it. On macOS 15 and earlier, there is no clipboard history: macOS remembers only the last thing that you copied, and you need a clipboard manager app for more.
+Private text that you copy can show in the history. To have no history, turn off “Results from Clipboard” in “System Settings › Spotlight”.
+
+On macOS 15 and earlier, there is no clipboard history: macOS remembers only the last thing that you copied, and you need a clipboard manager app for more.
 
 To see all the formats of what is on the clipboard now, see [how to see what is on the clipboard](guide:see-clipboard-mac).

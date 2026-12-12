@@ -31,6 +31,6 @@ The prompts and the images stay on your iPhone. Amazing AI uses Stable Diffusion
 
 ## Without an app
 
-The Image Playground app of iOS makes images from a description. Choose a style, or choose “Any Style” and write the style in the description. It needs an iPhone with Apple Intelligence, which is iPhone 15 Pro or later. Apple says that Image Playground uses server models with a daily limit, and the ChatGPT styles send your description to ChatGPT. So it is not for images that must be made offline. [How to use Image Playground.](https://support.apple.com/guide/iphone/iph0063238b5/ios)
+The Image Playground app of iOS makes images from a description. Choose a style, or choose “Any Style” and write the style in the description. It needs an iPhone with Apple Intelligence, which is iPhone 15 Pro or later. Apple says that Image Playground uses server models with a daily limit. <source:https://support.apple.com/127901> The ChatGPT styles send your description to ChatGPT. So it is not for images that must be made offline. [How to use Image Playground.](https://support.apple.com/guide/iphone/iph0063238b5/ios)
 
 Image Playground makes better images, when your iPhone is online. Amazing AI is for images that must be made on your iPhone, also without the internet.

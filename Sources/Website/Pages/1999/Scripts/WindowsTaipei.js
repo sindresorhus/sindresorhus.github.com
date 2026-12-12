@@ -1,5 +1,6 @@
 // Taipei on the desktop of the 1999 page, the mahjong solitaire of the Microsoft Entertainment Pack (Dave Norris, 1990): the tiles of a mahjong set lie in layers, and the visitor takes them off in matching pairs. A tile is free when no tile lies on it, and its left or right side is open. Every deal is built backwards from an empty table, so it always has a solution. Nothing makes a sound until the visitor turns on the sound, and with reduced motion, nothing moves by itself.
-import GeoCitiesElement, {randomItem, clamp, shuffled, seededRandom, playTone} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, clamp, shuffled, seededRandom, playTone, setText} from '/scripts/geocities-element.js';
+import {minutesAndSeconds} from '/scripts/geocities-time.js';
 
 // A place of a tile is in half tiles, so tiles can sit half a tile apart, like the ends of the turtle. The tile covers two half tiles both ways from its place.
 const block = (z, columns, rows) => {
@@ -277,8 +278,6 @@ const walkBys = [
 
 // A stored record that is broken counts as none.
 const isCount = value => Number.isInteger(value) && value >= 0;
-
-const clockText = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 // The tunes use the five notes of the pentatonic scale, which sound like the Far East to a kid in Bergen.
 const pentatonic = [523, 587, 659, 784, 880, 1047, 1175, 1319];
@@ -897,11 +896,9 @@ class GeoCitiesWindowsTaipei extends GeoCitiesElement {
 		const game = this.#game;
 		const {stats} = this.parts;
 		const best = this.#bestTimes[game.layout.id].time;
-		const text = `Tiles ${this.#tilesLeft()} ★ Moves ${game.phase === 'building' ? '…' : this.#freePairs().length}\nTime ${clockText(this.#elapsedSeconds())} ★ Best ${best === undefined ? '–' : clockText(best)}`;
+		const text = `Tiles ${this.#tilesLeft()} ★ Moves ${game.phase === 'building' ? '…' : this.#freePairs().length}\nTime ${minutesAndSeconds(this.#elapsedSeconds())} ★ Best ${best === undefined ? '–' : minutesAndSeconds(best)}`;
 
-		if (stats.textContent !== text) {
-			stats.textContent = text;
-		}
+		setText(stats, text);
 	}
 
 	// With reduced motion, the clock is shown after each move instead of every second, so nothing changes by itself.
@@ -936,13 +933,7 @@ class GeoCitiesWindowsTaipei extends GeoCitiesElement {
 
 	// The sounds, made with tones through the volume of the tray, once the visitor turns them on.
 	#tone(frequency, start, duration, {type = 'triangle', volume = 0.1, slide} = {}) {
-		const sound = this.#isSoundOn && this.sound();
-
-		if (!sound) {
-			return;
-		}
-
-		playTone(sound, frequency, start, duration, {type, volume, slide, attack: 0.005});
+		playTone(this.#isSoundOn && this.sound(), frequency, start, duration, {type, volume, slide, attack: 0.005});
 	}
 
 	// The clack of a tile is a short, high square wave, like two tiles that touch.
@@ -1109,7 +1100,7 @@ class GeoCitiesWindowsTaipei extends GeoCitiesElement {
 		}
 
 		if (game.phase === 'won') {
-			drawBanner(context, 'You won! 🎆', `${layouts[layout.id].name}, game #${game.number}, in ${clockText(this.#elapsedSeconds())}.`);
+			drawBanner(context, 'You won! 🎆', `${layouts[layout.id].name}, game #${game.number}, in ${minutesAndSeconds(this.#elapsedSeconds())}.`);
 		} else if (game.phase === 'building') {
 			context.fillStyle = 'rgb(0 0 0 / 55%)';
 			context.fillRect(0, 0, viewWidth, 24);
@@ -1357,9 +1348,9 @@ class GeoCitiesWindowsTaipei extends GeoCitiesElement {
 
 		this.#showStats();
 		const name = layouts[game.layout.id].name;
-		const text = `You cleared the ${name} in ${clockText(seconds)}, ${this.#helpText()}!${isBest ? ' That is your best time on it!' : ` Your best on it is ${clockText(record.time)}.`} You have cleared it ${record.wins} ${record.wins === 1 ? 'time' : 'times'}.\n\n${randomItem(winLines)}`;
+		const text = `You cleared the ${name} in ${minutesAndSeconds(seconds)}, ${this.#helpText()}!${isBest ? ' That is your best time on it!' : ` Your best on it is ${minutesAndSeconds(record.time)}.`} You have cleared it ${record.wins} ${record.wins === 1 ? 'time' : 'times'}.\n\n${randomItem(winLines)}`;
 		// The message box reads out the whole text, so the status line only keeps the result, short enough to fit.
-		this.say(`You cleared the ${name} in ${clockText(seconds)}!${isBest ? ' Your best time on it!' : ''}`);
+		this.say(`You cleared the ${name} in ${minutesAndSeconds(seconds)}!${isBest ? ' Your best time on it!' : ''}`);
 		const answer = await this.ask({icon: '🎆', text, buttons: ['New Game', 'OK']});
 
 		if (answer === 'New Game' && game.phase === 'won') {

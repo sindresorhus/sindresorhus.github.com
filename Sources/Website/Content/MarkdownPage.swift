@@ -38,7 +38,7 @@ struct MarkdownPage: ContentDocument {
 
 	/**
 	- Parameter today: The day of the build, which decides what `@Scheduled` shows. Without it, like in a test, `@Scheduled` is an unknown directive. The FAQ page cannot have it, as the feedback page would suggest a question that the page does not show.
-	- Parameter appIconCopies: The JPEG XL copies of the icons of the apps (``App/iconJPEGXLCopies(project:)``), for the icons before the links to the app pages. Without them, like in a test, the icons are only PNG.
+	- Parameter appIconCopies: The JPEG XL copies of the icons of the apps (``App/iconJPEGXLCopies(project:)``), for the icons before the links to the app pages and the icons of `@Bundle`. Without them, like in a test, the icons are only PNG.
 	*/
 	init(
 		file decodedFile: DecodedMarkdownFile<Frontmatter>,
@@ -106,6 +106,7 @@ struct MarkdownPage: ContentDocument {
 			)
 		}
 		options.addAppLinkIcons(project: project, iconCopies: appIconCopies)
+		options.blockDirectives[BlockDirectiveName.bundle.rawValue] = BundleArguments.renderer(iconCopies: appIconCopies)
 		let parsed = file.parsedMarkdown(options: options)
 		self.markdown = try parsed.rendered()
 		self.sales = today.map {
@@ -293,7 +294,7 @@ extension MarkdownPage {
 	}
 
 	/**
-	A level of sponsorship, like “Silver Sponsor”, with its sponsors.
+	A level of sponsorship, like “Silver Sponsors”, with its sponsors.
 	*/
 	@Frontmatter
 	struct SponsorTier {

@@ -141,9 +141,10 @@ struct AppSecondaryNavigation: ScriptedElement {
 					.navigationPill(currentFill: .currentSectionFill)
 					.hidden(below: .tablet)
 			case .overflow:
+				// The space of the padding of a link, so the “…” is as close to the last link as the links are to each other. The menu has a larger target for fingers (``OverflowMenu/Styles/container``).
 				Style()
 					.display(.flex)
-					.padding(.horizontal, .rootEm(1))
+					.padding(.horizontal, .rootEm(0.25))
 					.setting(OverflowMenu.color, to: .currentColor)
 					.hidden(below: .tablet)
 			case .getButton:

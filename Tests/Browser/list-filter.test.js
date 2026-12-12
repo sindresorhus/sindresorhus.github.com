@@ -56,3 +56,14 @@ test('name ties keep list order, and typographical mistakes keep the closest fal
 	assert.deepEqual(filterByWords('gifksi', items), {matches: [items[3]], isClosest: true});
 	assert.deepEqual(filterByWords('completely separate', items), {matches: [], isClosest: false});
 });
+
+test('the app picker recognizes words after punctuation without splitting contractions', () => {
+	const apps = [entry('Utility', 'Wi‑Fi, video/audio and drag–and–drop', true), entry('Other', 'Don’t train', true)];
+	for (const query of ['fi', 'audio', 'drop', 'wifi', 'video audio']) {
+		assert.deepEqual(filterByWords(query, apps).matches, [apps[0]], query);
+	}
+
+	assert.deepEqual(filterByWords('ai', apps).matches, []);
+	assert.deepEqual(filterByWords('t', apps.slice(0, 1)).matches, []);
+	assert.deepEqual(wordStarts('Don’t re-open O\'Brien'), [0, 4, 6, 10]);
+});

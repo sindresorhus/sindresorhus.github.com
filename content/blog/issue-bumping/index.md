@@ -22,3 +22,15 @@ The most helpful action you could take is to offer your assistance. Even providi
 It’s appropriate to bump an issue when there was supposed to be some action taken, but none occurred. For instance, if a maintainer promises to investigate an issue and fails to follow through, it’s acceptable to remind them. Similarly, if you submit a pull request, the maintainer reviews it, you address the review comments, but then don’t receive any further communication, it’s OK to bump.
 
 Please keep in mind that open source is just a hobby for most maintainers and they are often overloaded with notifications. If you’re going to create a notification in someone’s inbox, make it worth it.
+
+## A Reply for Maintainers
+
+If you maintain a project, you can copy this reply for the next “Any updates?”, for example as a [saved reply](https://docs.github.com/en/get-started/writing-on-github/working-with-saved-replies/about-saved-replies) on GitHub:
+
+```
+There are no updates yet. When there are, you will see them in this issue.
+
+If you need this, the best way to help is a failing test, a reproduction, or a pull request. To show your interest, give the first post a 👍🏻. It does not notify everyone who follows the issue.
+
+More about this: https://sindresorhus.com/blog/issue-bumping
+```

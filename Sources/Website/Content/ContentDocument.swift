@@ -84,6 +84,20 @@ protocol PublishedFrontmatter: DocumentFrontmatter {
 	The key of ``publicationDate``, for the line of a mistake in it.
 	*/
 	static var publicationDateKey: CodingKeys { get }
+
+	/**
+	The calendar day of the last change (``ContentDocument/lastModified``). The default is the day of the last commit of the content file, but never before the document was published. A guide has its own rule, as its page shows the day.
+	*/
+	func lastModified(lastCommitDay: SOML.Date?) -> SOML.Date
+}
+
+extension SOML.Date {
+	/**
+	Whether a frontmatter date is too far in the future. Allow tomorrow in UTC because it can already be that day where the author lives.
+	*/
+	var isTooFarInFuture: Bool {
+		self > Self(Foundation.Date.now).adding(days: 1)
+	}
 }
 
 extension PublishedFrontmatter {
@@ -91,15 +105,17 @@ extension PublishedFrontmatter {
 		false
 	}
 
-	/**
-	Adds a mistake when a document that is published has a date in the future, like a wrong year, as the lists, the feeds, and the sitemap would show the date. A draft can have the day it will be published.
+	func lastModified(lastCommitDay: SOML.Date?) -> SOML.Date {
+		max(lastCommitDay ?? publicationDate, publicationDate)
+	}
 
-	Limitation: A day is in the future from the day after today (UTC), so a document written just after midnight in a time zone ahead of UTC, with the date of that day, passes the build that runs in UTC.
+	/**
+	Adds a mistake when a document that is published has a date in the future (``SOML/Date/isTooFarInFuture``), as the lists, the feeds, and the sitemap would show the date. A draft can have the day it will be published.
 	*/
 	func validatePublicationDate(into problems: inout FrontmatterProblems<Self>) {
 		guard
 			!isDraft,
-			publicationDate > SOML.Date(Date.now.addingTimeInterval(86_400))
+			publicationDate.isTooFarInFuture
 		else {
 			return
 		}
@@ -232,10 +248,10 @@ extension ContentDocument where Frontmatter: PublishedFrontmatter {
 	/**
 	The calendar day of the last change, shared by the metadata, the structured data, and the sitemap of a guide. A blog post uses its publication day instead (``BlogPostPage/sitemapEntry``).
 
-	The last commit of the content file, but never before the document was published.
+	The frontmatter has the rule (``PublishedFrontmatter/lastModified(lastCommitDay:)``): the day of the last commit of the content file, or for a guide, the day that its frontmatter says.
 	*/
 	var lastModified: SOML.Date {
-		max(lastCommitDate.map(SOML.Date.init) ?? frontmatter.publicationDate, frontmatter.publicationDate)
+		frontmatter.lastModified(lastCommitDay: lastCommitDate.map(SOML.Date.init))
 	}
 }
 

@@ -1,7 +1,8 @@
 ---
 title: 'How to Wake a Computer with Wake on LAN from Mac'
-description: 'macOS cannot send a Wake on LAN packet. The free Actions app adds a Wake on LAN action to the Shortcuts app, which wakes a computer from its MAC address.'
+description: 'Wake a computer on your network from its MAC address with the Wake on LAN action of the free Actions app in Shortcuts, as macOS has no command for it.'
 publicationDate: 2026-11-09
+updateDate: 2026-12-20
 topic: 'internet-and-network'
 apps: [
 	'actions'
@@ -26,9 +27,9 @@ The computer must have Wake on LAN turned on. A success only means that the pack
 
 ## Without an app
 
-macOS cannot send the packet, but it can let a Mac be woken by others:
+macOS has no command that sends the packet, but it can let a Mac be woken by others:
 
 - **Desktop Mac:** Open “System Settings › Energy”, and turn on “Wake for network access”.
-- **Mac laptop:** Open “[System Settings › Battery](x-apple.systempreferences:com.apple.Battery-Settings.extension)”, click “Options”, and choose an option in the pop-up menu next to “Wake for network access”.
+- **Mac laptop:** Open “[System Settings › Battery](x-apple.systempreferences:com.apple.Battery-Settings.extension)”, click “Options”, and choose an option in the pop-up menu next to “Wake for network access”. <source:https://support.apple.com/guide/mac-help/mchle41a6ccd/mac>
 
-[Apple’s instructions.](https://support.apple.com/guide/mac-help/mchle41a6ccd/mac) Then another Mac on the same network can often wake it when it connects to it, like in Finder or Screen Sharing. If you use Terminal, a tool like `wakeonlan` from Homebrew sends the packet too.
+Then another Mac on the same network can often wake it when it connects to it, like in Finder or Screen Sharing. If you use Terminal, a tool like `wakeonlan` from Homebrew sends the packet too.

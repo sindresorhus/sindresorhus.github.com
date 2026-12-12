@@ -101,7 +101,12 @@ struct UnansweredQuestionNote<Extra: HTML>: HTML {
 			extra
 		}
 		.style {
-			$0.secondaryText()
+			$0
+				.secondaryText()
+				// Two lines of about the same length, so the link at the end of the FAQ page is not broken with only “AI bot.” on the last line. Not on phones, where the shorter lines would break the first link.
+				.from(.smallTablet) {
+					$0.textWrap(.balance)
+				}
 		}
 	}
 }

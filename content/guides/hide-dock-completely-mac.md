@@ -3,6 +3,7 @@ title: 'How to Hide the Dock Completely on Mac'
 description: 'A hidden Dock still shows each time the pointer is at the edge of the screen. Supercharge stops that, and a Terminal command can do the same.'
 publicationDate: 2026-11-11
 topic: 'windows-apps-and-dock'
+isAboutAnnoyance: true
 apps: [
 	'supercharge'
 ]

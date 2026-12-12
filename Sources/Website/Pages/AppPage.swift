@@ -30,6 +30,10 @@ struct AppPage: Page {
 
 	/**
 	With the icon, the screenshots, and the demo videos, like in the structured data. An unlisted app is left out, as it is not indexed, like it is left out of the app lists, and like an unlisted post.
+
+	The date is the last change of the content file or the release of the current version, whichever is later, as the page shows the version and its date, which change without a commit.
+
+	Limitation: when the lookup in the store fails, the date is the last change of the content file in that build.
 	*/
 	var sitemapEntry: SitemapEntry {
 		let videos = app.media.compactMap(\.video).map { video in
@@ -42,7 +46,7 @@ struct AppPage: Page {
 		}
 
 		return SitemapEntry(
-			lastModified: app.lastModified,
+			lastModified: [app.lastModified, listing.currentVersionDate].compactMap(\.self).max(),
 			images: ([app.iconURL] + app.screenshotURLs).map { AbsoluteURL($0) },
 			videos: videos
 		)
@@ -101,7 +105,6 @@ struct AppPage: Page {
 				// A sale that the app is in today comes before the announcement of the app, like a bundle, as it ends soon, and one banner is enough.
 				let banner = content.sale(of: app).map { AnnouncementBanner(sale: $0, app: app, today: content.today) } ?? app.announcement.map(AnnouncementBanner.init(announcement:))
 
-				// The space below is the space between the parts, so the screenshots are not far from it.
 				if let banner {
 					banner
 						.style {
@@ -110,7 +113,13 @@ struct AppPage: Page {
 				}
 
 				if !app.media.isEmpty {
+					// Close below the announcement, like the box to get the app below it at the end of the page, so the note belongs to the screenshots, and they are not far down the screen.
 					AppMedia(app: app)
+						.style {
+							$0.directlyAfter(AnnouncementBanner.Styles.root.selector) {
+								$0.margin(.top, .rootEm(1.5))
+							}
+						}
 				}
 
 				if !app.pressQuotes.isEmpty {

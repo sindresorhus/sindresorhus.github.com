@@ -561,6 +561,14 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 		return value;
 	};
 
+	// Round the decimal digits the user entered, including ties like 1.005, and omit a minus sign on a rounded zero.
+	const fixedDecimal = (value, digits) => value.toLocaleString('en-US', {
+		useGrouping: false,
+		minimumFractionDigits: digits,
+		maximumFractionDigits: digits,
+		signDisplay: 'negative',
+	});
+
 	// Formats a number like the TI: at most 10 digits, no zero before the point (“.5”), the small raised minus of negative numbers, and the small E of scientific notation for very large and very small numbers.
 	const formatNumber = (value, {significantDigits = 10, settings = memory.settings} = {}) => {
 		if (Object.is(value, -0)) {
@@ -570,32 +578,31 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 		const rounded = Number(value.toPrecision(significantDigits));
 		const absolute = Math.abs(rounded);
 		const isFixed = settings.digits !== 'float';
+		// Round directly to the coarser precision. Rounding to 10 digits first can turn 1.0049999999 into a tie at 1.005.
+		const formatFixed = number => {
+			const fits = Math.abs(number) < 10 ** (significantDigits - settings.digits);
+			return fixedDecimal(fits ? number : Number(number.toPrecision(significantDigits)), settings.digits);
+		};
 		const isScientific = settings.notation !== 'normal' || (absolute !== 0 && (absolute >= 10 ** significantDigits || absolute < 0.001));
 		let text;
 		if (isScientific && rounded !== 0) {
-			let exponent = Math.floor(Math.log10(absolute));
-			if (settings.notation === 'eng') {
-				exponent = Math.floor(exponent / 3) * 3;
-			}
-
-			let mantissa = Number((rounded / (10 ** exponent)).toPrecision(significantDigits));
-			if (Math.abs(mantissa) >= (settings.notation === 'eng' ? 1000 : 10)) {
-				exponent += settings.notation === 'eng' ? 3 : 1;
-				mantissa /= settings.notation === 'eng' ? 1000 : 10;
-			}
-
-			let mantissaText = isFixed ? mantissa.toFixed(settings.digits) : String(Number(mantissa.toPrecision(significantDigits)));
+			const step = settings.notation === 'eng' ? 3 : 1;
+			// Split the decimal representation directly. A power of ten can underflow even when the number itself fits.
+			const [coefficient, power] = (isFixed ? value : rounded).toExponential().split('e');
+			let exponent = Math.floor(Number(power) / step) * step;
+			const mantissa = Number(`${coefficient}e${Number(power) - exponent}`);
+			let mantissaText = isFixed ? formatFixed(mantissa) : String(mantissa);
 			// Fix can round 9.999 up to 10.00, which is 1.00 with the next exponent.
-			if (isFixed && Math.abs(Number(mantissaText)) >= (settings.notation === 'eng' ? 1000 : 10)) {
-				exponent += settings.notation === 'eng' ? 3 : 1;
-				mantissaText = (mantissa / (settings.notation === 'eng' ? 1000 : 10)).toFixed(settings.digits);
+			if (isFixed && Math.abs(Number(mantissaText)) >= 10 ** step) {
+				exponent += step;
+				mantissaText = fixedDecimal(Math.sign(mantissa), settings.digits);
 			}
 
 			text = `${mantissaText}ᴇ${exponent < 0 ? '⁻' : ''}${Math.abs(exponent)}`;
 		} else if (isScientific) {
 			text = isFixed ? `${(0).toFixed(settings.digits)}ᴇ0` : '0';
 		} else {
-			text = isFixed ? rounded.toFixed(settings.digits) : String(rounded);
+			text = isFixed ? formatFixed(value) : String(rounded);
 		}
 
 		if (text.startsWith('0.')) {
@@ -707,7 +714,7 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 	// The longest line that the parser takes. The parser and the calculation go down one level for each parenthesis and each operator, so a very long line would run out of stack, and the TI says ERR:MEMORY for it too.
 	const maximumTokens = 300;
 
-	// Parses tokens with the order of operations of the TI-83: first the functions after a value (x², x⁻¹, !), then ^ from left to right, then the negation, so −2² is −4, then × and ÷ with implied multiplication at the same level, like 2π, and last + and −. Closing parentheses at the end can be left out.
+	// Parses tokens with the order of operations of the TI-83: first the functions after a value (x², x⁻¹, !), then ^ from left to right, then the negation, so −2² is −4, then permutations and combinations, then × and ÷ with implied multiplication at the same level, like 2π, and last + and −. Closing parentheses at the end can be left out.
 	const parse = tokens => {
 		if (tokens.length > maximumTokens) {
 			throw new CalculatorError('MEMORY', 0);
@@ -754,7 +761,7 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 					position++;
 				}
 
-				if (!hasExponentDigits) {
+				if (!hasExponentDigits || peek() === '.' || peek() === 'ᴇ' || text === '.') {
 					fail();
 				}
 
@@ -766,7 +773,7 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 				fail();
 			}
 
-			return {type: 'number', value: Number(text), position: start};
+			return {type: 'number', value: checked(Number(text), start), position: start};
 		};
 
 		const parseArguments = () => {
@@ -877,33 +884,32 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 			return parsePower();
 		};
 
-		const parseProduct = () => {
-			let node = parseNegation();
-			while (true) {
-				const token = peek();
-				const start = position;
-				if (token === '*' || token === '/' || token === ' nPr ' || token === ' nCr ') {
-					position++;
-					node = {type: 'binary', operator: token, left: node, right: parseNegation(), position: start};
-				} else if (startsValue(token)) {
-					node = {type: 'binary', operator: '*', left: node, right: parseNegation(), position: start};
-				} else {
-					return node;
-				}
-			}
-		};
-
-		const parseSum = () => {
-			let node = parseProduct();
-			while (peek() === '+' || peek() === '-') {
+		const parseBinary = (operand, operators) => {
+			let node = operand();
+			while (operators.includes(peek())) {
 				const start = position;
 				const operator = peek();
 				position++;
-				node = {type: 'binary', operator, left: node, right: parseProduct(), position: start};
+				node = {type: 'binary', operator, left: node, right: operand(), position: start};
 			}
 
 			return node;
 		};
+
+		const parseCombination = () => parseBinary(parseNegation, [' nPr ', ' nCr ']);
+
+		const parseProduct = () => {
+			let node = parseCombination();
+			while (peek() === '*' || peek() === '/' || startsValue(peek())) {
+				const start = position;
+				const operator = peek() === '*' || peek() === '/' ? tokens[position++] : '*';
+				node = {type: 'binary', operator, left: node, right: parseCombination(), position: start};
+			}
+
+			return node;
+		};
+
+		const parseSum = () => parseBinary(parseProduct, ['+', '-']);
 
 		const expression = parseSum();
 		let conversion;
@@ -934,7 +940,15 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 	const fromRadians = angle => memory.settings.angle === 'degree' ? angle * 180 / Math.PI : angle;
 
 	// Trigonometry in binary has tiny errors, like sin(π) = 1.2ᴇ⁻16, which the TI shows as 0.
-	const tidy = value => Math.abs(value) < 1e-13 ? 0 : value;
+	const quarterTurns = angle => {
+		const unit = memory.settings.angle === 'degree' ? 90 : Math.PI / 2;
+		const turns = Math.round(angle / unit);
+		// Rebuild the angle the same way as 11π/2. Its remainder modulo π can be just short of the axis.
+		return Number.isSafeInteger(turns) && turns * unit === angle ? Math.abs(turns) : Number.NaN;
+	};
+
+	const isHalfTurn = angle => quarterTurns(angle) % 2 === 0;
+	const isVertical = angle => quarterTurns(angle) % 2 === 1;
 
 	const factorial = value => {
 		let result = 1;
@@ -954,19 +968,19 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 
 		switch (name) {
 			case 'sin': {
-				return tidy(Math.sin(toRadians(value)));
+				return isHalfTurn(value) ? 0 : Math.sin(toRadians(value));
 			}
 
 			case 'cos': {
-				return tidy(Math.cos(toRadians(value)));
+				return isVertical(value) ? 0 : Math.cos(toRadians(value));
 			}
 
 			case 'tan': {
-				if (Math.abs(Math.cos(toRadians(value))) < 1e-12) {
+				if (isVertical(value)) {
 					throw new CalculatorError('DOMAIN', position);
 				}
 
-				return tidy(Math.tan(toRadians(value)));
+				return isHalfTurn(value) ? 0 : Math.tan(toRadians(value));
 			}
 
 			case 'asin':
@@ -1020,12 +1034,16 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 			}
 
 			case 'round': {
-				const digits = second ?? 9;
+				const digits = second ?? memory.settings.digits;
+				if (digits === 'float') {
+					return Number(value.toPrecision(10));
+				}
+
 				if (!Number.isInteger(digits) || digits < 0 || digits > 9) {
 					throw new CalculatorError('DOMAIN', position);
 				}
 
-				return Number(value.toFixed(digits));
+				return Number(fixedDecimal(value, digits));
 			}
 
 			case 'iPart': {
@@ -1118,7 +1136,7 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 							throw new CalculatorError('DIVIDE BY 0', node.position);
 						}
 
-						return 1 / value;
+						return checked(1 / value, node.position);
 					}
 
 					default: {
@@ -1207,6 +1225,11 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 		memory.answer = value;
 		if (statement.store) {
 			memory.variables[statement.store] = value;
+		}
+
+		// Redraw only graphs that use Ans or the stored variable. X on a graph is the column coordinate.
+		if (graphScreen.compiled.some(({tokens}) => tokens.includes('Ans') || (statement.store && statement.store !== 'X' && tokens.includes(statement.store)))) {
+			markGraphDirty();
 		}
 
 		return statement.conversion === '▸Frac' ? formatFraction(value) : formatNumber(value);
@@ -2215,6 +2238,17 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 	const yToRow = y => (memory.window.yMaximum - y) / pixelHeight();
 	const rowToY = row => memory.window.yMaximum - (row * pixelHeight());
 
+	// At large offsets an increment can round back to the same tick. Leave out marks that cannot be counted reliably.
+	function * ticks(minimum, maximum, scale) {
+		if (scale <= 0 || (maximum - minimum) / scale > 100) {
+			return;
+		}
+
+		for (let tick = Math.ceil(minimum / scale); Number.isSafeInteger(tick) && tick * scale <= maximum; tick++) {
+			yield tick * scale;
+		}
+	}
+
 	const drawAxes = (target, window = memory.window) => {
 		const columnWidth = (window.xMaximum - window.xMinimum) / (graphColumns - 1);
 		const rowHeight = (window.yMaximum - window.yMinimum) / (graphRows - 1);
@@ -2222,23 +2256,19 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 		const axisColumn = Math.round(-window.xMinimum / columnWidth);
 		if (axisRow >= 0 && axisRow < graphRows) {
 			target.line(0, axisRow, graphColumns - 1, axisRow);
-			if (window.xScale > 0 && (window.xMaximum - window.xMinimum) / window.xScale <= 100) {
-				for (let tick = Math.ceil(window.xMinimum / window.xScale); tick * window.xScale <= window.xMaximum; tick++) {
-					const column = Math.round(((tick * window.xScale) - window.xMinimum) / columnWidth);
-					target.set(column, axisRow - 1);
-					target.set(column, axisRow + 1);
-				}
+			for (const tick of ticks(window.xMinimum, window.xMaximum, window.xScale)) {
+				const column = Math.round((tick - window.xMinimum) / columnWidth);
+				target.set(column, axisRow - 1);
+				target.set(column, axisRow + 1);
 			}
 		}
 
 		if (axisColumn >= 0 && axisColumn < graphColumns) {
 			target.line(axisColumn, 0, axisColumn, graphRows - 1);
-			if (window.yScale > 0 && (window.yMaximum - window.yMinimum) / window.yScale <= 100) {
-				for (let tick = Math.ceil(window.yMinimum / window.yScale); tick * window.yScale <= window.yMaximum; tick++) {
-					const row = Math.round((window.yMaximum - (tick * window.yScale)) / rowHeight);
-					target.set(axisColumn - 1, row);
-					target.set(axisColumn + 1, row);
-				}
+			for (const tick of ticks(window.yMinimum, window.yMaximum, window.yScale)) {
+				const row = Math.round((window.yMaximum - tick) / rowHeight);
+				target.set(axisColumn - 1, row);
+				target.set(axisColumn + 1, row);
 			}
 		}
 	};
@@ -2268,9 +2298,7 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 
 	const graphScreen = {
 		buffer: new Display(),
-		isValid: false,
-		isDrawing: false,
-		isPausedNow: false,
+		drawingState: 'dirty',
 		queue: [],
 		compiled: [],
 		column: 0,
@@ -2282,19 +2310,19 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 		traceIndex: 0,
 		traceColumn: 47,
 		isBusy() {
-			return this.isDrawing;
+			return this.drawingState === 'drawing' || this.isPaused();
 		},
 		isPaused() {
-			return this.isPausedNow;
+			return this.drawingState === 'paused';
 		},
 		update(seconds) {
-			if (!this.isDrawing || this.isPausedNow) {
+			if (this.drawingState !== 'drawing') {
 				return false;
 			}
 
 			// About 50 columns a second, which is how slowly a real TI-83 draws Y=X².
 			this.columnSeconds += seconds;
-			while (this.columnSeconds >= 0.02 && this.isDrawing) {
+			while (this.columnSeconds >= 0.02 && this.isBusy()) {
 				this.columnSeconds -= 0.02;
 				this.drawColumn();
 			}
@@ -2324,14 +2352,13 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 				this.column = 0;
 				this.previousRow = undefined;
 				if (this.queue.length === 0) {
-					this.isDrawing = false;
-					this.isValid = true;
+					this.drawingState = 'complete';
 					ti83.say(this.compiled.length === 0 ? 'The graph is empty. Type a function in Y= first, like X².' : 'The graph is done. TRACE walks along it.');
 				}
 			}
 		},
 		finishDrawing() {
-			while (this.isDrawing) {
+			while (this.isBusy()) {
 				this.drawColumn();
 			}
 		},
@@ -2381,18 +2408,14 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 				this.mode = 'free';
 			}
 
-			if (!this.isValid && !this.isDrawing) {
+			if (this.drawingState === 'dirty') {
 				this.buffer.clear();
 				drawAxes(this.buffer);
 				this.queue = [...compiled];
 				this.column = 0;
 				this.previousRow = undefined;
-				this.isDrawing = true;
-				this.isPausedNow = false;
-				if (compiled.length === 0) {
-					this.isDrawing = false;
-					this.isValid = true;
-				} else if (ti83.reducedMotion) {
+				this.drawingState = compiled.length === 0 ? 'complete' : 'drawing';
+				if (ti83.reducedMotion) {
 					this.finishDrawing();
 				}
 			}
@@ -2401,7 +2424,7 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 		},
 		draw(target) {
 			target.pixels.set(this.buffer.pixels);
-			if (this.isDrawing) {
+			if (this.isBusy()) {
 				return;
 			}
 
@@ -2429,10 +2452,10 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 			}
 		},
 		key(name) {
-			if (this.isDrawing) {
+			if (this.isBusy()) {
 				if (name === 'enter') {
 					// ENTER pauses the drawing, like on the TI, and the busy indicator stands still.
-					this.isPausedNow = !this.isPausedNow;
+					this.drawingState = this.isPaused() ? 'drawing' : 'paused';
 					return true;
 				}
 
@@ -2440,15 +2463,11 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 					return true;
 				}
 
+				markGraphDirty();
 				if (name === 'on') {
-					this.isDrawing = false;
-					this.queue = [];
 					ti83.say('Stopped. ON stops the graph, like on the real one.');
 					return true;
 				}
-
-				this.isDrawing = false;
-				this.queue = [];
 			}
 
 			switch (name) {
@@ -2519,8 +2538,8 @@ const setUpCalculator = (ti83, {calculator: calculatorElement, screen: canvas, f
 	};
 
 	function markGraphDirty() {
-		graphScreen.isValid = false;
-		graphScreen.isDrawing = false;
+		graphScreen.drawingState = 'dirty';
+		graphScreen.queue = [];
 	}
 
 	// MARK: TABLE

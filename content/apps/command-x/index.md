@@ -60,11 +60,19 @@ feedbackNote:
 	'''
 ---
 
-Cut and paste files and folders in Finder with ++Command+X++ and ++Command+V++, instead of copying (++Command+C++) and then remembering to move (++Option+Command+V++).
+Cut files and folders in Finder with ++Command+X++ and paste them with ++Command+V++.
+
+| | Cut | Paste |
+| --- | --- | --- |
+| **With Command X** | ++Command+X++ | ++Command+V++ |
+| Without the app | ++Command+C++ | ++Option+Command+V++ |
 
 It also works in [ForkLift](https://binarynights.com).
 
-Known limitation: ++Command+X++ does not cut text while you edit a filename in Finder or type in its search field. There, right-click the selected text and choose “Cut”, or choose “Edit › Cut” in the menu bar. [More about this limitation.](#textfield-limitation)
+> [!NOTE] Good to know before you buy
+> - ++Command+X++ does not cut text while you edit a filename in Finder or type in its search field. There, right-click the selected text and choose “Cut”, or choose “Edit › Cut” in the menu bar. <section:textfield-limitation>
+> - Only the keyboard shortcuts move files, not the “Paste” menu item. <section:can-i-move-files-by-clicking-the-paste-menu-item>
+> - Finder does not show the cut files faded. <section:can-it-make-the-cut-files-in-finder-have-less-opacity>
 
 ### Mentions
 

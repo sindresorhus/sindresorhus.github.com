@@ -622,7 +622,12 @@ struct HTMLRenderer: MarkupWalker {
 
 		if let render = options.codeBlock {
 			do {
-				html += try render(code, language, fileName).rawValue + "\n"
+				let rendered = try render(code, language, fileName)
+				for destination in rendered.anchorLinks {
+					recordLink(destination, of: codeBlock)
+				}
+
+				html += rendered.rawValue + "\n"
 				return
 			} catch {
 				reportProblem("The code block is invalid: \(error.reason)", line: line(of: codeBlock))
@@ -738,26 +743,35 @@ struct HTMLRenderer: MarkupWalker {
 
 	mutating func visitUnorderedList(_ unorderedList: UnorderedList) {
 		// A list without bullets keeps its role for screen readers, as Safari removes it.
-		html += isCommandList(unorderedList) ? #"<ul\#(theme.classAttribute(.commandList)) role="list">"# + "\n" : "<ul>\n"
+		html += isCommandList(unorderedList) ? #"<ul\#(theme.classAttribute(.commandList)) role="list">"# + "\n" : "<ul\(describedListClassAttribute(unorderedList))>\n"
 		descendInto(unorderedList)
 		html += "</ul>\n"
 	}
 
 	/**
-	Whether each item of the list starts with inline code and has a `:: ` line (``MarkdownElement/commandList``), like the URL scheme of an app.
+	Whether the list is a list of commands (``Markdown/UnorderedList/isCommandList``) in the extended style.
 	*/
 	private func isCommandList(_ list: UnorderedList) -> Bool {
-		style == .extended && list.listItems.allSatisfy { item in
-			guard let paragraph = item.child(at: 0) as? Paragraph else {
-				return false
-			}
+		style == .extended && list.isCommandList
+	}
 
-			return paragraph.child(at: 0) is InlineCode && paragraph.hasDescriptionLine
+	/**
+	The class of a list where two or more items have a `:: ` line (``MarkdownElement/describedList``), or no class. One description, like a note below the last item, does not make it a described list, so the other items keep the space of a plain list.
+	*/
+	private func describedListClassAttribute(_ list: some ListItemContainer) -> String {
+		guard
+			style == .extended,
+			list.listItems.count(where: { ($0.child(at: 0) as? Paragraph)?.hasDescriptionLine == true }) >= 2
+		else {
+			return ""
 		}
+
+		return theme.classAttribute(.describedList)
 	}
 
 	mutating func visitOrderedList(_ orderedList: OrderedList) {
-		html += orderedList.startIndex == 1 ? "<ol>\n" : #"<ol start="\#(orderedList.startIndex)">"# + "\n"
+		let start = orderedList.startIndex == 1 ? "" : #" start="\#(orderedList.startIndex)""#
+		html += "<ol\(describedListClassAttribute(orderedList))\(start)>\n"
 		descendInto(orderedList)
 		html += "</ol>\n"
 	}
@@ -1096,6 +1110,23 @@ struct HTMLRenderer: MarkupWalker {
 
 	mutating func visitInlineCode(_ inlineCode: InlineCode) {
 		html += theme.inlineCodeHTML(inlineCode.code).rawValue
+
+		guard
+			let button = options.commandCopyButton,
+			inlineCode.indexInParent == 0,
+			let paragraph = inlineCode.parent as? Paragraph,
+			paragraph.indexInParent == 0,
+			let item = paragraph.parent as? ListItem,
+			let list = item.parent as? UnorderedList,
+			isCommandList(list),
+			// An item with more codes before its `:: ` line, like the placeholders of Super Menu, is not one command to copy. The codes of the description below it do not count.
+			paragraph.inlineChildren.prefix(while: { !($0 is SoftBreak || $0 is LineBreak) }).count(where: { $0 is InlineCode }) == 1
+		else {
+			return
+		}
+
+		// Right after the command, so the item still starts with it, which makes the list a list of commands.
+		html += button(inlineCode.code).rawValue
 	}
 
 	mutating func visitEmphasis(_ emphasis: Emphasis) {
@@ -1164,6 +1195,9 @@ struct HTMLRenderer: MarkupWalker {
 		// The first word ends at a space or at a tag, like the start of `<em>`, so the HTML stays valid. A link that starts with a tag, like an image or italic text, gets no icon, as the icon would be alone and could wrap away from the text, and a later link to the same page gets it.
 		let firstWord = contentHTML.rawValue.prefix { !$0.isWhitespace && $0 != "<" }
 
+		// The opening parenthesis or quote right before a link with an icon, like “(” in “Create a shortcut ([icon] example)”.
+		var openingPunctuation = ""
+
 		// A link that starts a list item with a `:: ` line is the subject of the item, like an app in a list of apps with what each does, so it always gets its icon, and the icons make a column.
 		if
 			!firstWord.isEmpty,
@@ -1176,10 +1210,20 @@ struct HTMLRenderer: MarkupWalker {
 				html += "<span\(theme.classAttribute(.linkIconSpace))> </span>"
 			}
 
+			// A browser can break a line before an image, also after an opening parenthesis, so “(” would be alone at the end of a line. The punctuation and the link are in the element of the icon, which stays on one line with the first word of the link (``MarkdownElement/linkIcon``).
+			if
+				let last = html.last,
+				"(“".contains(last)
+			{
+				openingPunctuation = String(html.removeLast())
+			}
+
 			contentHTML = HTMLFragment(rawValue: "<span\(theme.classAttribute(.linkIcon))>\(icon)\(firstWord)</span>\(contentHTML.rawValue.dropFirst(firstWord.count))")
 		}
 
-		html += #"<a href="\#(resolved.escapedForHTML)"\#(title)>\#(contentHTML.rawValue)</a>\#(isPeriodAfterLink ? "." : "")"#
+		let linkHTML = #"<a href="\#(resolved.escapedForHTML)"\#(title)>\#(contentHTML.rawValue)</a>"#
+		html += openingPunctuation.isEmpty ? linkHTML : "<span\(theme.classAttribute(.linkIcon))>\(openingPunctuation)\(linkHTML)</span>"
+		html += isPeriodAfterLink ? "." : ""
 	}
 
 	mutating func visitImage(_ image: Image) {
@@ -1478,7 +1522,7 @@ struct HTMLRenderer: MarkupWalker {
 			}
 
 			// The links that the directive renders from its arguments, like the icon of `@TinyApp`, are at its line, so a broken one names it. The content has recorded its own links.
-			var childLinks = Dictionary(contentHTML.linkAttributes.map { ($0.value, 1) }, uniquingKeysWith: +)
+			var childLinks = contentHTML.linkAttributes.map(\.value).frequencies
 
 			for attribute in directiveHTML.linkAttributes {
 				let destination = attribute.value
@@ -1962,10 +2006,10 @@ extension Markdown.Heading {
 
 extension ListItem {
 	/**
-	Whether the item is in a tight list, as CommonMark defines it, which the parser knows.
+	Whether the item is in a tight list, as CommonMark defines it. An item rendered outside its list keeps its paragraph tags.
 	*/
 	fileprivate var isInTightList: Bool {
-		(parent as? any ListItemContainer)?.isTight ?? true
+		(parent as? any ListItemContainer)?.isTight == true
 	}
 }
 
@@ -2344,5 +2388,20 @@ extension CodeBlock {
 
 			return content
 		}.joined(separator: "\n")
+	}
+}
+
+extension UnorderedList {
+	/**
+	Whether each item of the list starts with inline code and has a `:: ` line (``MarkdownElement/commandList``), like the URL scheme of an app.
+	*/
+	public var isCommandList: Bool {
+		listItems.allSatisfy { item in
+			guard let paragraph = item.child(at: 0) as? Paragraph else {
+				return false
+			}
+
+			return paragraph.child(at: 0) is InlineCode && paragraph.hasDescriptionLine
+		}
 	}
 }

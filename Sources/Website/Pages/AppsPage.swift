@@ -118,6 +118,8 @@ struct AppsPage: Page {
 					.style(Styles.grid)
 				}
 
+				appSetsSection
+
 				section {
 					if !content.dailyFeaturedApps.isEmpty {
 						h2 {
@@ -151,7 +153,83 @@ struct AppsPage: Page {
 	}
 
 	/**
-	The links to the other app pages, side by side from tablets, lined up with the cards. Their titles are quiet, like those of the cards, as they are extra content at the end of the page.
+	Sets of apps that work well together for a task (``AppSet``), each a card with the icons of its apps in the fan of the category pages (``IconArc``), its name, a short line, and links to its apps, so a visitor finds a way into the many apps by a task, not only by the platform or the price.
+	*/
+	@HTMLBuilder
+	private var appSetsSection: some HTML {
+		let sets = AppSet.available(in: content)
+
+		if !sets.isEmpty {
+			section {
+				h2 {
+					AppSet.sectionTitle
+				}
+				.style(SectionStyles.title)
+
+				// Keep the list semantics in Safari, as the styles remove its bullets.
+				ul(.role(.list)) {
+					for (set, apps) in sets {
+						li {
+							// Screen readers skip the icons, as the links below name the apps.
+							div {
+								for (index, app) in apps.enumerated() {
+									AppIcon(decorative: app, size: 64)
+										.style(Styles.setIcon)
+										.style(IconArc(index: index, count: apps.count).apply)
+								}
+							}
+							.accessibilityHidden()
+							.style {
+								$0
+									.display(.flex)
+									.margin(.bottom, .rootEm(0.75))
+							}
+
+							h3 {
+								set.title
+							}
+							.style(Styles.setTitle)
+
+							p {
+								set.summary
+							}
+							.style {
+								$0.secondaryText()
+							}
+
+							// The apps of the set, as the card has three links, so it is not one link.
+							p {
+								for (index, app) in apps.enumerated() {
+									if index > 0 {
+										// A no-break space before the dot, so a line can end with the dot, but not start with it.
+										"\u{00A0}· "
+									}
+
+									a(.href(app.url)) {
+										app.title
+									}
+								}
+							}
+							.style(Styles.setApps)
+						}
+						.style(Styles.set)
+					}
+				}
+				.style(Styles.sets)
+			}
+			.hiddenFromSearchSnippets()
+			.style(Styles.grid)
+			.style {
+				// Sets can include apps that the visitor excluded from the grid.
+				$0.directlyInside("section:has(> \(Styles.filterNotice.selector):not([hidden]))") {
+					$0.hidden()
+				}
+			}
+		}
+	}
+
+	/**
+	The links to the other app pages, side by side from small tablets, like the cards above them, lined up with the cards. Their titles are quiet, like those of the cards, as they are extra content at the end of the page.
 	*/
 	private var linkGroupsSection: some HTML<HTMLTag.section> {
 		section {
@@ -161,18 +239,18 @@ struct AppsPage: Page {
 						group.title
 					}
 					.style(SectionStyles.label)
-					// Without the letter spacing of headings in prose, like the labels of the cards.
+					// Without the letter spacing and the word spacing of headings in prose, like the labels of the cards.
 					.style {
 						$0
 							.textAlign(.leading)
 							.letterSpacing(.zero)
+							.wordSpacing(.zero)
 					}
 
 					// Keep the list semantics in Safari, as the styles remove its bullets.
 					ul(.role(.list)) {
 						for link in group.links {
-							// The only link that leaves the site, among links to pages of the site.
-							LinkRow(link: link, isExternal: link.destination.isOtherSite)
+							LinkRow(link: link)
 						}
 					}
 					.style {
@@ -202,7 +280,7 @@ struct AppsPage: Page {
 			LinkGroup(
 				title: "Categories",
 				links: categories.filter { !$0.isPlatformOrPrice }.map(\.link) + [
-					LabeledLink("Open Source", destination: .url(#URL("https://github.com/search?q=user%3Asindresorhus+language%3Aswift+topic%3Aapp+archived%3Afalse&type=repositories")), description: "Apps with the source code available"),
+					LabeledLink("Open Source", destination: .path(.openSource, fragment: OpenSourceProject.Group.apps.id), description: "Apps with the source code available"),
 				]
 			),
 			// The platforms before the prices, like the title of the group.
@@ -310,6 +388,11 @@ extension AppsPage {
 		case titleText
 		case titleApps
 		case grid
+		case sets
+		case set
+		case setIcon
+		case setTitle
+		case setApps
 		case extra
 		case filterNotice
 
@@ -428,6 +511,51 @@ extension AppsPage {
 				Style()
 					.contentColumn(.page)
 					.margin(top: .rootEm(2.5), horizontal: .auto, bottom: .rootEm(3))
+			case .sets:
+				// One card in a row on phones, where two cards are too narrow for the fan of three icons, two from small tablets, and four from laptops. Not `plainList()`, as its rule for the items would win over the card style of each item.
+				Style()
+					.margin(.zero)
+					.padding(.zero)
+					.listStyle(.none)
+					.grid(columns: 1)
+					.gap(.cardSpacing)
+					.from(.smallTablet) {
+						$0.gridColumns(2)
+					}
+					.from(.laptop) {
+						$0.gridColumns(4)
+					}
+			case .set:
+				Style()
+					.plainCard()
+					.vstack(spacing: .rootEm(0.25))
+					.frame(minWidth: .zero)
+			case .setIcon:
+				// Slightly overlapped, like the icons at the top of a category page, and smaller on phones. In pixels, so they do not grow with larger text.
+				Style()
+					.frame(size: .pixels(40))
+					.margin(.leading, .pixels(-6))
+					.firstChild {
+						$0.margin(.leading, .zero)
+					}
+					.from(.smallTablet) {
+						$0.frame(size: .pixels(52))
+					}
+			case .setTitle:
+				Style()
+					.textStyle(.headline)
+					.color(.primaryText)
+			case .setApps:
+				// The links are the last line of the card, like the links of a card of the about page.
+				Style()
+					.margin(.top, .auto)
+					.padding(.top, .rootEm(0.5))
+					.secondaryText()
+					.textLinks()
+					// A name of an app is one unit, below its one icon, so a line breaks only between two names.
+					.descendants("a") {
+						$0.textWrap(.nowrap)
+					}
 			case .extra:
 				Style()
 					.contentColumn(.page)
@@ -436,8 +564,8 @@ extension AppsPage {
 					.grid(columns: 1)
 					// The space between the columns of the cards (``LengthPercentage/cardSpacing``), so the second list starts at the second column of cards.
 					.gap(row: .rootEm(2.5), column: .cardSpacing)
-					// “More” is in the second column, next to the two groups of categories.
-					.from(.tablet) {
+					// “More” is in the second column, next to the two groups of categories, from the width where the cards have two columns.
+					.from(.smallTablet) {
 						$0
 							.gridColumns(2)
 							.children(":last-child") {

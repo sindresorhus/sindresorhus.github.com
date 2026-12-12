@@ -30,7 +30,7 @@ iOS can blur the wallpaper of the Home Screen, but not of the Lock Screen:
 @Steps {
 1. Open “Settings › Wallpaper”, and tap “Add New Wallpaper”.
 1. Choose a wallpaper, like a photo, and tap “Add”.
-1. Tap “Customize Home Screen”, and select “Blur”.
+1. Tap “Customize Home Screen”, and select “Blur”. <source:https://support.apple.com/guide/iphone/iph3d267104/ios>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/iphone/iph3d267104/ios) iOS has one blur, without a setting for how much, and the Lock Screen shows the photo sharp. Use Blear to choose the blur, and to have the blurred photo on the Lock Screen too.
+iOS has one blur, without a setting for how much, and the Lock Screen shows the photo sharp. Use Blear to choose the blur, and to have the blurred photo on the Lock Screen too.

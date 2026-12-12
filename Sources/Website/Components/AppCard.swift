@@ -135,10 +135,13 @@ struct AppCard: HTML {
 									.trailing(.length(AppGrid.phoneOutset))
 									.border(.top, .separator)
 							}
+							// The first row has no line above it, so it moves up by its padding, which would only add to the space of the section above it. The fill under the pointer keeps its size.
 							.firstChild {
-								$0.before {
-									$0.hidden()
-								}
+								$0
+									.margin(.top, .rootEm(-1.5))
+									.before {
+										$0.hidden()
+									}
 							}
 					}
 					// In two columns before tablets, like in a window that fills half of a laptop screen, the card is smaller, so the subtitle has more room.
@@ -147,11 +150,12 @@ struct AppCard: HTML {
 							.gap(.rootEm(0.75))
 							.padding(.rootEm(1))
 					}
-					// From desktops, not laptops, so on an iPad in landscape, the subtitles of the smaller card wrap less.
+					// From desktops, not laptops, so on an iPad in landscape, the subtitles of the smaller card wrap less. All cards have one height, also with a subtitle of two lines, so the rows have an even rhythm. The icon and the text stay centered.
 					.from(.desktop) {
 						$0
 							.gap(.rootEm(1.5))
-							.padding(.rootEm(1.75))
+							.padding(vertical: .rootEm(1.375), horizontal: .rootEm(1.75))
+							.frame(minHeight: .rootEm(9.5))
 					}
 			case .icon:
 				// The negative margin makes the icon take a little less space than its size, so it is nearer to the edges of the card and to the text. In pixels, like the icons of lists on iOS, so it does not grow with larger text, which needs the room more than the icon.
@@ -202,6 +206,10 @@ struct AppCard: HTML {
 					.flexWrap()
 					.margin(.leading, .rootEm(0.125))
 					.color(.secondaryText)
+					// Without a badge before them, the icons line up with the name and the subtitle, also without the empty space inside the first icon.
+					.firstChild {
+						$0.margin(.leading, .rootEm(-0.125))
+					}
 			}
 		}
 	}

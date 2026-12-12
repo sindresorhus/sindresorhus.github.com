@@ -25,6 +25,6 @@ It only works with the screenshot tool of macOS, and when it saves screenshots t
 ## Without an app
 
 - **Copy only:** Add ++Control++ to the shortcut, like ++Control+Shift+Command+4++. The screenshot is not saved.
-- **Use the thumbnail:** After a screenshot, drag the thumbnail in the corner of the screen into a document or a message.
+- **Use the thumbnail:** After a screenshot, drag the thumbnail in the corner of the screen into a document or a message. <source:https://support.apple.com/guide/mac-help/take-screenshots-mh26782/mac>
 
-[Apple’s instructions.](https://support.apple.com/guide/mac-help/take-screenshots-mh26782/mac) These are enough when you only sometimes need both. Supercharge is for when you always want to paste the screenshot that you just took.
+These are enough when you only sometimes need both. Supercharge is for when you always want to paste the screenshot that you just took.

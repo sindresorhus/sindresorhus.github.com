@@ -29,7 +29,7 @@ Find each blank contact in the list, and delete it:
 @Steps {
 1. Open the Contacts app, and tap the contact.
 1. Tap “Edit”.
-1. Scroll down, tap “Delete Contact”, and tap “Delete Contact” again.
+1. Scroll down, tap “Delete Contact”, and tap “Delete Contact” again. <source:https://support.apple.com/111793>
 }
 
-[Apple’s instructions.](https://support.apple.com/111793) On a Mac, you can select many contacts in the Contacts app and delete them together. This is fine for a few contacts. Actions is faster when an import or a sync left many blank contacts.
+On a Mac, you can select many contacts in the Contacts app and delete them together. This is fine for a few contacts. Actions is faster when an import or a sync left many blank contacts.

@@ -5,7 +5,7 @@ import SiteKit
 /**
 The wall of love: the press quotes and the recent five-star reviews on the App Store and Gumroad of all active apps, each with a link to its app.
 
-The reviews are in a random order on each visit, and the press quotes are spread through them at even steps, in the order of the apps, so each column of the wall has some. A press quote is first. The order stays with the history entry, so the visitor who goes back to the page, or reloads it, returns to the same reviews. Without JavaScript, the press quotes come first, and then the reviews, newest first. `?app=velja` shows only the quotes and reviews of one app, like from the reviews on an app page. Then the introduction names the app with its icon and links to it, so the cards do not repeat its icon and name.
+The reviews are in a random order on each visit, and the press quotes are spread through them at even steps, in the order of the apps, so each column of the wall has some. A press quote is first. The order stays with the history entry, so the visitor who goes back to the page, or reloads it, returns to the same reviews. Without JavaScript, the press quotes come first, and then the reviews, newest first. `?app=velja` shows only the quotes and reviews of one app, like from the reviews on an app page. Then the introduction names the app with its icon and links to it, so the cards do not repeat its icon and name. The chips below the introduction show only the press quotes (`?from=press`) or only the reviews of users (`?from=users`), also together with `app`.
 */
 struct ReviewsPage: Page {
 	let content: SiteContent
@@ -58,24 +58,46 @@ struct ReviewsPage: Page {
 
 				"."
 
+				// A chip, so it reads as a control, not as a second link of the sentence after the link to the app.
 				span(.id(IDs.showAll), .hidden) {
 					" "
 
 					a(.href(.reviews)) {
-						"Show all apps"
+						"Show All Apps"
+					}
+					.style {
+						$0.chip()
 					}
 				}
 			}
+
+			// The press quotes are fewer than the reviews, so a visitor who wants the words of the press can see only them. The script shows the chips when the wall has quotes of both sources or a source is selected, marks the chip of the source of the URL, and adds the app of the URL to the links.
+			ChipNavigation(
+				label: "Quotes by source",
+				links: [LabeledLink("All", destination: .path(.reviews))] + Source.allCases.map(\.link),
+				currentPath: .reviews
+			)
+				// Hidden without JavaScript, as only the script shows one source.
+				.attributes(.id(IDs.sourceFilter), .hidden)
+				.style {
+					$0
+						.textAlign(.leading)
+						.margin(.bottom, .rootEm(2))
+				}
 
 			// Identify the selected reviews without repeating a rating on every testimonial.
 			p {
 				VisuallyHidden("Selected reviews from the App Store and Gumroad.")
 			}
 
+			p(.id(IDs.noQuotes), .hidden) {
+				"No quotes match these filters."
+			}
+
 			div(.id(IDs.wall)) {
 				for quote in quotes {
 					// The space below each card is padding of a wrapper, not a margin, as Safari moves the bottom margin of the last card in a column to the top of the next column, so the columns would not line up.
-					div(.hook(Hooks.app, value: quote.app.slug.value)) {
+					div(.hook(Hooks.app, value: quote.app.slug.value), .hook(Hooks.from, value: quote.source.rawValue)) {
 						QuoteFigure(kind: quote.kind, app: quote.app)
 					}
 					.style(Styles.cardWrapper)
@@ -88,12 +110,24 @@ struct ReviewsPage: Page {
 				HTMLRaw(#"""
 				{
 					const wall = document.querySelector('#\#(IDs.wall.id)');
-					const app = new URLSearchParams(location.search).get('\#(Parameters.app.rawValue)');
-					const isOneApp = [...wall.children].some(card => card.dataset.app === app);
-					// The cards of the one app, before they are spread, so its press quotes go at even steps through its reviews, and not all in one column.
-					const isShown = card => !isOneApp || card.dataset.app === app;
-					const pressQuotes = [...wall.children].slice(0, \#(pressQuotes.count)).filter(isShown);
-					const reviews = [...wall.children].slice(\#(pressQuotes.count)).filter(isShown);
+					const parameters = new URLSearchParams(location.search);
+					const app = parameters.get('\#(Parameters.app.rawValue)');
+					const cards = [...wall.children];
+					const appCards = cards.filter(card => card.dataset.app === app);
+					const isOneApp = appCards.length > 0;
+					const bySource = Map.groupBy(isOneApp ? appCards : cards, card => card.dataset.from);
+
+					// A shared link can still select a source after its last quote has gone away. Keep the chips so the reader can clear that filter.
+					const sourceFilter = document.querySelector('#\#(IDs.sourceFilter.id)');
+					const source = parameters.get('\#(Parameters.from.rawValue)');
+					const press = '\#(Source.press.rawValue)';
+					const users = '\#(Source.users.rawValue)';
+					const isOneSource = source === press || source === users;
+					sourceFilter.hidden = !isOneSource && bySource.size < 2;
+
+					// The cards of the one app and the one source, before they are spread, so the press quotes of the app go at even steps through its reviews, and not all in one column.
+					const pressQuotes = source === users ? [] : bySource.get(press) ?? [];
+					const reviews = source === press ? [] : bySource.get(users) ?? [];
 
 					// The seed of the order stays with the history entry, so Back and a reload show the same reviews at the scroll position that the browser restores. A new visit has no seed, so it gets a new order.
 					const seed = history.state?.reviewsSeed ?? Math.floor(Math.random() * (2 ** 32));
@@ -127,13 +161,23 @@ struct ReviewsPage: Page {
 						order.splice(Math.round(index * (pressQuotes.length + reviews.length) / pressQuotes.length), 0, quote);
 					}
 
-					wall.append(...order);
+					wall.replaceChildren(...order);
+					document.querySelector('#\#(IDs.noQuotes.id)').hidden = order.length > 0;
 
-					if (isOneApp) {
-						for (const card of wall.children) {
-							card.hidden = !isShown(card);
+					// The chip of the source of the URL is the current one, and the chips keep the app of the URL.
+					for (const link of sourceFilter.querySelectorAll('a')) {
+						const url = new URL(link.href);
+
+						if (isOneApp) {
+							url.searchParams.set('\#(Parameters.app.rawValue)', app);
+							link.href = url;
 						}
 
+						const isCurrent = (url.searchParams.get('\#(Parameters.from.rawValue)') ?? '') === (isOneSource ? source : '');
+						link.ariaCurrent = isCurrent ? 'page' : null;
+					}
+
+					if (isOneApp) {
 						const {title, url, icon, reviewURL} = \#(Self.appsJSON(quotes))[app];
 						const appLink = document.querySelector('#\#(IDs.filterApp.id)');
 						// The icon and the first word of the name stay on one line.
@@ -144,7 +188,11 @@ struct ReviewsPage: Page {
 						appLink.href = url;
 						appLink.hidden = false;
 						document.querySelector('#\#(IDs.allApps.id)').hidden = true;
-						document.querySelector('#\#(IDs.showAll.id)').hidden = false;
+						const showAll = document.querySelector('#\#(IDs.showAll.id)');
+						showAll.hidden = false;
+						if (isOneSource) {
+							showAll.querySelector('a').search = new URLSearchParams({\#(Parameters.from.rawValue): source});
+						}
 
 						// The introduction names the app and links to it, so the cards do not repeat it.
 						wall.dataset.state = 'one-app';
@@ -177,10 +225,10 @@ struct ReviewsPage: Page {
 				p {
 					// The script names the app when the page shows the quotes of one app that is on the App Store, like the button below.
 					strong(.id(IDs.reviewPrompt)) {
-						"Like one of the apps?"
+						AppCategoryPage.reviewInvitationQuestion
 					}
 
-					" A rating or a review on the App Store helps other people find it."
+					" \(AppCategoryPage.reviewInvitationText)"
 				}
 				.style {
 					$0.secondaryText()
@@ -188,7 +236,7 @@ struct ReviewsPage: Page {
 
 				// The script hides the menu and shows the link when the page shows the quotes of one app that is on the App Store, so the visitor does not pick the app again.
 				div(.id(IDs.reviewPicker)) {
-					OverflowMenu(label: "Rate or review an app on the App Store", links: reviewLinks, variant: .picker(title: "Rate or Review…"))
+					OverflowMenu(label: "Rate or review an app on the App Store", links: content.activeApps.reviewLinks, variant: .picker(title: "Rate or Review…"))
 				}
 
 				a(.id(IDs.reviewLink), .hidden) {
@@ -209,22 +257,20 @@ struct ReviewsPage: Page {
 	}
 
 	/**
-	The links that open the sheet to rate or review each app on the App Store, by title.
-	*/
-	private var reviewLinks: [LabeledLink] {
-		content.activeApps
-			.sorted(using: KeyPathComparator(\.title, comparator: .localizedStandard))
-			.compactMap { app in
-				app.reviewURL.map { LabeledLink(app.title, url: $0) }
-			}
-	}
-
-	/**
 	A wall entry always belongs to the app that its filter and title identify.
 	*/
 	private struct Entry {
 		let app: App
 		let kind: QuoteFigure.Kind
+
+		var source: Source {
+			switch kind {
+			case .press:
+				.press
+			case .review:
+				.users
+			}
+		}
 	}
 
 	/**
@@ -243,7 +289,7 @@ struct ReviewsPage: Page {
 				title: app.title,
 				url: app.url,
 				icon: app.iconPath,
-				reviewURL: app.reviewURL
+				reviewURL: app.writeReviewURL
 			)
 		})
 	}
@@ -275,6 +321,35 @@ extension ReviewsPage {
 		The slug of the one app whose quotes and reviews the page shows, like `?app=velja`.
 		*/
 		case app
+
+		/**
+		The one source of the quotes that the page shows (``Source``), like `?from=press`.
+		*/
+		case from
+	}
+
+	/**
+	Who wrote a quote on the wall, as the value of `?from=` and of the hook of each card (``Hooks/from``).
+	*/
+	enum Source: String, CaseIterable {
+		case press
+		case users
+
+		var title: String {
+			switch self {
+			case .press:
+				"Press"
+			case .users:
+				"Users"
+			}
+		}
+
+		/**
+		The chip that shows only the quotes of the source.
+		*/
+		var link: LabeledLink {
+			LabeledLink(title, destination: .path(.reviews, query: [URLQueryItem(name: Parameters.from.rawValue, value: rawValue)]))
+		}
 	}
 
 	/**
@@ -296,6 +371,12 @@ extension ReviewsPage {
 		*/
 		case showAll = "reviews-show-all"
 
+		/**
+		The chips that show only the quotes of one source, below the introduction.
+		*/
+		case sourceFilter = "reviews-source-filter"
+
+		case noQuotes = "reviews-no-quotes"
 		case wall = "reviews-wall"
 
 		/**
@@ -332,6 +413,11 @@ extension ReviewsPage {
 		The app of a card on the wall of love, by its slug, so the page can show only the reviews of one app with `?app=velja`.
 		*/
 		case app
+
+		/**
+		The source of a card on the wall of love (``Source``), so the page can show only the press quotes with `?from=press`.
+		*/
+		case from
 	}
 
 	enum Styles: String, StyleSet {
@@ -346,8 +432,13 @@ extension ReviewsPage {
 				Style()
 					.pageColumn(.page)
 			case .wall:
-				// Columns that the cards flow through, so cards of different heights fit together. On phones, the cards are one plain column, as a multi-column box of one very tall column can put the last card in a second column at the side, with large text.
+				// Columns that the cards flow through, so cards of different heights fit together. On phones, the cards are one plain column, as a multi-column box of one very tall column can put the last card in a second column at the side, with large text. Two columns from small tablets, like the press quotes and the reviews of the app pages, so a window that fills half of a laptop screen does not show a few short, wide cards.
 				Style()
+					.from(.smallTablet) {
+						$0
+							.columns(2, minimumWidth: .rootEm(17))
+							.gap(column: .rootEm(1.25))
+					}
 					.from(.tablet) {
 						$0
 							.columns(3, minimumWidth: .rootEm(18))
@@ -360,14 +451,26 @@ extension ReviewsPage {
 						}
 					}
 			case .cardWrapper:
-				// On phones, the hundreds of cards are one column, so the browser lays out only the cards near the screen. The height is the average height of a card on a phone, without the padding of the wrapper, which the browser adds to it. Not from tablets, where the columns would move cards while the page scrolls.
+				// On phones, the hundreds of cards are one column, so the browser lays out only the cards near the screen. The height is the average height of a card on a phone, without the padding of the wrapper, which the browser adds to it. Not from small tablets, where the columns would move cards while the page scrolls.
 				Style()
 					.padding(.bottom, .rootEm(1.25))
 					.keepsTogether()
-					.below(.tablet) {
+					.below(.smallTablet) {
 						$0.rendersOnlyNearScreen(estimatedHeight: .pixels(268))
 					}
 			}
 		}
+	}
+}
+
+extension [App] {
+	/**
+	The links that open the sheet to rate or review each app on the App Store, by title, like in the menu at the end of the wall of love. An app that is not on the App Store has none.
+	*/
+	var reviewLinks: [LabeledLink] {
+		sorted(using: KeyPathComparator(\.title, comparator: .localizedStandard))
+			.compactMap { app in
+				app.writeReviewURL.map { LabeledLink(app.title, url: $0) }
+			}
 	}
 }

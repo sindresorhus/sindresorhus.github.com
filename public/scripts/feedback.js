@@ -1,4 +1,4 @@
-import {cloneTemplate, finePointer, isComposingKey, isMac, parts, scriptData} from '/scripts/dom.js';
+import {cloneTemplate, finePointer, isMac, isSearchEnter, parts, scriptData} from '/scripts/dom.js';
 import {searchKey, filterByWords, wordStarts} from '/scripts/edit-distance.js';
 import {intendedDomain} from '/scripts/email-typos.js';
 
@@ -193,14 +193,15 @@ async function environmentInfo() {
 	const firefox = navigator.userAgent.match(/Firefox\/([\d.]+)/);
 
 	// Browsers on iOS use WebKit and look like Safari, but name themselves with their own token.
-	const iOSBrowser = navigator.userAgent.match(/(CriOS|FxiOS|EdgiOS)\/([\d.]+)/);
-	const iOSBrowserNames = {CriOS: 'Chrome', FxiOS: 'Firefox', EdgiOS: 'Edge'};
+	// Without client hints, Edge includes the Chrome token as well as its own.
+	const browserToken = navigator.userAgent.match(/(Edg|EdgA|EdgiOS)\/([\d.]+)/) ?? navigator.userAgent.match(/(CriOS|FxiOS|Chrome)\/([\d.]+)/);
+	const browserNames = {CriOS: 'Chrome', FxiOS: 'Firefox', EdgiOS: 'Edge', Edg: 'Edge', EdgA: 'Edge', Chrome: 'Chrome'};
 
 	let browser = 'Unknown';
 	if (brand) {
 		browser = `${brand.brand} ${brand.version}`;
-	} else if (iOSBrowser) {
-		browser = `${iOSBrowserNames[iOSBrowser[1]]} ${iOSBrowser[2]}`;
+	} else if (browserToken) {
+		browser = `${browserNames[browserToken[1]]} ${browserToken[2]}`;
 	} else if (safariOSVersion) {
 		browser = 'Safari';
 	} else if (safari) {
@@ -366,18 +367,20 @@ function setUpAppFilter() {
 	const update = () => {
 		shownItems = filterByWords(filter.value, items).matches;
 
-		const hiddenItems = items.filter(entry => !shownItems.includes(entry));
+		const shown = new Set(shownItems);
 
-		for (const entry of hiddenItems) {
-			entry.item.hidden = true;
-		}
-
-		for (const entry of shownItems) {
-			entry.item.hidden = false;
+		for (const entry of items) {
+			const hidden = !shown.has(entry);
+			if (entry.item.hidden !== hidden) {
+				entry.item.hidden = hidden;
+			}
 		}
 
 		// The shown apps in their order, and the hidden ones after them, so screen readers and the keyboard follow the order too.
-		list.append(...shownItems.map(({item}) => item), ...hiddenItems.map(({item}) => item));
+		const rows = Array.from(new Set([...shownItems, ...items]), ({item}) => item);
+		if (rows.some((row, index) => row !== list.children[index])) {
+			list.append(...rows);
+		}
 
 		status.textContent = shownItems.length > 0 ? '' : 'No app matches. Check the spelling, or try another word.';
 	};
@@ -386,7 +389,7 @@ function setUpAppFilter() {
 
 	// Enter opens the first app that shows, like a search. Not while an input method composes a word, or without a filter.
 	filter.addEventListener('keydown', event => {
-		if (event.key === 'Enter' && !isComposingKey(event) && searchKey(filter.value)) {
+		if (isSearchEnter(event) && searchKey(filter.value)) {
 			shownItems[0]?.item.querySelector('a').click();
 		}
 	});
@@ -414,17 +417,36 @@ function showSentMessage() {
 	} catch {}
 
 	const sentApp = apps.find(candidate => candidate.title === title);
+	const sendAgainLink = document.querySelector('#feedback-success-send-again-link');
 
 	if (emailAddress) {
 		document.querySelector('#feedback-success-reply-address').textContent = emailAddress;
 		document.querySelector('#feedback-success-reply-note').hidden = false;
+
+		// Go back so the browser can restore the message the visitor typed.
+		sendAgainLink.addEventListener('click', event => {
+			if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+				return;
+			}
+
+			// Keep the pageshow handler from resetting the restored form.
+			try {
+				sessionStorage.removeItem(sentStorageKey);
+			} catch {
+				// Follow the link to a fresh form.
+				return;
+			}
+
+			event.preventDefault();
+			history.back();
+		});
 	}
 
 	if (!sentApp) {
 		return;
 	}
 
-	document.querySelector('#feedback-success-send-again-link').search = new URLSearchParams({product: sentApp.title});
+	sendAgainLink.search = new URLSearchParams({product: sentApp.title});
 	showAccent(sentApp);
 
 	const icon = cloneTemplate(document.querySelector('#feedback-success-app-icon-template'));

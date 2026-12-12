@@ -1,10 +1,32 @@
 import Foundation
 @testable import SiteKit
+import Subprocess
 import SwiftParser
 import SwiftSyntax
+import System
 import TestSupport
 import Testing
 @testable import Website
+
+/**
+Runs a Node harness against the original browser scripts. Local Swift-only runs can skip it when Node is absent.
+*/
+func runNode(_ harness: String, arguments: [String] = [], sourceLocation: Testing.SourceLocation = #_sourceLocation) async throws {
+	do {
+		let result = try await Subprocess.run(
+			.name("node"),
+			arguments: Arguments(arguments + ["--input-type=module"]),
+			workingDirectory: FilePath(Project.website.root.path(percentEncoded: false)),
+			input: .string(harness),
+			output: .string(limit: 100_000),
+			error: .string(limit: 100_000)
+		)
+		let diagnostics = [result.standardOutput, result.standardError].compactMap(\.self).joined(separator: "\n")
+		#expect(result.terminationStatus.isSuccess, "\(diagnostics)", sourceLocation: sourceLocation)
+	} catch let error as SubprocessError where error.code == .executableNotFound && ProcessInfo.processInfo.environment["CI"] == nil {
+		return
+	}
+}
 
 extension Project {
 	/**

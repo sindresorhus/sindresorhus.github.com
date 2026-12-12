@@ -373,10 +373,10 @@ struct FunPageTests {
 	}
 
 	/**
-	A year has only its own days, from its first day, on its weekday, to the build date.
+	A year has only its own days, from its first day, on its weekday, to the last whole day, the day before the build.
 	*/
 	@Test
-	func `a contribution year starts on its weekday and ends at the build date`() throws {
+	func `a contribution year starts on its weekday and ends at the day before the build`() throws {
 		let json = #"""
 		{
 			"totalContributions": 12,
@@ -398,9 +398,9 @@ struct FunPageTests {
 
 		// 2026-01-01 is a Thursday. The busier last day of the year before is not in the year.
 		#expect(year.days.first?.weekday == .thursday)
-		#expect(year.days.map(\.date.description) == ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05"])
+		#expect(year.days.map(\.date.description) == ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04"])
 		#expect(year.busiestDay?.date.description == "2026-01-02")
-		#expect(year.activeDayCount == 4)
+		#expect(year.activeDayCount == 3)
 	}
 
 	/**
@@ -424,7 +424,7 @@ struct FunPageTests {
 			year: 2026,
 			calendar: calendar,
 			totals: .zero,
-			until: try Date("2026-01-04T12:00:00Z", strategy: .iso8601)
+			until: try Date("2026-01-05T12:00:00Z", strategy: .iso8601)
 		)
 		let blankCell = "<span></span>"
 

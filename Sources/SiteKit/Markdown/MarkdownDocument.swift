@@ -326,6 +326,11 @@ public struct MarkdownDocument: Sendable {
 		public var linkIcon: (@Sendable (String) -> HTMLFragment?)?
 
 		/**
+		The button after a single command in a command list, like the URL scheme of an app (see ``MarkdownElement/commandList``).
+		*/
+		public var commandCopyButton: (@Sendable (String) -> HTMLFragment)?
+
+		/**
 		The HTML of an icon before the text of a heading, by the text of the heading, like the icon of an app before “With Dato” in a guide, or `nil` for a heading without an icon. The icon is decoration, so the name of the heading stays its text. A collapsible section and a heading in a footnote or a note get none (``forNestedMarkdown``).
 		*/
 		public var headingIcon: (@Sendable (String) -> HTMLFragment?)?
@@ -429,6 +434,13 @@ public struct MarkdownDocument: Sendable {
 		The destination in the HTML, after ``Options/resolveLink``.
 		*/
 		public let destination: String
+
+		/**
+		The site path of the resolved destination, without a query or fragment. An external link or a fragment alone has no site path.
+		*/
+		public var sitePath: RoutePath? {
+			(try? LinkDestination(validating: destination))?.sitePath
+		}
 
 		/**
 		The source document of a link, retaining the distinction between the current file and inserted content.
@@ -1296,7 +1308,7 @@ extension Markdown.Text {
 
 extension Substring {
 	/**
-	A fragment of text or a complete keyboard shortcut with the opening and closing punctuation that stays on its line.
+	A fragment of text or a complete keyboard shortcut with the opening and closing punctuation that stays on its line. The closing punctuation can start with the rest of a word, like `-click`.
 	*/
 	enum KeyboardShortcutPart {
 		case text(Substring)
@@ -1309,9 +1321,9 @@ extension Substring {
 	private static let openingShortcutPunctuation: Set<Character> = ["(", "“", "‘"]
 
 	/**
-	The punctuation that must not start a line, like the comma after a keyboard shortcut.
+	The text that must not start a line after a keyboard shortcut: the rest of a word, like `-click` in `++Command++-click`, and the closing punctuation, like a comma.
 	*/
-	private static let closingShortcutPunctuation: Set<Character> = [",", ".", ";", ":", "!", "?", ")", "”", "’"]
+	nonisolated(unsafe) private static let closingShortcutText = /(?:-\p{L}[\p{L}\-]*)?[,.;:!?)”’]*/
 
 	// The rest of the keys is lazy too, so a shortcut of one key, like `++Q++`, ends at its own plus signs, not at the ones of the next shortcut on the line. Public, so the checks of the content find the same shortcuts.
 	nonisolated(unsafe) public static let keyboardShortcut = /\+\+(\S(?:[^\n]*?\S)??)\+\+/
@@ -1351,7 +1363,7 @@ extension Substring {
 			}
 
 			let afterShortcut = remainder[match.range.upperBound...]
-			let punctuation = afterShortcut.prefix { Self.closingShortcutPunctuation.contains($0) }
+			let punctuation = afterShortcut.prefixMatch(of: Self.closingShortcutText)?.output ?? ""
 			parts.append(.shortcut(text: match.1, openingPunctuation: openingPunctuation, closingPunctuation: punctuation))
 			remainder = afterShortcut.dropFirst(punctuation.count)
 		}

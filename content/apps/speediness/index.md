@@ -49,7 +49,7 @@ pressQuotes: [
 ]
 ---
 
-Quickly check your internet connection speed, [ping](guide:check-ping-mac), and [RPM](#rpm).
+See your download and upload speed, [ping](guide:check-ping-mac), and [RPM](#rpm), and compare them with your earlier tests.
 
 **Features**
 
@@ -66,7 +66,8 @@ Quickly check your internet connection speed, [ping](guide:check-ping-mac), and 
 
 You will need the [One Thing](/one-thing) app. Add the [“Internet Speed in Menu Bar” shortcut](https://www.icloud.com/shortcuts/d073ad4fd89f4c9cb110795780ed2377) and then use the [Shortery](https://apps.apple.com/app/id1594183810) app to run it at an interval, as Shortcuts automations cannot do that. I would recommend an interval higher than 10 minutes.
 
-Tip: If you have limited space in the menu bar, you could switch the info shown in One Thing at an interval too. For example, you could show the internet speed for 10 minutes and then the weather for the next 10 minutes.
+> [!TIP]
+> If you have limited space in the menu bar, you could switch the info shown in One Thing at an interval too. For example, you could show the internet speed for 10 minutes and then the weather for the next 10 minutes.
 
 ## Frequently Asked Questions {#faq}
 

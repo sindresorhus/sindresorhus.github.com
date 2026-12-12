@@ -1,5 +1,5 @@
 // Sindre’s Winter Games ’99 on the 1999 page: a game of winter sports in eight events, like Winter Games by Epyx (1985), Track & Field by Konami (1983), and Nagano Winter Olympics ’98. The visitor signs up, carries the torch in the opening ceremony, and competes against five rivals for the medals of a country, with a commentator, the weather of the day, a podium with the anthem of the winner, an interview, world records with three initials, a medal table, and a closing ceremony. Everything is drawn on one canvas of 320 × 200 pixels, which runs only while it is on the screen and the tab is visible. The athlete, the records, the medals, the ghost of the best skating race, and the replay of the best jump are kept in the browser.
-import GeoCitiesElement, {randomItem, randomBetween, clamp, shuffled, midiFrequency, hasModifier} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, randomBetween, clamp, shuffled, midiFrequency, hasModifier, setText, whiteNoise} from '/scripts/geocities-element.js';
 import {fillShape, fillEllipse, fillPolygon, drawPixelText} from '/scripts/geocities-canvas.js';
 
 // A random number around 0, mostly between -1 and 1, like the luck of the day.
@@ -314,12 +314,7 @@ const setUpGames = (element, {screen: canvas, commentary, sound: soundButton, qu
 				return;
 			}
 
-			const length = Math.ceil(this.context.sampleRate * duration);
-			const buffer = new AudioBuffer({length, sampleRate: this.context.sampleRate});
-			const data = buffer.getChannelData(0);
-			for (let index = 0; index < length; index++) {
-				data[index] = (Math.random() * 2) - 1;
-			}
+			const buffer = whiteNoise(this.context, duration);
 
 			const start = this.context.currentTime;
 			const source = new AudioBufferSourceNode(this.context, {buffer});
@@ -3821,9 +3816,7 @@ const setUpGames = (element, {screen: canvas, commentary, sound: soundButton, qu
 		if (state.scene === 'event') {
 			if (!isPaused()) {
 				state.run.step(seconds);
-				if (tipLine.textContent !== state.run.tip) {
-					tipLine.textContent = state.run.tip;
-				}
+				setText(tipLine, state.run.tip);
 			}
 		} else {
 			scenes[state.scene].step?.(seconds);

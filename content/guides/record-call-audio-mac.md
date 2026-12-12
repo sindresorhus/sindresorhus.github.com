@@ -9,7 +9,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	Click [Recordia](/recordia) in the menu bar, choose “Microphone + System Audio”, and choose “Record” when the call starts. It records your voice and the voices of the others to one audio file, in any call app. [Without an app](#without-an-app), Zoom records a meeting on your computer when the host allows it, and a screen recording can include the sound of the Mac.
+	Click [Recordia](/recordia) in the menu bar, choose “Microphone + System Audio”, and choose “Record” when the call starts. It records your voice and the voices of the others to one audio file, in any call app. [Without an app](#without-an-app), Zoom records a meeting on your computer when the host allows it, and on macOS 27 or later, a screen recording can include the sound of the Mac.
 }
 
 Tell the others that you record the call, and ask if they agree.

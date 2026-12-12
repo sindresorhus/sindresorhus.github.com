@@ -11,9 +11,14 @@ struct AppReviews: HTML {
 	let reviews: [StoreReview]
 
 	/**
-	The app, for a link to all its quotes and reviews on the wall of love. Only when the wall of love has more than the page: the page shows all the press quotes of the app, so the wall has more only when the app has more reviews than the page shows.
+	The app, for the links to its reviews in the store and to rate or review it. The examples in the gallery have none.
 	*/
-	var app: App?
+	let app: App?
+
+	/**
+	Whether the wall of love has more about the app than the page, for a link to it. The page shows all the press quotes of the app, so the wall has more only when the app has more reviews than the page shows.
+	*/
+	let hasMoreOnWallOfLove: Bool
 
 	/**
 	Creates the section only when there is praise to show. The listing owns which app the reviews belong to, so the link cannot identify another app.
@@ -25,15 +30,18 @@ struct AppReviews: HTML {
 			return nil
 		}
 
-		self.init(reviews: reviews, app: listing.app.isActive && listing.reviews.count > reviews.count ? listing.app : nil)
+		self.reviews = reviews
+		self.app = listing.app
+		self.hasMoreOnWallOfLove = listing.app.isActive && listing.reviews.count > reviews.count
 	}
 
 	/**
 	Creates explicitly supplied testimonials, such as the examples in the gallery.
 	*/
-	init(reviews: [StoreReview], app: App? = nil) {
+	init(reviews: [StoreReview]) {
 		self.reviews = reviews
-		self.app = app
+		self.app = nil
+		self.hasMoreOnWallOfLove = false
 	}
 
 	var body: some HTML<HTMLTag.section> {
@@ -45,23 +53,42 @@ struct AppReviews: HTML {
 				}
 				.style(SectionStyles.label)
 
-				QuoteGrid(reviews: reviews)
+				QuoteGrid(reviews: reviews, app: app)
 
-				if let app {
+				if
+					let app,
+					hasMoreOnWallOfLove || app.writeReviewURL != nil
+				{
 					p {
-						a(.href(.path(.reviews, query: [URLQueryItem(name: ReviewsPage.Parameters.app.rawValue, value: app.slug.value)]))) {
-							"More about \(app.title) on the Wall of Love"
+						if hasMoreOnWallOfLove {
+							a(.href(.path(.reviews, query: [URLQueryItem(name: ReviewsPage.Parameters.app.rawValue, value: app.slug.value)]))) {
+								"More about \(app.title) on the Wall of Love"
+							}
+							// The arrow is only on the screen, so the name of the link is its text.
+							.style {
+								$0
+									.moreLink()
+									// The accent of the app, like the band of the reviews around it.
+									.color(.accentText)
+									.trailingArrow()
+							}
 						}
-						// The arrow is only on the screen, so the name of the link is its text.
-						.style {
-							$0
-								.moreLink()
-								// The accent of the app, like the band of the reviews around it.
-								.color(.accentText)
-								.trailingArrow()
+
+						// A visitor who reads the reviews may want to add one.
+						if let writeReviewURL = app.writeReviewURL {
+							a(.href(.url(writeReviewURL))) {
+								"Rate or Review"
+							}
+							.style {
+								$0
+									.quietLink()
+									.fontWeight(.medium)
+									.color(.secondaryText)
+									.trailingArrow(.otherSite)
+							}
 						}
 					}
-					.style(Styles.moreLink)
+					.style(Styles.links)
 				}
 			}
 			.style(Styles.content)
@@ -74,7 +101,7 @@ struct AppReviews: HTML {
 		case band
 		case content
 		case wideContent
-		case moreLink
+		case links
 
 		/**
 		The page background with a percentage of the accent. The dark page is a little blue, and a mix in OKLCH goes around the hue circle, so a little of a warm accent, like yellow, would stay blue. So in dark mode, the accent is mixed in OKLab into the page background without its blue, and the band has the hue of the accent and the lightness of the mix in OKLCH.
@@ -99,14 +126,13 @@ struct AppReviews: HTML {
 					.contentColumn()
 			case .wideContent:
 				// More than two reviews are wider, with the edge of the press quotes, so the columns are not narrow (``QuoteLayout``).
+				Style().wideQuoteColumn()
+			case .links:
+				// One row, or below each other where they do not fit, like on phones. Balanced, so on a phone the name of the Wall of Love does not break, and its end is not alone on the last line.
 				Style()
-					.wideAppPartColumn()
-					.from(.proseWithGutters) {
-						$0.padding(.horizontal, .zero)
-					}
-			case .moreLink:
-				// Balanced, so on a phone the name of the Wall of Love does not break, and its end is not alone on the last line.
-				Style()
+					.hstack(justification: .center)
+					.flexWrap()
+					.gap(row: .rootEm(0.75), column: .rootEm(1.5))
 					.margin(.top, .rootEm(1.5))
 					.textAlign(.center)
 					.textWrap(.balance)

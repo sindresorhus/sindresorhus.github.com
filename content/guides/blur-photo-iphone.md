@@ -33,7 +33,7 @@ The Photos app has no tool that blurs a whole photo. It can blur the background 
 @Steps {
 1. Open the Portrait photo in the Photos app, and tap the Edit button.
 1. Tap “Portrait”, and drag the “Depth Control” slider.
-1. Tap “Done”.
+1. Tap “Done”. <source:https://support.apple.com/guide/iphone/iph310a9a220/ios>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/iphone/iph310a9a220/ios) On supported models, a photo of a person, a dog, or a cat that you took in Photo mode can also become a portrait. To blur only a part of a photo, like a face, you need another app.
+On supported models, a photo of a person, a dog, or a cat that you took in Photo mode can also become a portrait. To blur only a part of a photo, like a face, you need another app.

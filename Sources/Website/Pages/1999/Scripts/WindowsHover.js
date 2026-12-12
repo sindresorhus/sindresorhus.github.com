@@ -1,5 +1,6 @@
 // Hover! on the desktop of the 1999 page, like the game of the “Fun Stuff” folder of the Windows 95 CD: a hovercraft that slides through a 3D arena, to collect the blue flags before the red hovercraft of the computer collect the red ones. The arena is drawn with a raycaster, like the 3D Maze screen saver, into the pixels of a canvas of 320 × 200: the sky, the floor, the walls with their tops while the hovercraft jumps, and the flags and the robots as sprites. Nothing makes a sound until the visitor presses the Sound button.
 import GeoCitiesElement, {randomItem, clamp, playTone, hasModifier} from '/scripts/geocities-element.js';
+import {minutesAndSeconds} from '/scripts/geocities-time.js';
 
 // The camera plane, for a field of view of about 66 degrees.
 const planeLength = 0.66;
@@ -250,7 +251,6 @@ const sprites = {
 };
 
 const angleDifference = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
-const formatTime = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 const keyControls = {ArrowUp: 'forward', w: 'forward', ArrowDown: 'back', s: 'back', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right'};
 
 class GeoCitiesWindowsHover extends GeoCitiesElement {
@@ -459,13 +459,7 @@ class GeoCitiesWindowsHover extends GeoCitiesElement {
 
 	// The sounds, made with tones. The audio comes from the desktop, which plays it through the volume of the tray.
 	#tone(frequency, start, duration, {type = 'triangle', volume = 0.12, slide} = {}) {
-		const sound = this.#isSoundOn && this.sound();
-
-		if (!sound) {
-			return;
-		}
-
-		playTone(sound, frequency, start, duration, {type, volume, slide});
+		playTone(this.#isSoundOn && this.sound(), frequency, start, duration, {type, volume, slide});
 	}
 
 	#sounds = {
@@ -1016,7 +1010,7 @@ class GeoCitiesWindowsHover extends GeoCitiesElement {
 
 			this.#sounds.win();
 			this.celebrate();
-			this.say(`You win! All ${flagsToWin} flags in ${formatTime(elapsedTime)}.${isRecord ? ' A new best time!' : ''} Press Enter or Play Again for another round.`);
+			this.say(`You win! All ${flagsToWin} flags in ${minutesAndSeconds(elapsedTime)}.${isRecord ? ' A new best time!' : ''} Press Enter or Play Again for another round.`);
 			this.#renderBest();
 		} else {
 			this.#sounds.lose();
@@ -1275,7 +1269,7 @@ class GeoCitiesWindowsHover extends GeoCitiesElement {
 			}
 		}
 
-		this.#drawText(formatTime(this.#elapsedTime), width / 2, 4, {align: 'center'});
+		this.#drawText(minutesAndSeconds(this.#elapsedTime), width / 2, 4, {align: 'center'});
 
 		if (player.powerUp) {
 			this.#drawText(`★ ${player.powerUp === 'wall' ? 'WALL' : 'GHOST'} (Space)`, 4, height - 14, {size: 9, color: '#ffd400'});
@@ -1369,7 +1363,7 @@ class GeoCitiesWindowsHover extends GeoCitiesElement {
 		this.#drawHud();
 
 		if (this.#state === 'won') {
-			this.#drawScreen('YOU WIN!', [`All ${flagsToWin} flags in ${formatTime(this.#elapsedTime)}`, 'Press Enter or tap Play Again']);
+			this.#drawScreen('YOU WIN!', [`All ${flagsToWin} flags in ${minutesAndSeconds(this.#elapsedTime)}`, 'Press Enter or tap Play Again']);
 		} else if (this.#state === 'lost') {
 			this.#drawScreen('GAME OVER', ['The robots got their flags first.', 'Bump the red one to make it spin!', 'Press Enter or tap Play Again']);
 		}
@@ -1377,7 +1371,7 @@ class GeoCitiesWindowsHover extends GeoCitiesElement {
 
 	#renderBest() {
 		const best = this.stored('best', {});
-		const times = Object.entries(levels).filter(([name]) => best[name] !== undefined).map(([name, {name: title}]) => `${title} ${formatTime(best[name])}`);
+		const times = Object.entries(levels).filter(([name]) => best[name] !== undefined).map(([name, {name: title}]) => `${title} ${minutesAndSeconds(best[name])}`);
 		this.parts.best.textContent = times.length > 0 ? `Best times: ${times.join(', ')}.` : 'On a phone, hold the buttons under the arena to steer.';
 	}
 

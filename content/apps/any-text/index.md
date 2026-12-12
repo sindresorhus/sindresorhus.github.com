@@ -95,7 +95,7 @@ If not, try this:
 
 ### Can you support having multiple pieces of text that change during the day? {#can-you-support-having-multiple-pieces-of-text-that-change-during-the-day}
 
-I would like to keep the app simple, so it’s not something I plan to support built-in. However, the app comes with a shortcut action to change the text, so you could use the [Shortcuts automations](https://support.apple.com/guide/shortcuts/apdfbdbd7123/7.0/ios/17.0) to change the text during the day.
+I would like to keep the app simple, so it’s not something I plan to support built-in. However, the app comes with a shortcut action to change the text, so you could use the [Shortcuts automations](https://support.apple.com/guide/shortcuts/apdfbdbd7123/ios) to change the text during the day.
 
 You could also put multiple widgets in a [widget stack](https://support.apple.com/118610).
 

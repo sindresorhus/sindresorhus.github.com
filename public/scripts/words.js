@@ -39,8 +39,8 @@ export function wordMatcher({stopwords, wordPatterns, wordForms}) {
 	const wordsMatch = (first, second) => {
 		const [shorter, longer] = first.length <= second.length ? [first, second] : [second, first];
 		// Without its last “e”, a word only takes an ending that starts with a vowel, so “one” does not match “only”.
-		const stems = [[shorter, wordEndings], [shorter + shorter.at(-1), wordEndings], ...(shorter.endsWith('e') ? [[shorter.slice(0, -1), vowelEndings]] : [])];
-		return stems.some(([stem, endings]) => longer.startsWith(stem) && endings.has(longer.slice(stem.length))) || stemOf(first) === stemOf(second);
+		const hasEnding = (stem, endings = wordEndings) => longer.startsWith(stem) && endings.has(longer.slice(stem.length));
+		return hasEnding(shorter) || hasEnding(shorter + shorter.at(-1)) || (shorter.endsWith('e') && hasEnding(shorter.slice(0, -1), vowelEndings)) || stemOf(first) === stemOf(second);
 	};
 
 	return {wordsIn, wordsMatch};

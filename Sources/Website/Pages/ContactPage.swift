@@ -356,12 +356,18 @@ extension ContactPage {
 					.font(.callout)
 					.color(Self.smallTextColor)
 					.textLinks()
+					// From small tablets, the notes are lines of text with balanced lines, so a row that breaks has two and two notes, not three and one. The space between two notes is the margins of both, and the negative margin removes it at the sides.
 					.from(.smallTablet) {
 						$0
-							.flexDirection(.row)
-							.flexWrap()
-							.justifyContent(.center)
-							.gap(column: .rootEm(2))
+							.display(.block)
+							.margin(.horizontal, .rootEm(-1))
+							.textAlign(.center)
+							.textWrap(.balance)
+							.children("li") {
+								$0
+									.display(.inlineBlock)
+									.margin(vertical: .rootEm(0.125), horizontal: .rootEm(1))
+							}
 					}
 			case .sparkle:
 				// `contact.js` sets where the click was (`--start-x`, `--start-y`), where the sparkle flies (`--x`, `--y`), its size, and how far between blue and pink its color is (`--mix`). It flies out from the click as it appears.

@@ -95,6 +95,9 @@ struct GuidePage: Page {
 	}
 
 	var body: some HTML {
+		let topic = guide.frontmatter.topic
+		let topicGuides = content.guides(of: topic)
+
 		ProsePage(title: .plain(guide.title), backLink: BackLink(app: app)) {
 			byline
 
@@ -173,18 +176,52 @@ struct GuidePage: Page {
 				guide.markdown.content
 			}
 
-			// For a reader whose Mac does not look like the steps. A draft has no Markdown copy for the assistant to read.
+			// For a reader whose Mac does not look like the steps. A draft has no Markdown copy for the assistant to read. More space than between paragraphs, so it reads as a line about the whole guide, not as the last sentence of “Without an app”.
 			if !guide.frontmatter.isDraft {
 				AssistantLinks(guide: guide)
+					.style {
+						$0.margin(.top, .rootEm(2.5))
+					}
 			}
 		} accessory: {
-			// The date of the last change, as a guide is only useful while its steps are right.
+			// The topic of the guide, as a quiet link, so a visitor from a search can go to the other guides of the topic without the long scroll to the links at the end. On phones, it is on its own line below the date. The date of the last change, as a guide is only useful while its steps are right.
 			p {
-				if guide.lastModified == guide.publicationDate {
-					DateText(day: guide.publicationDate, format: .siteDay)
-				} else {
-					"Updated "
+				// A draft can be the first guide of a topic, before it has a published page.
+				if !topicGuides.isEmpty {
+					span {
+						a(.href(.path(topic.path))) {
+							topic.title
+						}
+						.style {
+							$0
+								.quietLink()
+								.fontWeight(.medium)
+						}
+
+						span {
+							" ·"
+						}
+						.style {
+							$0.hidden(below: .smallTablet)
+						}
+					}
+					.style {
+						// The space after the dot, as the HTML has no space between the topic and the date.
+						$0.margin(.trailing, .em(0.3))
+					}
+				}
+
+				span {
+					if guide.updateDate != nil {
+						"Updated "
+					}
+
 					DateText(day: guide.lastModified, format: .siteDay)
+				}
+				.style {
+					$0.below(.smallTablet) {
+						$0.order(-1)
+					}
 				}
 			}
 			.style {
@@ -193,6 +230,12 @@ struct GuidePage: Page {
 					.secondaryText()
 					// On one line, so it goes below the back link as a whole on a phone (``BackLinkRow``).
 					.textWrap(.nowrap)
+					// On phones, the date and the topic are two lines below the back link, also when the date fits next to a short back link, so each guide has the same lines, and a long topic, like “Lock Screen and Home Screen”, is not cut off.
+					.below(.smallTablet) {
+						$0
+							.vstack(alignment: .start)
+							.frame(width: .percent(100))
+					}
 			}
 		}
 		// One step smaller than the titles of the other pages, as the title of a guide is a long task, like “How to … on Mac”, which would take 4 or 5 lines on a phone and push the quick answer below the first screen.
@@ -218,7 +261,7 @@ struct GuidePage: Page {
 		}
 
 		// After the guide, like the footer, so “Without an app” stays the last section of the guide. The rows of the guides at the end of an app page.
-		let moreGuides = self.moreGuides
+		let moreGuides = moreGuides(in: topicGuides.map(\.guide))
 
 		if !moreGuides.isEmpty {
 			section {
@@ -245,10 +288,8 @@ struct GuidePage: Page {
 						}
 					}
 
-					let topic = guide.frontmatter.topic
-
 					a(.href(.path(topic.path))) {
-						topic.allGuidesTitle(count: content.guides(of: topic).count)
+						topic.allGuidesTitle(count: topicGuides.count)
 					}
 					.style {
 						$0.guideEndLink()
@@ -337,18 +378,16 @@ struct GuidePage: Page {
 	}
 
 	/**
-	Up to 4 other guides of the topic of the guide, the guides about the same task first, like the other screenshot guides below “How to Find Your Screenshots on Mac”: each word of the title or the description of this guide that the title of another guide also has counts 2, and each that its description has counts 1, times how rare the word is among the guides of the topic, so a word of many guides, like “shortcut”, counts little. The rarity is the TF-IDF weight of the suggestions of the feedback page (`FAQSuggestions.js`). The words are the words of the suggestions of the feedback page, without stopwords, and other forms of a word count too (``SuggestedQuestion/words(in:)``, ``SuggestedQuestion/isForm(_:of:)``). For the same score, the guides after this one in the list of guides come first, and then the guides from the start of the topic, so a guide that shares no words shows its neighbors. A guide that the text of this guide links to is left out, as the reader already saw the link, so the place goes to a guide that the reader does not know yet.
+	Up to 4 other guides of the topic of the guide, the guides about the same task first, like the other screenshot guides below “How to Find Your Screenshots on Mac”: each word of the title or the description of this guide that the title of another guide also has counts 2, and each that its description has counts 1, times how rare the word is among the guides of the topic, so a word of many guides, like “shortcut”, counts little. The rarity is the TF-IDF weight of the suggestions of the feedback page (`FAQSuggestions.js`). The words are the words of the suggestions of the feedback page, without stopwords, and other forms of a word count too (``SuggestedQuestion/words(in:)``, ``SuggestedQuestion/isForm(_:of:)``). For the same score, the guides after this one in the list of guides come first, and then the guides from the start of the topic, so a guide that shares no words shows its neighbors. A guide that the text of this guide links to is left out, as the reader already saw the link, so the place goes to a guide that the reader does not know yet. A guide whose text links to this guide comes first, and then the guides for the same device (``Guide/Frontmatter/builtInPlatform``), so a guide for the Mac about the DNS cache does not show guides for the iPhone before the other guides for the Mac.
 	*/
-	private var moreGuides: [Guide] {
-		let topicGuides = content.guides(of: guide.frontmatter.topic).map(\.guide)
-
+	private func moreGuides(in topicGuides: [Guide]) -> [Guide] {
 		guard let position = topicGuides.firstIndex(where: { $0.path == guide.path }) else {
 			return []
 		}
 
 		let words = SuggestedQuestion.words(in: "\(guide.task) \(guide.description)").uniqued(by: \.self)
 		// The links are resolved, like `/guides/find-screenshots-mac#steps` for `guide:find-screenshots-mac#steps`.
-		let linkedPaths = Set(guide.markdown.links.compactMap { (try? LinkDestination(validating: $0.destination))?.sitePath })
+		let linkedPaths = Set(guide.markdown.links.compactMap(\.sitePath))
 
 		// The points of each other guide for each word: 2 when its title has the word, and 1 when its description has it.
 		let otherGuides = (topicGuides[(position + 1)...] + topicGuides[..<position]).map { guide in
@@ -369,18 +408,20 @@ struct GuidePage: Page {
 			return log(Double(topicGuides.count + 1) / Double(guideCount + 1))
 		}
 
-		let scoredGuides = otherGuides
+		// A guide whose text links to this guide first, so a link between two guides works in both directions. Then the guides for the same device, as a reader of a guide for the Mac does not want a guide for the iPhone, and the reverse.
+		return otherGuides
 			.filter { !linkedPaths.contains($0.guide.path) }
-			.map { otherGuide -> (guide: Guide, score: Double) in
-				let score = zip(otherGuide.wordPoints, wordWeights)
-					.map { Double($0) * $1 }
-					.reduce(0, +)
-				return (guide: otherGuide.guide, score: score)
+			.map { candidate -> (guide: Guide, priority: Int, score: Double) in
+				let linksHere = candidate.guide.markdown.links.contains { $0.sitePath == guide.path }
+				let sameDevice = candidate.guide.frontmatter.builtInPlatform == guide.frontmatter.builtInPlatform
+				let priority = linksHere ? 0 : (sameDevice ? 1 : 2)
+				let score = zip(candidate.wordPoints, wordWeights)
+					.map { points, weight in Double(points) * weight }
+					.sum
+				return (candidate.guide, priority, score)
 			}
-
-		return scoredGuides
 			// The sort is stable, so the same score keeps the order after this guide.
-			.sorted(using: KeyPathComparator(\.score, order: .reverse))
+			.sorted(using: [KeyPathComparator(\.priority), KeyPathComparator(\.score, order: .reverse)])
 			.prefix(4)
 			.map(\.guide)
 	}

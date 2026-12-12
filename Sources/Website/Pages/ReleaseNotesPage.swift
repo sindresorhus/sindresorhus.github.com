@@ -89,7 +89,7 @@ struct ReleaseNotesPage: Page {
 
 					if !release.notes.rawValue.isEmpty {
 						div {
-							release.notes
+							release.notes.formattedForPage(of: app)
 						}
 						.style(Styles.releaseNotes)
 						// A rule inside the notes is only space, like above a bold label, as a line looks like the end of the release.
@@ -190,4 +190,54 @@ struct ReleaseNotesPage: Page {
 			}
 		}
 	}
+}
+
+extension HTMLFragment {
+	/**
+	The release notes from GitHub as the page shows them, like the text of the other pages of the site. The releases on GitHub and the feed stay as they are written.
+
+	- The name at the start of an item, before “ — ”, like the name of a new feature or a fix, is in bold, with a colon for the dash, like “**Mute microphone while typing**: Automatically mutes…”, so a reader finds the new features without reading each sentence. Only a name of at most 70 characters without a period or markup. In “Added tweak: Name — …” and “Added name — …”, only the name is bold.
+	- A shortcut in modifier glyphs, like `⇧⌘T`, is key caps, like `++Shift+Command+T++` in the content, and screen readers read the names of its keys.
+	- A note like “(macOS 26 only)” stays on one line.
+	- “On the app’s website” and “from the app’s website”, where the last version for an older macOS is, become a link to the “Older Versions” section of the app page, as the reader is already on the website.
+
+	A shortcut in words, like “Control + Option”, stays text, as the page cannot know which words are keys. Keep code, existing key caps, links, and HTML attributes as written.
+	*/
+	fileprivate func formattedForPage(of app: App) -> Self {
+		let html = rawValue
+			.replacing(Self.featureName) { match in
+				"\(match.start)\(match.lead ?? "")<strong>\(match.name)</strong>: "
+			}
+			.replacing(Self.releaseNotePart) { match in
+				if let shortcut = match.shortcut {
+					return MarkdownTheme.site.keyboardShortcut(KeyboardKey.correctedShortcut(String(shortcut))).rawValue
+				}
+
+				if let note = match.note {
+					return note.withNoBreakSpaces
+				}
+
+				if
+					let version = match.version,
+					!app.frontmatter.olderVersions.isEmpty
+				{
+					let section = App.Section.olderVersions
+					return "\(version) in <a href=\"\(LinkDestination.path(app.path, fragment: section.id))\">\(section.title)</a>"
+				}
+
+				return String(match.0)
+			}
+
+		return Self(rawValue: html)
+	}
+
+	/**
+	The name of a feature at the start of a list item, before “ — ” (``formattedForPage(of:)``). Stored, as it runs for each release.
+	*/
+	nonisolated(unsafe) private static let featureName = #/(?<start><li>\n?(?:<p>)?)(?<lead>Added (?:[^:<.\n]+: )?)?(?<name>[^<.\n]{1,70}?) — /#
+
+	/**
+	Skip code, key caps, links, and tags before matching a shortcut like `⇧⌘T` or `⌘⌫` (``SiteKit/KeyboardKey/Glyph``), a note like “(macOS 26 only)”, or the place of the last version for an older macOS (``formattedForPage(of:)``). The release notes renderer escapes angle brackets in text and attributes.
+	*/
+	nonisolated(unsafe) private static let releaseNotePart = #/(?s)<code\b[^>]*>.*?</code>|<kbd>.*?</kbd>|<a\b[^>]*>.*?</a>|<[^>]+>|(?<shortcut>[⌃⌥⇧⌘]+[A-Z0-9◀▶▲▼⌫⌦↩⇥⎋](?![\p{L}\p{N}]))|(?<note>\((?:macOS|iOS) \d+ only\))|(?<version>last (?:version for macOS \d+|macOS \d+ compatible version)) (?:on|from) the app’s website\b/#.matchingSemantics(.unicodeScalar)
 }

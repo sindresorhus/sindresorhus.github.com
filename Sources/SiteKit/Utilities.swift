@@ -78,6 +78,24 @@ extension Sequence {
 	}
 }
 
+extension Sequence where Element: Hashable {
+	/**
+	The number of times each distinct element occurs.
+	*/
+	public var frequencies: [Element: Int] {
+		Dictionary(lazy.map { ($0, 1) }, uniquingKeysWith: +)
+	}
+}
+
+extension StringProtocol {
+	/**
+	The text with a no-break space for each space, so it stays on one line, like “March 3” or “Home Screen”.
+	*/
+	public var withNoBreakSpaces: String {
+		String(self).replacing(" ", with: "\u{00A0}")
+	}
+}
+
 /**
 Text normalization shared by the Markdown and CSS readers.
 */

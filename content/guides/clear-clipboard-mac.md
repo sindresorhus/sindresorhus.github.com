@@ -1,7 +1,8 @@
 ---
 title: 'How to Clear the Clipboard on Mac'
-description: 'macOS has no command to clear the clipboard. Supercharge clears it from the menu bar, with a keyboard shortcut, or automatically after a minute.'
+description: 'Clear the clipboard from the menu bar, with a keyboard shortcut, or automatically after a minute with Supercharge, or with one command in Terminal.'
 publicationDate: 2026-11-10
+updateDate: 2026-12-20
 topic: 'text-and-images'
 apps: [
 	'supercharge'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	macOS has no “Clear Clipboard” command. Click [Supercharge](/supercharge) in the menu bar, and choose “Clear Clipboard”. Supercharge can also clear the clipboard automatically, like after you copy a password.
+	Click [Supercharge](/supercharge) in the menu bar, and choose “Clear Clipboard”. Supercharge can also clear the clipboard automatically, like after you copy a password. [Without an app](#without-an-app), copy something else, or run `pbcopy < /dev/null` in Terminal.
 }
 
 ## With Supercharge

@@ -228,22 +228,14 @@ enum AppCategory: String, ContentEnum, Encodable {
 	}
 
 	/**
-	Markdown after the list of apps, like a link to a related category.
+	One line of Markdown after the list of apps, like a link to a related category. The page shows more before it on the free and the paid apps (``AppCategoryPage``).
 	*/
 	var footer: String? {
 		switch self {
 		case .free:
-			"""
-			If you like my work, consider leaving a review on the App Store. And also check out my [paid apps](\(Self.paid.path)).
-
-			[Older versions](\(RoutePath.olderVersions)) of paid apps for older macOS versions are available for free.
-			"""
+			"See also my [paid apps](\(Self.paid.path)) and the free [older versions](\(RoutePath.olderVersions)) of them."
 		case .paid:
-			"""
-			Paid apps on the App Store work with [Family Sharing](/apps/faq#family-sharing), and some apps have a [free trial](/apps/faq#free-trial). [Older versions](\(RoutePath.olderVersions)) of the apps for older macOS versions are free. See the [questions about purchases](/apps/faq#purchases).
-
-			You can also find my [free apps](\(Self.free.path)).
-			"""
+			"You can also find my [free apps](\(Self.free.path))."
 		case .setapp, .macOS, .iOS, .watchOS, .visionOS, .menuBar, .archived, .shortcuts, .developerTools, .clockAndCalendar, .ai, .notes, .files, .browsers:
 			nil
 		}
@@ -385,5 +377,95 @@ enum HandPickedCategory: String, ContentEnum {
 		case .browsers:
 			.browsers
 		}
+	}
+}
+
+/**
+A set of apps that work well together for one task, like the apps for meetings, which the apps page shows below the featured apps (“Better Together”), so a visitor finds a second and a third app for the task. The apps of each set are picked by hand (``slugs``), from their hand-picked category, the guides for Windows users, or what their pages say they do, and a set with an app that is archived or has no page is left out.
+*/
+enum AppSet: CaseIterable {
+	/**
+	Dato shows meetings and their links, Camera Preview checks the camera before a call, and Zone Bar plans meetings across time zones.
+	*/
+	case meetings
+
+	/**
+	Velja opens links in a browser, Mailway opens email links in an email app, and Hyperduck sends links from an iPhone to the Mac.
+	*/
+	case links
+
+	/**
+	The apps of the most guides for Windows users: Supercharge and Command X add cut and paste of files to Finder, and Menu Bar Calendar adds a calendar to the clock of the menu bar.
+	*/
+	case fromWindows
+
+	/**
+	The apps of the notes category that keep a note or a to-do in view: Scratchpad, One Task, and Memo Widget.
+	*/
+	case notes
+
+	/**
+	The title of the section of the sets on the apps page and in its Markdown copy.
+	*/
+	static let sectionTitle = "Better Together"
+
+	var title: String {
+		switch self {
+		case .meetings:
+			"For Meetings"
+		case .links:
+			"For Links"
+		case .fromWindows:
+			"From Windows"
+		case .notes:
+			"For Notes"
+		}
+	}
+
+	var summary: String {
+		switch self {
+		case .meetings:
+			"Meeting alerts, a camera check, and time zones"
+		case .links:
+			"Each link in the right browser or email app"
+		case .fromWindows:
+			"Cut and paste in Finder, and a menu bar calendar"
+		case .notes:
+			"A quick note, one task, and a note widget"
+		}
+	}
+
+	private var slugs: [ContentSlug] {
+		switch self {
+		case .meetings:
+			["dato", "camera-preview", "zone-bar"]
+		case .links:
+			["velja", "mailway", "hyperduck"]
+		case .fromWindows:
+			["supercharge", "command-x", "menu-bar-calendar"]
+		case .notes:
+			["scratchpad", "one-task", "memo-widget"]
+		}
+	}
+
+	/**
+	The sets whose apps are all available, with their apps (``apps(in:)``).
+	*/
+	static func available(in content: SiteContent) -> [(set: Self, apps: [App])] {
+		allCases.compactMap { set in
+			set.apps(in: content).map { (set: set, apps: $0) }
+		}
+	}
+
+	/**
+	The apps of the set, in their order, or `nil` when one of them is not an active app with a page, like after it was archived, so the set is left out.
+	*/
+	func apps(in content: SiteContent) -> [App]? {
+		let availableApps = content.activeAppsWithPages
+		let apps = slugs.compactMap { slug in
+			availableApps.first { $0.slug == slug }
+		}
+
+		return apps.count == slugs.count ? apps : nil
 	}
 }

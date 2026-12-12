@@ -35,9 +35,9 @@ Pages, the word processor of Apple, has a word count:
 @Steps {
 1. Paste the text in a new document in Pages.
 1. Click the “View” button in the toolbar, and choose “Show Word Count”.
-1. To see the characters, the paragraphs, or the pages, click the arrows on the right side of the count at the bottom of the page.
+1. To see the characters, the paragraphs, or the pages, click the arrows on the right side of the count at the bottom of the page. <source:https://support.apple.com/guide/pages/tand47165437/mac>
 }
 
-[Apple’s instructions](https://support.apple.com/guide/pages/tand47165437/mac). Like in Plain Text Editor, the count is only for the selection when you select text. Pages is a large app for documents with a layout, so it is slow for a quick count.
+Like in Plain Text Editor, the count is only for the selection when you select text. Pages is a large app for documents with a layout, so it is slow for a quick count.
 
 In the Shortcuts app, the “Count” action can count the words of a text, like the text on the clipboard with “Get Clipboard” before it.

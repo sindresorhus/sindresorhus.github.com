@@ -82,7 +82,7 @@ struct GitHub {
 	}
 
 	/**
-	The repos that are not archived or forks among the 20 most recently created repos of the ``owners``, newest first, so there can be fewer than 20, like 18 when two are forks. The search cannot sort by the creation date, so it asks for the 20 newest repos of each owner at the same time.
+	The repos that are not archived or forks among the 20 newest of each of the ``owners``, newest first. The search cannot sort by the creation date, so it asks for the 20 newest repos of each owner at the same time. The now page still has the newest repos of the account when an organization made more than 20 after them, and the feed takes the newest 20 overall.
 	*/
 	func recentRepositories() async throws -> [GitHubRepository] {
 		let repositories: [[GitHubRepository]] = try await Self.owners.concurrentMap { owner in
@@ -92,7 +92,6 @@ struct GitHub {
 		return repositories
 			.joined()
 			.sorted(using: KeyPathComparator(\.createdAt, order: .reverse))
-			.prefix(20)
 			.filter { !$0.isArchived && !$0.isFork }
 	}
 
@@ -191,7 +190,7 @@ struct GitHub {
 	}
 
 	/**
-	The issues closed and the pull requests by other people merged since the date, like the start of the week or of the year, or of all time without a date. The date is a whole timestamp, like the `from` of the contributions, so the searches count the same days as the contributions and the npm releases. Each is a search, and they run at the same time.
+	The issues closed and the pull requests by other people, not bots, merged since the date, like the start of the week or of the year, or of all time without a date. The date is a whole timestamp, like the `from` of the contributions, so the searches count the same days as the contributions and the npm releases. Each is a search, and they run at the same time.
 	*/
 	func maintenance(since start: Date? = nil) async throws -> Maintenance {
 		// Like ` closed:>=2026-01-01T00:00:00Z`, or nothing for all time.
@@ -200,7 +199,8 @@ struct GitHub {
 		}
 
 		async let closedIssueCount = issueCount(matching: "is:issue is:closed \(Self.ownerQualifiers)\(dateQualifier("closed"))")
-		async let mergedPullRequestCount = issueCount(matching: "is:pr is:merged \(Self.ownerQualifiers) -author:\(Self.account)\(dateQualifier("merged"))")
+		// Without the bots, like the GitHub Actions of a release, so the number is the work of people.
+		async let mergedPullRequestCount = issueCount(matching: "is:pr is:merged \(Self.ownerQualifiers) -author:\(Self.account) -author:app/github-actions -author:app/copilot-swe-agent -author:app/dependabot\(dateQualifier("merged"))")
 		return Maintenance(closedIssueCount: try await closedIssueCount, mergedPullRequestCount: try await mergedPullRequestCount)
 	}
 
@@ -365,8 +365,10 @@ struct GitHub {
 
 	/**
 	The contributions of the last year, the number of sponsors, and the number of comments on issues and pull requests of all time, from the GraphQL API, which needs a token. `nil` without a token.
+
+	- Parameter day: The day of the build. The contributions end at the day before it, the last whole day, as the build runs right after midnight, so the day of the build would always be an empty square.
 	*/
-	func profile() async throws -> Profile? {
+	func profile(before day: SOML.Date) async throws -> Profile? {
 		struct User: Decodable {
 			struct Contributions: Decodable {
 				let contributionCalendar: ContributionCalendar
@@ -381,8 +383,18 @@ struct GitHub {
 			return nil
 		}
 
-		let user = try await graphQL.data(GraphQL.UserResponse<User>.self, query: "{ user(login: \"\(Self.account)\") { sponsors { totalCount } issueComments { totalCount } contributionsCollection { \(ContributionCalendar.selection) } } }").user
-		return Profile(contributions: user.contributionsCollection.contributionCalendar, sponsorCount: user.sponsors.totalCount, commentCount: user.issueComments.totalCount)
+		// The default range includes today, which would leave only 364 whole days.
+		let days = day.adding(days: -365)..<day
+		let user = try await graphQL.data(
+			GraphQL.UserResponse<User>.self,
+			query: "query($from: DateTime!, $to: DateTime!) { user(login: \"\(Self.account)\") { sponsors { totalCount } issueComments { totalCount } contributionsCollection(from: $from, to: $to) { \(ContributionCalendar.selection) } } }",
+			variables: GraphQL.ContributionDates(days)
+		).user
+		return Profile(
+			contributions: user.contributionsCollection.contributionCalendar.filter { days.contains($0.date) },
+			sponsorCount: user.sponsors.totalCount,
+			commentCount: user.issueComments.totalCount
+		)
 	}
 
 	/**
@@ -572,6 +584,19 @@ struct GitHub {
 	The GraphQL API, with the token that it needs (``GitHub/graphQL``).
 	*/
 	struct GraphQL {
+		/**
+		The inclusive timestamps of a GitHub contribution query for whole days in UTC. The calendar and the totals by kind must cover the same days.
+		*/
+		struct ContributionDates: Encodable, Sendable {
+			let from: Date
+			let to: Date
+
+			init(_ days: Range<SOML.Date>) {
+				self.from = days.lowerBound.foundationDate
+				self.to = days.upperBound.foundationDate.addingTimeInterval(-1)
+			}
+		}
+
 		/**
 		The exact count envelope shared by GraphQL nodes, such as sponsors, comments, and contributions to a repository.
 		*/

@@ -1,5 +1,6 @@
 import Foundation
 import SiteKit
+import SOML
 
 /**
 What Sindre did lately on Bluesky and GitHub, like in the week and in the year, for the now page, and the comments of all time, for the about page, which are in the same request as the contributions.
@@ -40,10 +41,10 @@ struct RecentActivity {
 	var commitTimes = [GitHub.CommitTime]()
 
 	/**
-	The start of the week of the numbers, like the issues closed: the start of the day (UTC) 6 days before the build, so the week is the 7 days up to and with the day of the build, like the last week of ``ContributionCalendar/weeklyCounts``. A whole day, as the GitHub contributions count whole days, so all the numbers of the week count the same days. The requests of builds on the same day then have the same cache key too.
+	The start of the week of the numbers, like the issues closed: the start of the day (UTC) 6 days before the build, so the week is the 7 days up to and with the day of the build. A whole day, as the GitHub contributions count whole days, so all the numbers of the week count the same days. The requests of builds on the same day then have the same cache key too.
 	*/
 	static func weekStart(before buildDate: Date) -> Date {
-		Calendar.site.startOfDay(for: buildDate.addingTimeInterval(-(Duration.days(6) / .seconds(1))))
+		SOML.Date(buildDate).adding(days: -6).foundationDate
 	}
 
 	static func load(
@@ -59,7 +60,7 @@ struct RecentActivity {
 			try await BlueskyPost.latest(cache: cache)
 		}
 		async let profile = warnings.value(warning: "Could not get the GitHub contributions, sponsors, and comments, so the page leaves that out") {
-			try await github.profile()
+			try await github.profile(before: SOML.Date(buildDate))
 		}
 		async let weekMaintenance = warnings.value(warning: "Could not get the issues closed and the pull requests merged this week, so the page leaves that out") {
 			try await github.maintenance(since: weekStart)

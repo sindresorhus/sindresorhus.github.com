@@ -69,7 +69,8 @@ struct DirectoryWatcherTests {
 		var changes = DirectoryWatcher(directories: [root.appending(path: "sources")], latency: .milliseconds(250)).makeAsyncIterator()
 		try Data("new".utf8).write(to: file, options: .atomic)
 
-		#expect(await changes.next()?.map(\.lastPathComponent) == [file.lastPathComponent])
+		let observed = await changes.next()?.map(\.lastPathComponent)
+		#expect(observed == [file.lastPathComponent])
 	}
 
 	/**

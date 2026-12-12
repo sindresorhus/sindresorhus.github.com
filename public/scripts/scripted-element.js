@@ -13,6 +13,39 @@ export {cloneTemplate};
 // The speculation rules of the site can prerender the page (`dom.js`). The elements start when the visitor opens it, and so do the page scripts of the 1999 page, with `await prerendered;`.
 export {prerendered};
 
+// A value that is kept in the browser, or the fallback when there is none, or it cannot be read.
+function load(key, fallback) {
+	try {
+		const text = localStorage.getItem(key);
+
+		if (text === null) {
+			return fallback;
+		}
+
+		const value = JSON.parse(text) ?? undefined;
+		const isSameType = fallback === undefined || (typeof value === typeof fallback && Array.isArray(value) === Array.isArray(fallback));
+		return isSameType ? value : fallback;
+	} catch {
+		return fallback;
+	}
+}
+
+function save(key, value) {
+	try {
+		if (value === undefined) {
+			localStorage.removeItem(key);
+		} else {
+			localStorage.setItem(key, JSON.stringify(value));
+		}
+
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+export {load, save};
+
 export default class ScriptedElement extends HTMLElement {
 	#controller;
 	#parts;
@@ -34,6 +67,7 @@ export default class ScriptedElement extends HTMLElement {
 		this.#controller = new AbortController();
 
 		// An element in a hidden ancestor, like a closed window, is not on screen either.
+		const {signal} = this.#controller;
 		const observer = new IntersectionObserver(entries => {
 			// A report can come after the element was removed, or moved and watches again with another observer.
 			if (observer !== this.#observer) {
@@ -48,7 +82,7 @@ export default class ScriptedElement extends HTMLElement {
 		});
 
 		this.#observer = observer;
-		this.#controller.signal.addEventListener('abort', () => {
+		signal.addEventListener('abort', () => {
 			observer.disconnect();
 		});
 
@@ -72,7 +106,7 @@ export default class ScriptedElement extends HTMLElement {
 			requestAnimationFrame(() => {
 				const isFocusLost = document.activeElement === document.body || document.activeElement === null;
 
-				if (isFocusLost && (!control.isConnected || control.disabled || !control.checkVisibility())) {
+				if (!signal.aborted && isFocusLost && (!control.isConnected || control.disabled || !control.checkVisibility())) {
 					this.focusReplacement(control)?.focus({preventScroll: true});
 				}
 			});
@@ -102,6 +136,7 @@ export default class ScriptedElement extends HTMLElement {
 
 		// `connected()` makes its loops again when the element comes back.
 		this.#loops.clear();
+		this.#said.clear();
 		this.#controller.abort();
 		this.#controller = undefined;
 		this.#observer = undefined;
@@ -186,6 +221,26 @@ export default class ScriptedElement extends HTMLElement {
 	wait(milliseconds) {
 		return new Promise(resolve => {
 			this.timeout(milliseconds, resolve);
+		});
+	}
+
+	// Waits at least this long and resumes only on screen. The visibility watch belongs to this connection, like the timer.
+	waitUntilVisible(milliseconds) {
+		return new Promise(resolve => {
+			this.timeout(milliseconds, () => {
+				if (this.isVisible) {
+					resolve();
+					return;
+				}
+
+				const {handlers} = this.#visibility;
+				const resume = () => {
+					handlers.delete(resume);
+					resolve();
+				};
+
+				handlers.add(resume);
+			});
 		});
 	}
 
@@ -380,34 +435,12 @@ export default class ScriptedElement extends HTMLElement {
 
 	// A value that the element keeps in the browser, by a key that starts with the tag name. The storage can be missing or full, like in a private window, and a value can be broken, so then it is the fallback.
 	stored(key, fallback) {
-		try {
-			const text = localStorage.getItem(`${this.localName}-${key}`);
-
-			if (text === null) {
-				return fallback;
-			}
-
-			const value = JSON.parse(text);
-			const isSameType = fallback === undefined || (value !== null && typeof value === typeof fallback && Array.isArray(value) === Array.isArray(fallback));
-			return isSameType ? value : fallback;
-		} catch {
-			return fallback;
-		}
+		return load(`${this.localName}-${key}`, fallback);
 	}
 
 	// Keeps the value by the key, or removes the key when the value is `undefined`, so `stored()` gives the fallback again. It returns whether it worked, as the storage can be missing or full, like for a toy that tells the visitor that there is no room for one more photo.
 	store(key, value) {
-		try {
-			if (value === undefined) {
-				localStorage.removeItem(`${this.localName}-${key}`);
-			} else {
-				localStorage.setItem(`${this.localName}-${key}`, JSON.stringify(value));
-			}
-
-			return true;
-		} catch {
-			return false;
-		}
+		return save(`${this.localName}-${key}`, value);
 	}
 
 	// Says the text in the status line (`parts.status`, which the element must have, or another live region of the element, like the status of one of its windows). It is set a frame after it is cleared, so screen readers announce it, also when it is the same text again. A later text for the same status in the same frame replaces it, so the status says what happened last, like when a press changes a state and a later step of it says the result. With `join`, the text is added to the text of that frame instead, so it does not hide it, like two things that one press does.
@@ -422,7 +455,12 @@ export default class ScriptedElement extends HTMLElement {
 		this.#said.set(status, text);
 		status.textContent = '';
 
+		const {signal} = this;
 		requestAnimationFrame(() => {
+			if (signal?.aborted) {
+				return;
+			}
+
 			status.textContent = this.#said.get(status);
 			this.#said.delete(status);
 		});

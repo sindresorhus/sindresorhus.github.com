@@ -18,7 +18,7 @@ The bundle identifier is the unique name of an app. Commands like `tccutil` and 
 
 @Steps {
 1. Open the settings of [Supercharge](/supercharge), click “Tweaks”, and click “Configure…” next to “Context menu items”.
-1. In the “Main Menu” tab, turn on “App: Bundle Identifier”. To also see the version of the app, turn on “App: Version”.
+1. In the “Main Menu” tab, turn on “App: Bundle Identifier”. To also see the version of the app, turn on “App: Version”. <guide:check-app-version-mac>
 1. Right-click an app in Finder, like in the Applications folder. The menu shows “Bundle ID:” and the identifier.
 1. Click the item to copy the identifier.
 }

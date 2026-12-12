@@ -33,7 +33,8 @@ function questionMatcher(data, app) {
 	// The words a message can match: the words of the question, and its keywords and synonyms.
 	questions = questions.map(question => ({...question, words: [...question.questionWords, ...question.extraWords]}));
 
-	const allWords = new Set(questions.flatMap(question => question.words));
+	// The word forms only change endings, so the first letter always agrees.
+	const wordsByLetter = Map.groupBy(new Set(questions.flatMap(question => question.words)), word => word[0]);
 
 	// The name of the app, which visitors often write, like “Velja is great”, is left out of the message, as many questions of the app have it, so it would match them all. Only the whole name, so “calendar” still counts for Menu Bar Calendar. A limitation: for an app whose name is a common word, like Actions, the word is left out too, so the other words of the message must match.
 	const appTitlePattern = app ? new RegExp(`\\b${RegExp.escape(app.title)}\\b`, 'gi') : undefined;
@@ -51,7 +52,7 @@ function questionMatcher(data, app) {
 
 		// Words that no question has, like “didnt”, do not raise the number of words a question needs.
 		const wordMatches = messageWords
-			.map(messageWord => new Set(allWords.values().filter(word => wordsMatch(messageWord, word))))
+			.map(messageWord => new Set((wordsByLetter.get(messageWord[0]) ?? []).filter(word => wordsMatch(messageWord, word))))
 			.filter(matches => matches.size > 0);
 		const minimumMatchCount = wordMatches.length <= 1 ? 1 : 2;
 
@@ -101,9 +102,10 @@ function questionMatcher(data, app) {
 
 		const appResults = results.filter(question => question.isAppSpecific);
 
-		return results
+		return results.values()
 			.filter(question => question.isAppSpecific || !appResults.some(appQuestion => similarity(question.question, appQuestion.question) >= 0.6))
-			.slice(0, 4);
+			.take(4)
+			.toArray();
 	};
 
 	return matchingQuestions;
@@ -115,18 +117,28 @@ class FAQSuggestions extends HTMLElement {
 
 	#isDismissed = false;
 	#timer;
+	#abortController;
 
 	// The URLs of the questions while the list is visible, so the list is only rebuilt, and its count announced, when they change.
 	#visibleURLs;
 
 	connectedCallback() {
-		// The same functions, so connecting the element again does not add second listeners.
-		this.#message.addEventListener('input', this.#suggest);
+		// Listen only while connected, including when the form stays on the page.
+		this.#abortController = new AbortController();
+		const {signal} = this.#abortController;
+		const message = this.#message;
+		const {dismiss, attachFiles} = parts(this);
+		message.addEventListener('input', this.#suggest, {signal});
 		// The attachments of the form, for the crash warning.
-		this.#message.form?.addEventListener('change', this.#suggest);
-		parts(this).dismiss.addEventListener('click', this.#dismiss);
-		parts(this).attachFiles.addEventListener('click', this.#attachFiles);
-		window.addEventListener('pageshow', this.#suggestForRestoredMessage);
+		message.form?.addEventListener('change', this.#suggest, {signal});
+		dismiss.addEventListener('click', this.#dismiss, {signal});
+		attachFiles.addEventListener('click', this.#attachFiles, {signal});
+		window.addEventListener('pageshow', this.#suggestForRestoredMessage, {signal});
+	}
+
+	disconnectedCallback() {
+		this.#abortController.abort();
+		clearTimeout(this.#timer);
 	}
 
 	// When the page comes back without the back/forward cache, like after Back from an answer, the browser puts the text back in the message before the page shows, but sends no `input` event, so the related help and the crash warning would stay away until the visitor types again. Not for an empty message, so the page does not read the questions before the visitor writes.

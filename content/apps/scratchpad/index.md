@@ -124,7 +124,7 @@ Quickly open the app using the built-in Lock Screen widget. <guide:quick-notes-i
 
 - Tap the share button in any app that deals with text and select “Add to Scratchpad”.
 - macOS: Select some text in any app, right-click, and select “Services › Add to Scratchpad” or “Share › Add to Scratchpad”.
-- iOS: Select some text in any app, tap “Share › Add to Scratchpad”.
+- iOS: Select some text in any app, tap “Share › Add to Scratchpad”. <guide:copy-text-from-iphone-to-mac>
 - Use the [Shortcuts action](#scripting).
 - Use the [custom URL scheme](#scripting).
 - Use the [“Add to Scratchpad” shortcut](https://www.icloud.com/shortcuts/caa5fd4f5a7240cf951ef9a4184b0522) directly from a share sheet.

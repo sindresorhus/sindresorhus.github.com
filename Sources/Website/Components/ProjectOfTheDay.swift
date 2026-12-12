@@ -3,7 +3,7 @@ import Foundation
 import SiteKit
 
 /**
-One of my projects, like an npm package or a repo, the same for everyone on a day, with a button that shows a random other one, so visitors find projects they did not know.
+One of my projects, like an npm package or a repo, as a card that links to it, the same for everyone on a day, with a button that shows a random other one, so visitors find projects they did not know.
 
 The projects for the button are in a JSON file (``listJSON(_:)``), which the script loads on the first click, so the page does not have them.
 */
@@ -153,6 +153,9 @@ struct ProjectOfTheDay: ScriptedElement {
 					.media(.cannotHover) {
 						$0.background(.card)
 					}
+					// Above the link of the name, which covers the card and comes after the button, so a click on the button shows another project.
+					.position(.relative)
+					.zIndex(1)
 			}
 		}
 		.hstack(alignment: .center, justification: .spaceBetween, spacing: .rootEm(1))
@@ -162,13 +165,15 @@ struct ProjectOfTheDay: ScriptedElement {
 
 		// A live region, so screen readers announce the next project after a press of the button, which keeps the focus.
 		div(.role(.status)) {
+			// In the font of the names of the popular projects below, and a link that covers the card, like their cards, so a click anywhere on the card opens the project.
 			a(.part(Parts.name), .href(.url(project.url))) {
 				project.name
 			}
+			.style(AboutPage.Styles.projectName)
 			.style {
 				$0
-					.textStyle(.headline)
-					.fontFamily(.monospace)
+					.cardCoveringLink()
+					.color(.primaryText)
 			}
 
 			// The size and line height of body text, not of the prose around the card.
@@ -234,10 +239,12 @@ struct ProjectOfTheDay: ScriptedElement {
 		var style: Style {
 			switch self {
 			case .root:
-				// A card, with the title and the button above the project. The padding is like the cards of the popular projects.
+				// A card that is a link, with the title and the button above the project, like the cards of the popular projects: their padding, and their light under the pointer. It is the positioned parent of the link of the name, which covers it.
 				Style()
+					.position(.relative)
 					.vstack(alignment: .start, spacing: .rootEm(1))
-					.plainCard()
+					.padding(.cardPadding)
+					.cardSurface()
 			}
 		}
 	}

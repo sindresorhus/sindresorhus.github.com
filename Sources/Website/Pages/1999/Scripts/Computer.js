@@ -1,5 +1,5 @@
 // My beige PC on the 1999 page: the hard drive light that flickers whenever the visitor clicks, types, or scrolls, the CD-ROM drive that opens into a cup holder, the Turbo button that makes the page faster, and the Reset button with the screen of the BIOS.
-import GeoCitiesElement, {randomBetween} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomBetween, hasModifier} from '/scripts/geocities-element.js';
 
 // The text keeps its spaces, like on a screen of fixed-width text, as the box only keeps the line breaks.
 const fixedWidth = text => text.replaceAll(' ', ' ');
@@ -201,7 +201,7 @@ class GeoCitiesComputer extends GeoCitiesElement {
 
 		this.on(bios, 'keydown', event => {
 			// Shortcuts, like reloading the page, still work, and a key that is held down, like Enter on Reset, does not skip it.
-			if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || ['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) {
+			if (hasModifier(event) || event.repeat || ['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) {
 				return;
 			}
 

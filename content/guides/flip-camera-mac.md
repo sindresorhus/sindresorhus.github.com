@@ -22,7 +22,7 @@ apps: [
 
 Each camera keeps its own flip, so a camera that points down at your desk can stay upside down. The photos that you take with ++Return++ have the same flip as the window.
 
-To only check your camera before a call, see [how to see yourself on the camera](guide:see-camera-mac). The flip is only in Camera Preview. It does not change the image that other apps get from the camera, like a video call app.
+To only check your camera before a call, see [how to see yourself on the camera](guide:see-camera-mac). To show more or less of the room, see [how to zoom the camera](guide:zoom-camera-mac). The flip is only in Camera Preview. It does not change the image that other apps get from the camera, like a video call app.
 
 ## Without an app
 

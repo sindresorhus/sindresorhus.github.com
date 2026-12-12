@@ -1,16 +1,10 @@
-// WAFFLE QUEST: The Great Underground Kitchen on the 1999 page, a text adventure like Zork (1980) by Infocom. A parser reads what the visitor types: a verb, a thing, and maybe a second thing after a word like IN or WITH. The world is a list of rooms and things, and everything that changes is in one state, so SAVE, RESTORE, and UNDO only copy it, and SAVE keeps it in the browser. It beeps when the sound button of Sindre’s Quest is on, which tells it with the `geocities-adventure-sound` event.
-import GeoCitiesElement, {randomItem} from '/scripts/geocities-element.js';
+// WAFFLE QUEST: The Great Underground Kitchen on the 1999 page, a text adventure like Zork (1980) by Infocom. A parser reads what the visitor types: a verb, a thing, and maybe a second thing after a word like IN or WITH. The world is a list of rooms and things, and everything that changes is in one state, so SAVE, RESTORE, and UNDO only copy it, and SAVE keeps it in the browser. It beeps when the sound button of Sindre’s Quest is on.
+import GeoCitiesElement, {randomItem, sum} from '/scripts/geocities-element.js';
 import {beep} from '/scripts/geocities-adventure.js';
 
 class GeoCitiesWaffleQuest extends GeoCitiesElement {
-	#isSoundOn = false;
 
 	connected() {
-		// The sound button of Sindre’s Quest turns the sound on and off for all the adventure games of the page.
-		this.on(document, 'geocities-adventure-sound', event => {
-			this.#isSoundOn = event.detail.isOn;
-		});
-
 		const {screen, form, input, typed, after, room: roomLabel, score: scoreLabel} = this.parts;
 
 		const rooms = {
@@ -210,22 +204,15 @@ class GeoCitiesWaffleQuest extends GeoCitiesElement {
 		let historyIndex = 0;
 		let isVerbose = false;
 
-		const score = () => {
-			let total = 0;
-			for (const points of Object.values(state.points)) {
-				total += points;
-			}
-
-			return total;
-		};
+		const score = () => sum(Object.values(state.points));
 
 		const rank = () => ranks.find(([minimum]) => score() >= minimum)[1];
 
 		const award = (key, points) => {
 			if (state.points[key] === undefined) {
 				state.points[key] = points;
-				this.#beep(1046, 0.06);
-				this.#beep(1568, 0.1, {when: 0.06});
+				beep(this, 1046, 0.06);
+				beep(this, 1568, 0.1, {when: 0.06});
 			}
 		};
 
@@ -343,8 +330,8 @@ class GeoCitiesWaffleQuest extends GeoCitiesElement {
 			print();
 			print('Would you like to RESTART, RESTORE a saved game, or UNDO your last move?');
 			state.isDead = true;
-			this.#beep(196, 0.3, {type: 'sawtooth'});
-			this.#beep(147, 0.5, {type: 'sawtooth', when: 0.3});
+			beep(this, 196, 0.3, {type: 'sawtooth'});
+			beep(this, 147, 0.5, {type: 'sawtooth', when: 0.3});
 		};
 
 		const goTo = room => {
@@ -1175,13 +1162,6 @@ class GeoCitiesWaffleQuest extends GeoCitiesElement {
 		}
 
 		intro();
-	}
-
-	// The audio is made at the first sound, in the click or the key press that makes it, as browsers only let audio start then.
-	#beep(...options) {
-		if (this.#isSoundOn) {
-			beep(this.sound(), ...options);
-		}
 	}
 }
 

@@ -1,6 +1,7 @@
 // Pappa’s Rubik’s Cube from 1981 on the 1999 page: a real 3D cube on a canvas, which the visitor turns by dragging the faces or with the keys of the notation, scrambles, times, solves with the help of a layer-by-layer solver, and cheats on like every kid did: by peeling the stickers, or by taking it apart with a screwdriver. The canvas runs only while it is on the screen and the tab is visible. With reduced motion, nothing moves by itself: every turn happens at once. Nothing makes a sound until the visitor turns on the sound. The cube and the best times are kept in the browser.
-import GeoCitiesElement, {randomItem, shuffled, hash, hasModifier} from '/scripts/geocities-element.js';
-import {canvasPoint} from '/scripts/geocities-canvas.js';
+import GeoCitiesElement, {randomItem, shuffled, hash, hasModifier, whiteNoise, playToyTone} from '/scripts/geocities-element.js';
+import {minutesAndSeconds} from '/scripts/geocities-time.js';
+import {canvasPoint, wrapText, tracePolygon, easeInOut} from '/scripts/geocities-canvas.js';
 
 // Vectors are arrays of three numbers, and matrices are arrays of nine numbers, row by row.
 const add = (first, second) => [first[0] + second[0], first[1] + second[1], first[2] + second[2]];
@@ -114,8 +115,6 @@ const slerp = (from, to, amount) => {
 };
 
 const interpolateMatrices = (from, to, amount) => matrixFromQuaternion(slerp(quaternionFromMatrix(from), quaternionFromMatrix(to), amount));
-
-const easeInOut = amount => amount < 0.5 ? 2 * amount * amount : 1 - (((-2 * amount) + 2) ** 2 / 2);
 
 // The model of the cube: 27 small cubes, the cubies, each with a position from −1 to 1 on each axis and the stickers on its outside. The x axis points to the right face, the y axis to the top face, and the z axis to the front face. A turn moves the positions and the directions of the stickers, so the model is right by construction.
 const faceNames = ['U', 'R', 'F', 'D', 'L', 'B'];
@@ -1089,23 +1088,6 @@ const drawLogo = (context, faceCenter, right, down) => {
 	context.restore();
 };
 
-const wrapText = (context, text, maximumWidth) => {
-	const lines = [];
-	let line = '';
-	for (const word of text.split(' ')) {
-		const candidate = line ? `${line} ${word}` : word;
-		if (context.measureText(candidate).width > maximumWidth && line) {
-			lines.push(line);
-			line = word;
-		} else {
-			line = candidate;
-		}
-	}
-
-	lines.push(line);
-	return lines;
-};
-
 // Pappa’s speech bubble, in the corner, pointing at the cube in his hands.
 const drawBubble = (context, text) => {
 	context.font = 'bold 17px "Comic Sans MS", "Comic Sans", "Chalkboard SE", cursive';
@@ -1259,38 +1241,17 @@ class GeoCitiesRubik extends GeoCitiesElement {
 			this.audio = audio;
 			audio.context.resume();
 
-			if (!this.noise) {
-				this.noise = new AudioBuffer({length: audio.context.sampleRate, sampleRate: audio.context.sampleRate});
-				const samples = this.noise.getChannelData(0);
-				for (let index = 0; index < samples.length; index++) {
-					samples[index] = (Math.random() * 2) - 1;
-				}
-			}
+			this.noise ??= whiteNoise(audio.context);
 
 			return true;
 		},
 		get isRunning() {
 			return this.isOn && this.audio?.context.state === 'running';
 		},
-		tone(frequency, duration, {type = 'square', volume = 0.06, when = 0, slide} = {}) {
-			if (!this.isRunning) {
-				return;
+		tone(frequency, duration, options) {
+			if (this.isRunning) {
+				playToyTone(this.audio, frequency, duration, options);
 			}
-
-			const {context, output} = this.audio;
-			const start = context.currentTime + when;
-			const oscillator = new OscillatorNode(context, {type, frequency});
-			const gain = new GainNode(context, {gain: 0});
-			if (slide) {
-				oscillator.frequency.exponentialRampToValueAtTime(slide, start + duration);
-			}
-
-			gain.gain.setValueAtTime(0, start);
-			gain.gain.linearRampToValueAtTime(volume, start + 0.005);
-			gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-			oscillator.connect(gain).connect(output);
-			oscillator.start(start);
-			oscillator.stop(start + duration + 0.02);
 		},
 		burst(duration, {volume = 0.2, frequency = 800, type = 'lowpass', when = 0} = {}) {
 			if (!this.isRunning) {
@@ -1570,7 +1531,7 @@ class GeoCitiesRubik extends GeoCitiesElement {
 
 		if (this.#pappa) {
 			const seconds = Math.min(180, Math.floor(pappaSeconds(this.#pappa)));
-			time.textContent = `Pappa ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+			time.textContent = `Pappa ${minutesAndSeconds(seconds)}`;
 			time.dataset.state = 'running';
 		} else if (timer.state === 'running') {
 			time.textContent = formatTime(now - timer.start);
@@ -1857,13 +1818,7 @@ class GeoCitiesRubik extends GeoCitiesElement {
 			const brightness = 0.42 + (0.62 * Math.max(0, dot(normal, light)));
 
 			// The black plastic of the piece.
-			context.beginPath();
-			context.moveTo(points[0].x, points[0].y);
-			for (const point of points.slice(1)) {
-				context.lineTo(point.x, point.y);
-			}
-
-			context.closePath();
+			tracePolygon(context, points);
 			context.fillStyle = shade([30, 30, 32], brightness, 0);
 			context.fill();
 			context.strokeStyle = '#050505';

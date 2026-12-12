@@ -1,4 +1,4 @@
-import {isComposingKey, partList, parts} from '/scripts/dom.js';
+import {isSearchEnter, partList, parts} from '/scripts/dom.js';
 import {searchKey, filterByWords} from '/scripts/edit-distance.js';
 
 class NPMPackageList extends HTMLElement {
@@ -48,7 +48,7 @@ class NPMPackageList extends HTMLElement {
 
 	// Enter opens the package whose name is the text of the filter, like ora, which many packages with more downloads also match, or else the first package that shows, like a search, and like the app picker of the feedback page. Not while an input method composes a word, or without a filter.
 	#openFirstPackage = event => {
-		if (event.key !== 'Enter' || isComposingKey(event)) {
+		if (!isSearchEnter(event)) {
 			return;
 		}
 
@@ -123,10 +123,11 @@ class NPMPackageList extends HTMLElement {
 	Limitation: a word that matches only without the spaces, the punctuation, or the accents of the text, like “promiselimit”, is not marked.
 	*/
 	#markWords(shownRows, isClosest) {
-		const patterns = isClosest ? [] : this.#filter.value.split(/\s+/).filter(Boolean).map(word => new RegExp(RegExp.escape(word), 'giu'));
+		const words = isClosest ? [] : this.#filter.value.split(/\s+/).filter(searchKey);
+		const patterns = Array.from(new Set(words), word => new RegExp(RegExp.escape(word), 'giu'));
 		const ranges = [];
 
-		for (const {row} of shownRows) {
+		for (const {row} of patterns.length > 0 ? shownRows : []) {
 			const walker = document.createTreeWalker(parts(row).text, NodeFilter.SHOW_TEXT);
 
 			while (walker.nextNode()) {

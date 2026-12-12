@@ -33,7 +33,7 @@ macOS can say the time with a voice:
 1. Open “[System Settings › Menu Bar](x-apple.systempreferences:com.apple.ControlCenter-Settings.extension)”.
 1. Go to “Menu Bar Controls”, and click “Clock Options…”.
 1. Turn on “Announce the time”, and choose when in “Interval”: on the hour, on the half hour, or on the quarter hour.
-1. Choose a voice in “Voice”.
+1. Choose a voice in “Voice”. <source:https://support.apple.com/guide/mac-help/mchlb3236e90/mac>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/mac-help/mchlb3236e90/mac) This is free, and it tells you the time without a look at the screen. It is a voice, not a chime. Dato is for a short sound that does not speak, only in the hours that you choose.
+This is free, and it tells you the time without a look at the screen. It is a voice, not a chime. Dato is for a short sound that does not speak, only in the hours that you choose.

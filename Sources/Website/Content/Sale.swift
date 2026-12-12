@@ -114,11 +114,13 @@ struct Sale: Sendable {
 }
 
 /**
-A sale before its first day: a `@Scheduled` block with a `sale` name, whose page shows the name, the dates, and a link to an event for the calendar in place of the block (``ScheduledArguments/display(on:)``).
+A sale before its first day: a `@Scheduled` block with a `sale` name, whose page shows the dates and a link to an event for the calendar in place of the block (``ScheduledArguments/display(on:)``).
+
+Limitation: the page does not show the name of the sale in place of the block, so the block goes below a heading with the name, like “Black Friday” on the discounts page.
 */
 struct SaleAnnouncement: Sendable {
 	/**
-	The name of the sale, like “Black Friday”.
+	The name of the sale, like “Black Friday”, for the calendar event.
 	*/
 	let name: String
 
@@ -126,14 +128,24 @@ struct SaleAnnouncement: Sendable {
 	let lastDay: SOML.Date
 
 	/**
-	The dates in words, like “The sale runs from November 27 to November 30. The apps and the discounts show here when it starts.”, or “The sale is on November 27. …” for a sale of one day.
+	Whether the sale ends in a later year than the day of the build, so the last day has its year, like “November 30, 2027”, and a visitor in December does not read the dates as the sale that just ended.
 	*/
-	var message: String {
-		let firstDayText = firstDay.foundationDate.formatted(.siteDayWithoutYear)
-		let days = firstDay == lastDay ? "is on \(firstDayText)" : "runs from \(firstDayText) to \(lastDay.foundationDate.formatted(.siteDayWithoutYear))"
+	let isInLaterYear: Bool
 
-		return "The sale \(days). The apps and the discounts show here when it starts."
+	/**
+	The dates, as the title of the announcement, like “November 27 to November 30”, or “November 27” for a sale of one day. The last day has its year when the sale is in a later year (``isInLaterYear``).
+	*/
+	var dates: String {
+		let lastDayFormat: Foundation.Date.FormatStyle = isInLaterYear ? .siteDay : .siteDayWithoutYear
+		let lastDayText = lastDay.foundationDate.formatted(lastDayFormat)
+
+		return firstDay == lastDay ? lastDayText : "\(firstDay.foundationDate.formatted(.siteDayWithoutYear)) to \(lastDayText)"
 	}
+
+	/**
+	The sentence below the dates.
+	*/
+	static let message = "The apps and the discounts show here when the sale starts."
 
 	/**
 	The file of the calendar event, which the site has until the sale starts. Limitation: two sales that start on the same day have the same file, which the build reports.
@@ -150,7 +162,7 @@ struct SaleAnnouncement: Sendable {
 	*/
 	func calendarEvent(page: RoutePath, today: SOML.Date) -> String {
 		// The end of an event of whole days is the day after its last day.
-		let endDay = SOML.Date(lastDay.foundationDate.addingTimeInterval(24 * 60 * 60))
+		let endDay = lastDay.adding(days: 1)
 
 		let summary = "\(name) sale on Sindre Sorhus apps"
 			.replacing("\\", with: "\\\\")

@@ -30,7 +30,7 @@ It works with the Downloads folder on your Mac and the Downloads folder in iClou
 1. Open the Calendar app.
 1. Drag the .ics file onto Calendar, or choose “File › Import”, select the file, and click “Import”.
 1. Choose the calendar for the events, and click “OK”.
-1. Move the .ics file to the Trash.
+1. Move the .ics file to the Trash. <source:https://support.apple.com/guide/calendar/icl1023/mac>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/calendar/icl1023/mac) This is fine for one event. Supercharge is for when you add events from websites often, like tickets and meeting invitations.
+This is fine for one event. Supercharge is for when you add events from websites often, like tickets and meeting invitations.

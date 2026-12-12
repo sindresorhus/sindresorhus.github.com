@@ -3,13 +3,14 @@ title: 'How to Flush the DNS Cache on Mac'
 description: 'Flush the DNS cache of macOS with one command in Terminal, or with the “Flush DNS Cache” button of Supercharge, without Terminal.'
 publicationDate: 2026-11-09
 topic: 'internet-and-network'
+command: 'sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder'
 apps: [
 	'supercharge'
 ]
 ---
 
 @QuickAnswer {
-	Open Terminal, run `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`, and enter your password. To do it with a button, without Terminal, use [Supercharge](/supercharge).
+	[Without an app](#without-an-app), flush the DNS cache with the `dscacheutil` command in Terminal. To do it with a button, click “Flush DNS Cache” in the “Tools” settings of [Supercharge](/supercharge).
 }
 
 ## With Supercharge

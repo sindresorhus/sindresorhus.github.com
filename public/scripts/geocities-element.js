@@ -6,6 +6,16 @@ import ScriptedElement from '/scripts/scripted-element.js';
 // A copy of the element of a template, like a row for a list.
 export {cloneTemplate} from '/scripts/scripted-element.js';
 
+// Total points, track lengths, or transfer rates.
+export const sum = numbers => {
+	let total = 0;
+	for (const number of numbers) {
+		total += number;
+	}
+
+	return total;
+};
+
 // A random item of the list.
 export const randomItem = items => items[Math.floor(Math.random() * items.length)];
 
@@ -60,12 +70,28 @@ export const nextFrame = () => new Promise(resolve => {
 // Waits until the visitor opens a page that the site prerendered, for a page script, like `await prerendered;`.
 export {prerendered} from '/scripts/scripted-element.js';
 
+// The panel is shown every frame, so it only writes the texts that changed.
+export const setText = (element, text) => {
+	if (element.textContent !== text) {
+		element.textContent = text;
+	}
+};
+
 // Sets the text of a status message a frame after it is cleared, so screen readers announce it, also when it is the same text as before.
+const pendingAnnouncements = new WeakMap();
 export const announce = (element, message) => {
 	element.textContent = '';
-	requestAnimationFrame(() => {
-		element.textContent = message;
-	});
+	if (!pendingAnnouncements.has(element)) {
+		requestAnimationFrame(() => {
+			if (!element.textContent) {
+				element.textContent = pendingAnnouncements.get(element);
+			}
+
+			pendingAnnouncements.delete(element);
+		});
+	}
+
+	pendingAnnouncements.set(element, message);
 };
 
 // Waits the time, in milliseconds, for a page script. An element uses its own `wait()`, which stops when the element is removed.
@@ -82,8 +108,65 @@ export const isTypingTarget = event => event.target.closest('input, textarea, se
 // The count with the word, plural when the count is not 1, like “1,000 points”.
 export const plural = (count, word, pluralWord = `${word}s`) => `${count.toLocaleString('en-US')} ${count === 1 ? word : pluralWord}`;
 
+// A mono buffer of white noise. Keep the buffer on the toy when several effects use the same noise.
+export const whiteNoise = ({sampleRate}, duration = 1) => {
+	const buffer = new AudioBuffer({length: Math.ceil(sampleRate * duration), sampleRate});
+	const samples = buffer.getChannelData(0);
+	for (let index = 0; index < samples.length; index++) {
+		samples[index] = (Math.random() * 2) - 1;
+	}
+
+	return buffer;
+};
+
+// A burst of bandpass noise, timed relative to the start of a song or a call.
+export const playNoise = (sound, start, duration, {volume = 0.1, frequency = 1000, q = 0.7} = {}) => {
+	if (!sound || start < 0) {
+		return;
+	}
+
+	const {context, output} = sound;
+	const buffer = whiteNoise(context, duration);
+
+	const source = context.createBufferSource();
+	const filter = context.createBiquadFilter();
+	const gain = context.createGain();
+	const time = context.currentTime + start;
+	source.buffer = buffer;
+	filter.type = 'bandpass';
+	filter.frequency.value = frequency;
+	filter.Q.value = q;
+	gain.gain.setValueAtTime(volume, time);
+	gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+	source.connect(filter).connect(gain).connect(output);
+	source.start(time);
+};
+
+// The short tones of the toys have a linear attack and an exponential decay.
+export const playToyTone = ({context, output}, frequency, duration, {type = 'square', volume = 0.06, when = 0, slide} = {}, attack = 0.005) => {
+	const start = context.currentTime + when;
+	const oscillator = new OscillatorNode(context, {type, frequency});
+	const gain = new GainNode(context, {gain: 0});
+	if (slide) {
+		oscillator.frequency.setValueAtTime(frequency, start);
+		oscillator.frequency.exponentialRampToValueAtTime(slide, start + duration);
+	}
+
+	gain.gain.setValueAtTime(0, start);
+	gain.gain.linearRampToValueAtTime(volume, start + attack);
+	gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+	oscillator.connect(gain).connect(output);
+	oscillator.start(start);
+	oscillator.stop(start + duration + 0.02);
+};
+
 // A short tone of an oscillator, which fades in over the attack, fades out until the end, and can slide to another frequency, like the sounds of the programs of the desktop. The sound is where it plays, like `{context, output}` of `sound()`, and the start is in seconds from now. The vibrato is how many hertz the frequency wobbles, six times a second.
-export const playTone = ({context, output}, frequency, start, duration, {type = 'sine', volume = 0.1, slide, attack = 0.01, vibrato} = {}) => {
+export const playTone = (sound, frequency, start, duration, {type = 'sine', volume = 0.1, slide, attack = 0.01, vibrato} = {}) => {
+	if (!sound) {
+		return;
+	}
+
+	const {context, output} = sound;
 	const oscillator = context.createOscillator();
 	const gain = context.createGain();
 	const time = context.currentTime + start;
@@ -112,21 +195,7 @@ export const playTone = ({context, output}, frequency, start, duration, {type = 
 	oscillator.stop(time + duration + 0.05);
 };
 
-// A value that is kept in the browser, or the fallback when there is none, or it cannot be read.
-export const load = (key, fallback) => {
-	try {
-		const value = localStorage.getItem(key);
-		return value === null ? fallback : (JSON.parse(value) ?? fallback);
-	} catch {
-		return fallback;
-	}
-};
-
-export const save = (key, value) => {
-	try {
-		localStorage.setItem(key, JSON.stringify(value));
-	} catch {}
-};
+export {load, save} from '/scripts/scripted-element.js';
 
 // Shows a message at the bottom of the page. `geocities.js` listens for these events.
 export const showToast = message => {

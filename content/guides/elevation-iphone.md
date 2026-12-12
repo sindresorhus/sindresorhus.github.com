@@ -29,9 +29,9 @@ The “Get Barometric Pressure” action gives the air pressure. <guide:iphone-b
 
 @Steps {
 1. Open the Compass app.
-1. Read the elevation on the screen, with your coordinates. If you see no elevation, turn on “Location Services” for Compass in “Settings › Privacy & Security › Location Services”.
+1. Read the elevation on the screen, with your coordinates. If you see no elevation, turn on “Location Services” for Compass in “Settings › Privacy & Security › Location Services”. <source:https://support.apple.com/guide/iphone/iph1ac0b663/ios>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/iphone/iph1ac0b663/ios) The coordinates and the elevation are not available in all countries or regions. For a quick look, Compass is all you need.
+The coordinates and the elevation are not available in all countries or regions. For a quick look, Compass is all you need.
 
 The Shortcuts app can also give a number without an app: add “Get Current Location”, and then “Get Details of Locations” with “Altitude”. This altitude comes from GPS, and “Get Elevation” of Actions uses the barometer.

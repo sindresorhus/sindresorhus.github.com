@@ -5,14 +5,24 @@ import Testing
 @testable import Website
 
 struct NPMStatisticsTests {
+	@Test
+	func `npm ranks stop at 1000 and keep the first rank for a repeated name`() {
+		let names = ["chalk", "chalk"] + (3...1001).map { "package-\($0)" }
+		let ranks = NPMStatistics(mostDownloadedPackageNames: names).mostDownloadedRanks
+
+		#expect(ranks["chalk"] == 1)
+		#expect(ranks["package-1000"] == 1000)
+		#expect(ranks["package-1001"] == nil)
+	}
+
 	@Test(.temporaryDirectory, arguments: [#"{"monthly":50}"#, #"{"weekly":null,"monthly":50}"#])
 	func `packages without a weekly downloads value do not hide the rest of the search`(downloads: String) async throws {
 		let cache = try ResponseCache.npm(search: #"""
 			{
 				"total":2,
 				"objects":[
-					{"package":{"name":"unknown","version":"1.0.0","date":"2026-04-01T00:00:00Z"},"downloads":\#(downloads)},
-					{"package":{"name":"measured","version":"1.0.0","date":"2026-04-01T00:00:00Z"},"downloads":{"weekly":2}}
+					{"package":{"name":"unknown","version":"1.0.0","date":"2026-04-01T00:00:00Z","links":{"repository":"https://github.com/test/unknown"}},"downloads":\#(downloads)},
+					{"package":{"name":"measured","version":"1.0.0","date":"2026-04-01T00:00:00Z","links":{"repository":"https://github.com/test/measured"}},"downloads":{"weekly":2}}
 				]
 			}
 			"""#)
@@ -22,6 +32,7 @@ struct NPMStatisticsTests {
 		#expect(statistics.packageCount == 2)
 		#expect(statistics.packages?.map(\.name) == ["unknown", "measured"])
 		#expect(statistics.packages?.map(\.weeklyDownloads) == [nil, 2])
+		#expect(statistics.listedPackages?.map(\.name) == ["measured", "unknown"])
 		#expect(statistics.weeklyDownloads == 2)
 		#expect(warnings.all.isEmpty)
 	}
@@ -194,6 +205,7 @@ struct NPMStatisticsTests {
 		#expect(statistics.downloadShare == 0.1)
 		#expect(statistics.mostDownloadedCount(of: 10) == 2)
 		#expect(statistics.mostDownloadedCount(of: 1) == 0)
+		#expect(statistics.mostDownloadedRanks["execa"] == 3)
 		#expect(statistics.packages?.last?.date == Date(timeIntervalSince1970: 1_791_302_889))
 		#expect(warnings.all.isEmpty)
 	}

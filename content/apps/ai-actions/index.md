@@ -41,17 +41,13 @@ privacyNote: 'The actions send their input to the AI service you choose, like Op
 feedbackNote: 'I cannot provide support for general Shortcuts questions. Use [Reddit](https://www.reddit.com/r/shortcuts) for that.'
 ---
 
-The app provides additional AI-related actions (GPT, Claude Sonnet/Opus, etc.) for the Shortcuts app.
-
-One of the actions interacts with the ChatGPT API.
+Ask GPT and Claude from your shortcuts, with your own API key. [Ollama and Groq](#alternative-providers) work too.
 
 > [!NOTE]
 > The app requires you to specify your own OpenAI / Anthropic API key.
 > Note that ChatGPT Plus or an Anthropic paid account does not give you free API access.
 
 Your API key is securely stored in your keychain, not in a shortcut.
-
-It also supports many more models through [Ollama and Groq](#alternative-providers).
 
 > [!NOTE]
 > The macOS version on the App Store requires an Apple silicon Mac. For Intel Macs on macOS 26, use [AI Actions 1.5.1](#older-versions).
@@ -67,19 +63,23 @@ The app also supports [Ollama](https://ollama.com/blog/openai-compatibility) (lo
 
 Except for Gemini, the app sends requests to the base URL with `/v1/chat/completions` appended. For example, `https://openrouter.ai/api` becomes `https://openrouter.ai/api/v1/chat/completions`. If the server uses a custom port, include it in the base URL (like `https://my-server:8080`).
 
-For Ollama, set the “Base URL” to `http://localhost:11434` (or the network address of your Ollama instance). Since Ollama doesn’t require authentication, just enter any text (like `ollama`) as the OpenAI API key. In the “Ask AI” action, select the “Custom” model and provide the name of the desired model (like “llama3”).
+Use these values for the “Base URL”:
 
-For Groq, specify `https://api.groq.com/openai`. In the “Ask AI” action, select the “Custom” model and provide the name of the desired model.
+| Service | Base URL |
+| --- | --- |
+| Ollama | `http://localhost:11434`, or the network address of your Ollama instance |
+| Groq | `https://api.groq.com/openai` |
+| OpenRouter | `https://openrouter.ai/api` |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) | The server address with its port, like `http://localhost:8080` |
+| [LM Studio](https://lmstudio.ai/docs/developer/openai-compat) | `http://localhost:1234`, after you start its server |
+| [Open WebUI](https://openwebui.com) | The address of your instance with `/api` appended, like `https://my-server/api` |
+| [Gemini](https://ai.google.dev/gemini-api/docs/openai) | `https://generativelanguage.googleapis.com/v1beta/openai/` |
 
-For OpenRouter, specify `https://openrouter.ai/api`.
+In the “Ask AI” action, select the “Custom” model and provide the name of the model, like “llama3”.
 
-For [llama.cpp](https://github.com/ggml-org/llama.cpp/tree/master/tools/server), specify the server address with its port (like `http://localhost:8080`).
+Ollama and LM Studio do not require authentication, so enter any text, like `ollama`, as the OpenAI API key. For Open WebUI, use an Open WebUI API key as the API key.
 
-For [LM Studio](https://lmstudio.ai/docs/developer/openai-compat), start its server and specify `http://localhost:1234`. Enter any text as the OpenAI API key. In the “Ask AI” action, select the “Custom” model and provide the name of the model.
-
-For [Open WebUI](https://openwebui.com), specify the address of your instance with `/api` appended (like `https://my-server/api`), and use an Open WebUI API key as the API key.
-
-For [Gemini](https://ai.google.dev/gemini-api/docs/openai), specify `https://generativelanguage.googleapis.com/v1beta/openai/`. The app detects Gemini automatically and constructs its endpoint separately, without appending the `/v1/chat/completions` suffix above. In the “Ask AI” action, select the “Custom” model and provide the name of the desired model.
+The app detects Gemini automatically and constructs its endpoint separately, without appending the `/v1/chat/completions` suffix.
 
 ## Frequently Asked Questions {#faq}
 

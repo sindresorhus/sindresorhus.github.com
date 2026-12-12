@@ -199,26 +199,27 @@ extension AppFooterLinks {
 					}
 			case .pageLinks:
 				// The space below sets the guides clearly apart, so they read as their own group. It is on the page links, so an app with only guides has no empty space above them.
-				// On phones, the links are inline blocks in balanced lines, so the lines have about the same number of links, and the last line is not one link alone, like “Purchase Help”. Flex items cannot be balanced.
+				// Below tablets, the links are inline blocks in balanced lines, so the lines have about the same number of links, and the last line is not one link alone, like “Purchase Help”. Flex items cannot be balanced. The negative margins take back the margins of the first and the last link of a line, so the links get the whole width.
 				Style()
 					.frame(maxWidth: .length(Style.ColumnWidth.standard.maximum - .pageGutter * 2))
 					.margin(top: .zero, horizontal: .auto, bottom: .rootEm(3.5))
-					.below(.smallTablet) {
+					.below(.tablet) {
 						$0
+							.margin(.horizontal, .rootEm(-0.75))
 							.textAlign(.center)
 							.textWrap(.balance)
 					}
-					.from(.smallTablet) {
+					.from(.tablet) {
 						$0
 							.hstack(justification: .center)
 							.flexWrap()
 							.gap(row: .rootEm(0.5), column: .rootEm(1.5))
 					}
 			case .pageLink:
-				// On phones, the margins are the space between the links and between the lines (``pageLinks``).
+				// Below tablets, the margins are the space between the links and between the lines (``pageLinks``).
 				Style()
 					.quietLink()
-					.below(.smallTablet) {
+					.below(.tablet) {
 						$0
 							.display(.inlineBlock)
 							.margin(vertical: .rootEm(0.375), horizontal: .rootEm(0.75))
@@ -234,13 +235,15 @@ extension AppFooterLinks {
 							.opacity(0.6)
 					}
 			case .guides:
-				// As wide as a guide title on one line on wider screens, and centered below the page links. From laptops, two columns as wide as the box to get the app above them, so the many guides of an app, like Supercharge, are not a long list. The rows of each line have one height, and a last guide alone in its line is centered, like the only guide of an app. The guides in the row that opens have the same columns.
+				// On phones, as wide as a guide title on one line, and centered below the page links. From small tablets, as wide as the box to get the app above them, so the guides are not a narrow column between two wide parts. From laptops, two columns, so the many guides of an app, like Supercharge, are not a long list. The rows of each line have one height, and a last guide alone in its line is centered, like the only guide of an app. The guides in the row that opens have the same columns.
 				Style()
-					.frame(maxWidth: .rootEm(32))
 					.margin(vertical: .zero, horizontal: .auto)
+					.below(.smallTablet) {
+						$0.frame(maxWidth: .rootEm(32))
+					}
+					.wideAppPartColumn()
 					.from(.laptop) {
 						$0
-							.wideAppPartColumn()
 							.nested(Styles.guideList.selector) {
 								$0
 									.display(.grid)

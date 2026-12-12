@@ -773,7 +773,7 @@ struct ScriptedElementTests {
 	The board decodes the codes of Pipoku, which are the same as in the tests of the app, and rejects every other code, so it shows the puzzles that the app opens. It runs the script of the element in `node`, with only the parts of the DOM that it uses, and stand-ins for the helpers of `dom.js` that it imports.
 	*/
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to run the script of the sudoku board."))
-	func `the sudoku board shows the puzzle of a Pipoku code`() throws {
+	func `the sudoku board shows the puzzle of a Pipoku code`() async throws {
 		// Without its imports, which a function body cannot have, so the harness passes stand-ins for them.
 		let script = try SudokuBoard.script.source
 			.split(separator: "\n", omittingEmptySubsequences: false)
@@ -902,8 +902,7 @@ struct ScriptedElementTests {
 		"""
 
 		// Node.js 24 has `Uint8Array.fromBase64` only with the flag. Later versions have it by default, and still accept the flag.
-		let error = try Self.syntaxError(checking: ["--js-base-64", "--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness, arguments: ["--js-base-64"])
 	}
 
 	/**
@@ -993,15 +992,14 @@ struct ScriptedElementTests {
 		}
 		"""
 
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
 	/**
 	The email check of the feedback form suggests the common domain that a typo meant, and leaves a real domain that is close to a common one as it is. It runs the module in `node`, with its import of the edit distance as a `data:` URL.
 	*/
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to run the email check of the feedback form."))
-	func `the email check of the feedback form finds the domain that the visitor meant`() throws {
+	func `the email check of the feedback form finds the domain that the visitor meant`() async throws {
 		let editDistanceModule = try String(contentsOf: Project.website.publicFile(#path("/scripts/edit-distance.js")), encoding: .utf8)
 		let emailTyposModule = try String(contentsOf: Project.website.publicFile(#path("/scripts/email-typos.js")), encoding: .utf8)
 
@@ -1048,15 +1046,14 @@ struct ScriptedElementTests {
 		}
 		"""
 
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
 	/**
 	The app picker of the feedback page compares names without case, accents, spaces, and punctuation, and finds the closest name for a typo, with at most one edit for each 4 characters.
 	*/
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to run the name matcher."))
-	func `the name matcher finds a name without its spaces and punctuation, and with a typo`() throws {
+	func `the name matcher finds a name without its spaces and punctuation, and with a typo`() async throws {
 		let editDistanceModule = try String(contentsOf: Project.website.publicFile(#path("/scripts/edit-distance.js")), encoding: .utf8)
 
 		let harness = """
@@ -1086,12 +1083,11 @@ struct ScriptedElementTests {
 		}
 		"""
 
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check project list retries."))
-	func `the project of the day shares its request and retries after a JSON HTTP error`() throws {
+	func `the project of the day shares its request and retries after a JSON HTTP error`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -1140,12 +1136,11 @@ struct ScriptedElementTests {
 		assert.equal(card.name.textContent, 'Today');
 		assert.deepEqual(requests, ['/repos.json', '/repos.json']);
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check package pagination."))
-	func `npm packages show in batches and filtering searches the full list`() throws {
+	func `npm packages show in batches and filtering searches the full list`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -1175,7 +1170,7 @@ struct ScriptedElementTests {
 				},
 				parts: element => element.parts,
 				partList: (element, name) => element.partLists[name],
-				isComposingKey: () => false,
+				isSearchEnter: event => event.key === 'Enter',
 				searchKey,
 				filterByWords,
 				history,
@@ -1341,12 +1336,11 @@ struct ScriptedElementTests {
 			assert.deepEqual(highlights, []);
 		});
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check reduced-motion behavior."))
-	func `the apps glass skips WebGL with reduced motion and keeps its fallback without a renderer`() throws {
+	func `the apps glass skips WebGL with reduced motion and keeps its fallback without a renderer`() async throws {
 		let script = try String(contentsOf: Project.website.publicFile(#path("/scripts/apps-glass.js")), encoding: .utf8)
 			.split(separator: "\n", omittingEmptySubsequences: false)
 			.filter { !$0.hasPrefix("import ") }
@@ -1370,12 +1364,11 @@ struct ScriptedElementTests {
 			});
 		}
 		"""
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check audio playback."))
-	func `restarting audio stays on the page and blocked playback opens the clip`() throws {
+	func `restarting audio stays on the page and blocked playback opens the clip`() async throws {
 		let script = try String(contentsOf: Project.website.publicFile(#path("/scripts/site.js")), encoding: .utf8)
 			.split(separator: "\n", omittingEmptySubsequences: false)
 			.filter { !$0.hasPrefix("import ") }
@@ -1451,15 +1444,14 @@ struct ScriptedElementTests {
 			assert.deepEqual(await playClip(true), ['/name.m4a']);
 		});
 		"""
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
 	/**
 	Checks the actual music implementations with controlled timers and audio resume promises.
 	*/
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check music ownership."))
-	func `music scheduling and delayed audio belong to their current playback`() throws {
+	func `music scheduling and delayed audio belong to their current playback`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -1700,11 +1692,7 @@ struct ScriptedElementTests {
 				OscillatorNode,
 				AudioBufferSourceNode: OscillatorNode,
 				BiquadFilterNode: OscillatorNode,
-				AudioBuffer: class {
-					getChannelData() {
-						return new Float32Array(8);
-					}
-				},
+				whiteNoise: () => ({}),
 				customElements: {define(name, value) {
 					Element = value;
 				}},
@@ -1794,12 +1782,11 @@ struct ScriptedElementTests {
 			assert.deepEqual(element.musicEvents, [true, true, false]);
 		});
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check webcam ownership."))
-	func `Handheld Camera releases late webcam grants and ignores events from old requests and streams`() throws {
+	func `Handheld Camera releases late webcam grants and ignores events from old requests and streams`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -1928,12 +1915,11 @@ struct ScriptedElementTests {
 			assert.equal(musicButton['aria-pressed'], 'false');
 		}
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check link preview retries."))
-	func `link previews share a request and retry after a JSON HTTP error`() throws {
+	func `link previews share a request and retry after a JSON HTTP error`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -1968,12 +1954,11 @@ struct ScriptedElementTests {
 		assert.equal((await contentForLink(dato)).name, 'Dato');
 		assert.equal(requests.length, 2);
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check Movie Maker confirmations."))
-	func `Movie Maker confirms edits against the scene and movie that opened the dialog`() throws {
+	func `Movie Maker confirms edits against the scene and movie that opened the dialog`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -2059,12 +2044,11 @@ struct ScriptedElementTests {
 			assert.equal(movie.edits, 1);
 		});
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
-	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check NetMeeting webcam ownership."))
-	func `NetMeeting releases abandoned webcam permissions and stops during playback startup`() throws {
+	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check NetMeeting calls and webcam ownership."))
+	func `NetMeeting keeps calls exclusive and releases abandoned webcam requests`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -2072,6 +2056,31 @@ struct ScriptedElementTests {
 		import vm from 'node:vm';
 
 		const source = fs.readFileSync('Sources/Website/Pages/1999/Scripts/WindowsNetMeeting.js', 'utf8');
+		test('a directory call blocks other calls until the answer is dismissed', async () => {
+			const answer = Promise.withResolvers();
+			const messages = [];
+			let NetMeeting;
+			const script = source.replace(/^import .*\n/gm, '').replaceAll('#callStranger', 'dial').replaceAll('#placeCall', 'callMormor');
+			vm.runInNewContext(script, {
+				customElements: {define(_name, constructor) { NetMeeting = constructor; }},
+				structuredClone, OffscreenCanvas: class {getContext() {return {};}},
+				GeoCitiesElement: class {
+					parts = {sound: {getAttribute: () => 'false'}};
+					say(text) { messages.push(text); }
+					waitUntilVisible() {}
+				},
+			});
+			const meeting = new NetMeeting();
+			meeting.ask = () => answer.promise;
+			const first = meeting.dial('me');
+			meeting.callMormor();
+			assert.match(messages.at(-1), /already ringing/);
+			answer.resolve();
+			await first;
+			await meeting.dial('me');
+			assert.equal(messages.filter(text => text.startsWith('Calling Sindre')).length, 2);
+		});
+
 		const between = (start, end) => {
 			const first = source.indexOf(start);
 			const last = source.indexOf(end, first);
@@ -2163,12 +2172,11 @@ struct ScriptedElementTests {
 			assert.equal(webcam.parts.webcam.get('aria-pressed'), 'false');
 		});
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check recording ownership."))
-	func `Sound Recorder ignores old permission and decoding callbacks`() throws {
+	func `Sound Recorder ignores old permission and decoding callbacks`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -2335,32 +2343,7 @@ struct ScriptedElementTests {
 			assert.deepEqual(started, [currentStream]);
 		});
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
-	}
-
-	/**
-	Runs `node` with the arguments, like `--check`, and the input, and returns what it writes to the standard error when it fails, or `nil` when the script is valid.
-	*/
-	private static func syntaxError(checking arguments: [String], input: String = "") throws -> String? {
-		let process = Process()
-		process.currentDirectoryURL = Project.website.root
-		process.executableURL = URL(filePath: "/usr/bin/env")
-		process.arguments = ["node"] + arguments
-		let inputPipe = Pipe()
-		let errors = Pipe()
-		process.standardInput = inputPipe
-		process.standardError = errors
-		try process.run()
-		try inputPipe.fileHandleForWriting.write(contentsOf: Data(input.utf8))
-		try inputPipe.fileHandleForWriting.close()
-		process.waitUntilExit()
-
-		guard process.terminationStatus != 0 else {
-			return nil
-		}
-
-		return String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+		try await runNode(harness)
 	}
 
 	/**
@@ -2616,7 +2599,7 @@ extension String {
 
 extension ScriptedElementTests {
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check app navigation."))
-	func `app navigation reads the current footer position on every update`() throws {
+	func `app navigation reads the current footer position on every update`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -2684,12 +2667,11 @@ extension ScriptedElementTests {
 		assert.equal(link.ariaCurrent, 'location');
 		assert.equal(mobileLink.ariaCurrent, 'location');
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check state transitions."))
-	func `WebGL backgrounds own their animation frames and restored uniforms`() throws {
+	func `WebGL backgrounds own their animation frames and restored uniforms`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -2820,14 +2802,13 @@ extension ScriptedElementTests {
 			});
 		}
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 }
 
 extension ScriptedElementTests {
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check state transitions."))
-	func `jukebox playback owns pending wakeups and repeat timers`() throws {
+	func `jukebox playback owns pending wakeups and repeat timers`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -2966,14 +2947,13 @@ extension ScriptedElementTests {
 			assert.equal(player.timers.size, 1);
 		});
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 }
 
 extension ScriptedElementTests {
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check state transitions."))
-	func `Simon keeps idle showing and input phases exclusive`() throws {
+	func `Simon keeps idle showing and input phases exclusive`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -3069,14 +3049,13 @@ extension ScriptedElementTests {
 			assert.equal(timers.length, 1);
 		});
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 }
 
 extension ScriptedElementTests {
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check state transitions."))
-	func `animation loops cancel pending steps when stopped or disconnected`() throws {
+	func `animation loops cancel pending steps when stopped or disconnected`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -3224,14 +3203,13 @@ extension ScriptedElementTests {
 			assert.equal(target.isVisible, false);
 		});
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 }
 
 extension ScriptedElementTests {
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check World Cup chant ownership."))
-	func `only the current World Cup chant can start when audio resumes`() throws {
+	func `only the current World Cup chant can start when audio resumes`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -3316,17 +3294,17 @@ extension ScriptedElementTests {
 			assert.equal(timers.size, 0);
 		});
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check state transitions."))
-	func `turntable preparation belongs to the current drag and connection`() throws {
+	func `turntable preparation belongs to the current drag and connection`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
 		import vm from 'node:vm';
+		import {angleChange} from './public/scripts/geocities-canvas.js';
 
 		const setUp = () => {
 			const rendering = Promise.withResolvers();
@@ -3374,6 +3352,7 @@ extension ScriptedElementTests {
 				customElements: {define: (_, component) => {
 					context.Component = component;
 				}},
+				angleChange,
 				context: audioContext,
 				OfflineAudioContext: class {
 					destination = {};
@@ -3544,14 +3523,13 @@ extension ScriptedElementTests {
 			assert.equal(deck.parts.play.attributes['aria-pressed'], 'false');
 		});
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 }
 
 extension ScriptedElementTests {
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check sharing controls."))
-	func `sharing controls preserve native selection and fallback behavior`() throws {
+	func `sharing controls preserve native selection and fallback behavior`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -3744,14 +3722,13 @@ extension ScriptedElementTests {
 		assert.equal(untilNextMinute(date), 29_750);
 		assert.equal(untilNextMinute(new Date('2026-11-15T04:12:00.000Z')), 60_000);
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 }
 
 extension ScriptedElementTests {
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check DOM part ownership."))
-	func `DOM parts preserve ownership element identity and valid property names`() throws {
+	func `DOM parts preserve ownership element identity and valid property names`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -3806,19 +3783,20 @@ extension ScriptedElementTests {
 		assert.equal(JSON.stringify(empty), '{}');
 		assert.equal(await empty, empty);
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 }
 
 
 extension ScriptedElementTests {
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check linking book transitions."))
-	func `returning from the linking book completes only its active transition`() throws {
+	func `returning from the linking book completes only its active transition`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import vm from 'node:vm';
+
+		import {linearGradient} from './public/scripts/geocities-canvas.js';
 
 		const drawing = {
 			createLinearGradient: () => ({addColorStop() {}}),
@@ -3850,7 +3828,7 @@ extension ScriptedElementTests {
 		let Component;
 		vm.runInNewContext(fs.readFileSync('Sources/Website/Pages/1999/Scripts/LinkingBook.js', 'utf8').replace(/^import .*\n/gm, ''), {
 			document,
-			fillEllipse() {}, fillPolygon() {},
+			linearGradient, fillEllipse() {}, fillPolygon() {}, beep() {},
 			makeCanvas: () => ({getContext: () => drawing}),
 			GeoCitiesElement: class {
 				parts = parts;
@@ -3963,15 +3941,14 @@ extension ScriptedElementTests {
 		assert.match(messages.at(-1), /A red page lies on a tree stump/);
 		assert.equal(cheers, 1);
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 }
 
 
 extension ScriptedElementTests {
 	@Test(.enabled(if: Self.checksScripts, "Install Node.js to check Casio recording sessions."))
-	func `Casio recording sessions retain note timing and completed memory`() throws {
+	func `Casio recording sessions retain note timing and completed memory`() async throws {
 		let harness = #"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
@@ -4101,7 +4078,6 @@ extension ScriptedElementTests {
 			assert.doesNotMatch(parts.display.textContent, /REC/);
 		});
 		"""#
-		let error = try Self.syntaxError(checking: ["--input-type=module"], input: harness)
-		#expect(error == nil, "\(error ?? "")")
+		try await runNode(harness)
 	}
 }

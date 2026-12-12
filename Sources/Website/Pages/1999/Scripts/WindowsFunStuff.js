@@ -1,5 +1,6 @@
 // The fun stuff of Windows 95 and 98 on the desktop of the 1999 page: BonziBUDDY, Microsoft Bob, the Windows 95 CD-ROM with its videos, Happy99, Nordmann AntiVirus 99, WinZip, Phone Dialer, ScanDisk, and Disk Cleanup. `geocities.js` opens, drags, and closes the windows, and `geocities-windows.js` asks the questions with its message box and gives the sounds its volume. Nothing makes a sound until the visitor clicks something that says it plays sound.
-import GeoCitiesElement, {randomItem, randomInteger, clamp, playTone} from '/scripts/geocities-element.js';
+// A burst of noise, for drums, a laugh track, and a crowd.
+import GeoCitiesElement, {randomItem, randomInteger, clamp, playTone, playNoise as noise} from '/scripts/geocities-element.js';
 
 // A tone through the audio of `sound()`, or through the volume of one song, which can stop it. A note before the start, like a note of a video that resumes in the middle, is left out.
 const tone = (sound, frequency, start, duration, {type = 'sine', volume = 0.12, slide} = {}) => {
@@ -8,34 +9,6 @@ const tone = (sound, frequency, start, duration, {type = 'sine', volume = 0.12, 
 	}
 
 	playTone(sound, frequency, start, duration, {type, volume, slide});
-};
-
-// A burst of noise, for drums, a laugh track, and a crowd.
-const noise = (sound, start, duration, {volume = 0.1, frequency = 1000, q = 0.7} = {}) => {
-	if (!sound || start < 0) {
-		return;
-	}
-
-	const {context, output} = sound;
-	const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
-	const samples = buffer.getChannelData(0);
-
-	for (let index = 0; index < samples.length; index++) {
-		samples[index] = (Math.random() * 2) - 1;
-	}
-
-	const source = context.createBufferSource();
-	const filter = context.createBiquadFilter();
-	const gain = context.createGain();
-	const time = context.currentTime + start;
-	source.buffer = buffer;
-	filter.type = 'bandpass';
-	filter.frequency.value = frequency;
-	filter.Q.value = q;
-	gain.gain.setValueAtTime(volume, time);
-	gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
-	source.connect(filter).connect(gain).connect(output);
-	source.start(time);
 };
 
 // Bonzi is drawn with rectangles on a canvas of 48 × 56 pixels, which is shown at twice the size, like the sprites of Microsoft Agent.

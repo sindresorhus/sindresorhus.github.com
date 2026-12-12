@@ -2,6 +2,7 @@
 title: 'How to Change the Default Browser Automatically on Mac'
 description: 'Use one browser for work and another at home: a Shortcuts automation sets the default browser with Default Browser when your Mac joins the office Wi-Fi.'
 publicationDate: 2026-11-23
+updateDate: 2026-12-20
 topic: 'browsers-links-and-email'
 apps: [
 	'default-browser'
@@ -20,11 +21,13 @@ On macOS 26 and later, the Shortcuts app can run a shortcut when something happe
 1. Install [Default Browser](/default-browser), and open it one time.
 1. In the Shortcuts app, make a shortcut with the “Set Default Browser” action of Default Browser, and choose the browser for work, like Chrome.
 1. Make a second shortcut that sets the other browser, like Safari.
-1. Add an automation with the “Wi-Fi” trigger for the network of your office. Choose the first shortcut.
-1. Add one more automation, like at 17:00 on weekdays (“Time of Day”), and choose the second shortcut.
+1. In the first shortcut, click “Edit”, then “Automation”, and choose the “Wi-Fi” trigger with the network of your office. <source:https://support.apple.com/guide/shortcuts-mac/add-automations-apdfbdbd7123/mac>
+1. In the second shortcut, add another trigger, like “Time of Day” at 17:00 on weekdays.
 }
 
-Default Browser changes the browser without the confirmation of macOS, so the automation runs without you. You can also switch the browser from the menu bar of Default Browser, or with a keyboard shortcut.
+On macOS 26, an automation is not a part of the shortcut: make the automation by itself, and choose the shortcut in it.
+
+Default Browser changes the browser without the confirmation of macOS. If Shortcuts asks before it runs the automation, turn on “Allow Running When Locked” in the “Privacy” settings of the shortcut. You can also switch the browser from the menu bar of Default Browser, or with a keyboard shortcut.
 
 @Tips {
 - The “App” trigger can set a browser when an app opens, like your work chat app.

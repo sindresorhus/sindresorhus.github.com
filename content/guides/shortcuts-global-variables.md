@@ -1,7 +1,8 @@
 ---
 title: 'How to Use Global Variables in Shortcuts on iPhone and Mac'
-description: 'A variable in Shortcuts is gone when the shortcut ends. The free Actions app adds global variables that all your shortcuts and devices share.'
+description: 'Save a value that all your shortcuts can read, with the Store Content action and its Global Value option on iOS 27 and macOS 27, or with the free Actions app.'
 publicationDate: 2026-11-11
+updateDate: 2026-12-20
 topic: 'shortcuts'
 apps: [
 	'actions'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	The Shortcuts app has no global variables: a variable lives only while its shortcut runs. The free [Actions](/actions) app adds “Global Variable” actions, which save a text, a number, or a true or false value under a name. Any shortcut can read it later, also on your other devices.
+	A normal variable in Shortcuts is gone when the shortcut ends. The “Global Variable” actions of the free [Actions](/actions) app save a text, a number, or a true or false value under a name, and any shortcut on your devices can read it later. [Without an app](#without-an-app), on iOS 27 and macOS 27 or later, use the “Store Content” action with “Global Value” turned on, and read the value with “Get Stored Content”.
 }
 
 ## With Actions
@@ -33,11 +34,12 @@ The variables sync with iCloud between your devices. They are for small values: 
 
 ## Without an app
 
-Shortcuts can save a value in a file, which works like a global variable:
+On iOS 27, iPadOS 27, and macOS 27 or later, the Shortcuts app can store a value itself: <source:https://support.apple.com/149045>
 
 @Steps {
-1. To save the value, add the “Save File” action. Turn off “Ask Where to Save”, choose a folder, like the Shortcuts folder of iCloud Drive, write a path, like `lastRun.txt`, and turn on “Overwrite If File Exists”.
-1. To read the value, add the “Get File from Folder” action with the same folder and path, and then the “Get Text from Input” action.
+1. To save the value, add the “Store Content” action, choose what to store, and type a name, like `lastRun`.
+1. Turn on “Global Value”. When it is off, only this shortcut can read the value.
+1. In the shortcut that needs the value, add the “Get Stored Content” action, and type the same name. If this action also shows “Global Value”, turn it on.
 }
 
-This needs more actions for each value, and a number or a true or false value comes back as text. It is fine for one or two values. The actions of Actions are shorter, and keep the type of the value.
+To remove the value, use “Delete Stored Content”. These actions can also store files, which the actions of Actions cannot. Actions also works on iOS 26 and macOS 26, has an action for each type of value, and “Global Variable: Get All” gives all the values at once.

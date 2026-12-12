@@ -26,6 +26,6 @@ The same section has shortcuts for “Night Shift”, “True Tone”, “Graysc
 
 - **Shortcuts app:** Make a new shortcut in the Shortcuts app, and add the “Set Appearance” action. In the action, click “Turn”, and choose “Toggle”. Then click the details button in the sidebar, click “Add Keyboard Shortcut”, and press the keys.
 - **Control Center:** Click Control Center in the menu bar, click the arrow next to “Display”, and click “Dark Mode”.
-- **System Settings:** Open “[System Settings › Appearance](x-apple.systempreferences:com.apple.Appearance-Settings.extension)”, and choose “Light”, “Dark”, or “Auto”. “Auto” changes the appearance with your Night Shift schedule, like from sunset to sunrise.
+- **System Settings:** Open “[System Settings › Appearance](x-apple.systempreferences:com.apple.Appearance-Settings.extension)”, and choose “Light”, “Dark”, or “Auto”. “Auto” changes the appearance with your Night Shift schedule, like from sunset to sunrise. <source:https://support.apple.com/guide/mac-help/mchl52e1c2d2/mac>
 
-[Apple’s instructions.](https://support.apple.com/guide/mac-help/mchl52e1c2d2/mac) “Auto” is enough when you only want the dark appearance at night. The shortcut of the Shortcuts app is free. Supercharge is for when you already use it and do not want to make a shortcut.
+“Auto” is enough when you only want the dark appearance at night. The shortcut of the Shortcuts app is free. Supercharge is for when you already use it and do not want to make a shortcut.

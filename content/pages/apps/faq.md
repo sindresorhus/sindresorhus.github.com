@@ -309,7 +309,7 @@ The issue often occurs when an app requests Secure Input while in the background
 <!-- @faq.keywords picker gallery blank home lock -->
 <!-- @faq.general -->
 
-The widget system in iOS and macOS is quite buggy and can fail a lot. This is not a problem with the app and out of my control.
+If iOS or macOS can’t load a widget, it may disappear, show a blank placeholder, or stop updating. This can happen after an app or system update.
 
 Try this:
 - Open the app once, and then try to add the widget again.

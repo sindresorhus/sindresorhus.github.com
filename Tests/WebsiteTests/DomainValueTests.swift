@@ -467,6 +467,8 @@ struct DomainValueTests {
 		#expect(try await guide(title: "How to Put Text on the iPhone Lock Screen", topic: "lock-screen-and-home-screen").isAboutIPhoneOnly)
 		#expect(try await !guide(title: "How to Lock Your Mac from iPhone", topic: "iphone").isAboutIPhoneOnly)
 		#expect(try await !guide(title: "How to Blur a Photo", topic: "mac").isAboutIPhoneOnly)
+		let watchGuide = try await guide(title: "How to Translate on Apple Watch", topic: "iphone")
+		#expect(watchGuide.markdown.html.rawValue.contains(Icon.deviceWatch.render()))
 	}
 
 	@Test
@@ -886,6 +888,40 @@ struct DomainValueTests {
 		#expect([post].listSitemapEntry.lastModified == day)
 	}
 
+	/**
+	A commit can change a link or a tag in all the guides, so the date of a guide is the one in its frontmatter, also in the sitemap of a list of guides.
+	*/
+	@Test(arguments: [("", "2026-01-01"), ("updateDate: 2026-02-03", "2026-02-03")])
+	func `a guide is modified on its update date, not on the day of its last commit`(frontmatter: String, expected: String) throws {
+		var file = try MarkdownFile(contents: Guide.testMarkdown(frontmatter: frontmatter), url: URL(filePath: "/content/guides/test.md"))
+		file.lastCommitDate = try Date("2026-11-03T12:00:00Z", strategy: .iso8601)
+		let guide = try Guide(file: file.decoded(), project: .empty)
+
+		#expect(guide.lastModified.description == expected)
+		#expect([guide].listSitemapEntry.lastModified == guide.lastModified)
+	}
+
+	@Test(arguments: ["2025-12-31", "2026-01-01", "9999-01-01"])
+	func `the update date of a guide is after its publication and not in the future`(date: String) async throws {
+		let error = try await #require(throws: ContentErrors.self) {
+			try await Guide(markdown: Guide.testMarkdown(frontmatter: "updateDate: \(date)"))
+		}
+
+		#expect(error.errors.map(\.line) == [7])
+	}
+
+	@Test(arguments: [
+		("Force Quit an App on Mac", "Force Quit an App"),
+		("Maximize a Window on Mac Without Fullscreen", "Maximize a Window Without Fullscreen"),
+		("Show Seconds in the Mac Menu Bar Clock", "Show Seconds in the Menu Bar Clock"),
+		("Convert HEIC to JPG or PNG on Mac and iPhone", "Convert HEIC to JPG or PNG on Mac and iPhone"),
+		("Put a Sticky Note on the Mac Desktop and iPhone Home Screen", "Put a Sticky Note on the Mac Desktop and iPhone Home Screen"),
+	])
+	func `a guide leaves out the Mac on a page about the Mac, unless it is also for the iPhone`(task: String, expected: String) async throws {
+		let guide = try await Guide(markdown: Guide.testMarkdown().replacing("How to Test", with: "How to \(task)"))
+		#expect(guide.taskWithoutMac == expected)
+	}
+
 	@Test
 	func `app prose titles and optional back links use the same app`() async throws {
 		let app = try await App(title: "Sample App")
@@ -929,7 +965,7 @@ extension DomainValueTests {
 			"isDraft", "isUnlisted", "isArchived", "title", "subtitle", "description", "publicationDate", "platforms", "minimumOSVersion", "downloadedModelSize", "isPaid", "isMenuBarApp", "appStoreID", "setappID", "gumroad", "gitHubDownload", "testFlightURL", "repositoryURL", "releasesRepository", "downloadCount", "hasSentry", "hasNoNetworkAccess", "script", "categories", "relatedApps", "links", "overflowLinks", "redirectURL", "redirectFrom", "feedbackNames", "nonAppStoreVersion", "trial", "announcement", "sharedQuestions", "olderVersions", "pressQuotes", "appStoreStory", "privacyNote", "feedbackNote",
 		])
 		#expect(BlogPost.formattingKeys.map(\.stringValue) == ["isDraft", "isUnlisted", "title", "description", "publicationDate", "tags", "redirectURL", "redirectFrom"])
-		#expect(Guide.formattingKeys.map(\.stringValue) == ["isDraft", "title", "description", "publicationDate", "topic", "isForWindowsUsers", "isForNewMacOwners", "isAboutAnnoyance", "shortcut", "apps", "redirectFrom", "screenshot"])
+		#expect(Guide.formattingKeys.map(\.stringValue) == ["isDraft", "title", "description", "publicationDate", "updateDate", "topic", "isForWindowsUsers", "isForNewMacOwners", "isAboutAnnoyance", "shortcut", "command", "apps", "redirectFrom", "screenshot"])
 		#expect(MarkdownPage.formattingKeys.isEmpty)
 	}
 

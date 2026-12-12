@@ -1,5 +1,5 @@
 // My camera cartridge and the little printer on the 1999 page. The screen of the game console is a canvas of 160 × 144 pixels in 4 shades, and everything on it is drawn into a buffer of shades first, so it is always the 4 shades of the palette. The camera looks at drawn scenes, or at the webcam after the visitor asks for it, and makes photos of 128 × 112 pixels with ordered dithering. The album, the stickers, the song, and the best time are kept in the browser. The loop runs only while the window of the game console is on the screen and the tab is visible. Nothing makes a sound until the visitor turns on the sound or plays the song.
-import GeoCitiesElement, {randomItem, clamp, seededRandom} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, clamp, seededRandom, hasModifier, whiteNoise} from '/scripts/geocities-element.js';
 import {canvasPoint, pixelFont, pixelTextWidth} from '/scripts/geocities-canvas.js';
 
 // The screen of the game console, and the photo in the middle of it, like on the real camera.
@@ -1062,13 +1062,7 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 					this.context = sound.context;
 					this.output = new GainNode(this.context, {gain: 0.5});
 					this.output.connect(sound.output);
-					const buffer = this.context.createBuffer(1, this.context.sampleRate, this.context.sampleRate);
-					const samples = buffer.getChannelData(0);
-					for (let index = 0; index < samples.length; index++) {
-						samples[index] = (Math.random() * 2) - 1;
-					}
-
-					this.noise = buffer;
+					this.noise = whiteNoise(this.context);
 
 					// The square wave of the game console with a duty of 25%, the thin sound of its melodies.
 					const harmonics = 32;
@@ -3350,7 +3344,7 @@ class GeoCitiesHandheldCamera extends GeoCitiesElement {
 
 		this.on(screen, 'keydown', event => {
 			const name = keyButtons[event.key];
-			if (!name || event.metaKey || event.ctrlKey || event.altKey) {
+			if (!name || hasModifier(event)) {
 				return;
 			}
 

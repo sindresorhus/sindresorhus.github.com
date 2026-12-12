@@ -471,13 +471,7 @@ class GeoCitiesWindowsHearts extends GeoCitiesElement {
 
 	// The sounds, made with tones. The audio comes from the desktop, which plays it through the volume of the tray.
 	#tone(frequency, start, duration, {type = 'triangle', volume = 0.12, slide} = {}) {
-		const sound = this.#isSoundOn && !this.#isPaused ? this.sound() : undefined;
-
-		if (!sound) {
-			return;
-		}
-
-		playTone(sound, frequency, start, duration, {type, volume, slide});
+		playTone(this.#isSoundOn && !this.#isPaused ? this.sound() : undefined, frequency, start, duration, {type, volume, slide});
 	}
 
 	#sounds = {

@@ -27,7 +27,7 @@ Type an item and press return. It goes into the right store section automaticall
 
 The app is intentionally simple. No accounts, settings, ads, recipes, meal plans, or prices. Nothing to set up. It does one thing well: your shopping list.
 
-Available in English and Norwegian. Automatic categorization works in many other languages too, thanks to Apple Intelligence.
+Available in English, Norwegian, German, French, Spanish, Brazilian Portuguese, Swedish, Danish, Italian, and Dutch. Automatic categorization likely also works in other languages that [support Apple Intelligence](https://support.apple.com/en-is/121115#supportedlanguages).
 
 **Highlights**
 
@@ -54,6 +54,15 @@ Available in English and Norwegian. Automatic categorization works in many other
 <!-- @faq.keywords category categories -->
 
 Touch and hold the item, tap “Category”, and pick another one. The app remembers it for the next item with the same name. To let the app choose again, pick “Automatic”.
+
+### If I move an item to another section, does the app remember it? {#remember-category}
+<!-- @faq.keywords category override shared learn -->
+
+Yes. The next time you add an item with the same name, it goes in the section you picked. This also applies to the people you share the list with. Automatic sorting never changes a section you picked.
+
+The name must match. A quantity like “2 minced meat” is fine, but a section you picked for “Minced meat” is not used for “500 g minced meat”.
+
+To let the app sort the item again, pick “Automatic”.
 
 ### How does the app know which store section an item goes in? {#categorization}
 <!-- @faq.keywords category categories categorize aisle sorting -->
@@ -183,9 +192,13 @@ Yes. Touch and hold the item, tap “Edit”, and write it in “Notes”. Keep 
 
 No. To keep Bare simple, photos are not attached directly to items.
 
+Instead, add the photo to a shared note in Apple Notes, or save it in iCloud Drive in the Files app. Copy its sharing link and paste it into the item’s [notes](#notes). Tap the link in the list to open the photo or note.
+
+If you share the shopping list, make sure the other people also have access to the linked note or file.
+
 ### How can I add an item with Siri? {#siri}
 
-Say “Add to Bare” or “Add to Groceries in Bare”, and then the item. Without a list name, it adds to your first list. The app also has Shortcuts actions.
+Say “Add to Bare” or “Add to Groceries in Bare”, and then the item. Without a list name, it adds to your first list. The app also has Shortcuts actions. <guide:add-to-shopping-list-with-siri-iphone>
 
 ### Can I undo? {#undo}
 
@@ -215,13 +228,13 @@ Yes. On Mac, click an item to check it off, and right-click instead of touch and
 Touch and hold the suggestion above the keyboard and tap “Remove Suggestion”. You can only remove suggestions from your earlier items, not the built-in common groceries.
 
 ### Why are the suggestions in the wrong language? {#suggestion-language}
-<!-- @faq.keywords english norwegian -->
+<!-- @faq.keywords english norwegian german -->
 
-The built-in suggestions follow the app language. To change it, go to “Settings › Apps › Bare › Language” on iPhone and iPad, or add the app in “System Settings › General › Language & Region › Applications” on Mac. Suggestions from your earlier items always show, in any language.
+The built-in suggestions follow the app language. To change it, go to “Settings › Apps › Bare › Language” on iPhone and iPad, or add the app in “[System Settings › General › Language & Region › Applications](x-apple.systempreferences:com.apple.Localization-Settings.extension)” on Mac. Suggestions from your earlier items always show, in any language.
 
 ### Why do I get suggestions I never typed? {#common-suggestions}
 
-The app has a built-in list of common groceries, about 5,000 in English and 3,900 in Norwegian. You cannot remove them, but your own items are suggested first.
+The app has a built-in list of common groceries, about 5000 in English, 3900 in Norwegian, 3500 in German, 1100 in French, and 2600 in Spanish. You cannot remove them, but your own items are suggested first.
 
 ### Why does the screen not turn off? {#screen-on}
 <!-- @faq.keywords lock sleep battery -->
@@ -266,6 +279,11 @@ Yes, on iPad and Mac:
 - ++Shift+Command+N++: Make a new list
 - ++Command+1++ to ++Command+9++: Go to one of the first nine lists
 - ++Command+Z++: Undo
+
+### Can I open the app with a keyboard shortcut on Mac? {#global-shortcut}
+<!-- @faq.keywords global launch toggle -->
+
+Not in the app. A keyboard shortcut in an app works only while the app is running, so Bare would have to stay open all the time. Instead, add [Toggle Bare App](https://www.icloud.com/shortcuts/f7923557062a43c1966a1a89f6291ccb), which opens or quits the app, and give it a keyboard shortcut in the Shortcuts app. My [Supercharge](/supercharge) app can also toggle apps with a keyboard shortcut.
 
 ### How do I rename or delete a list? {#rename-delete-list}
 
@@ -344,17 +362,17 @@ No. One purchase works on iPhone, iPad, Mac, and Apple Watch.
 ### What can I not do on Apple Watch? {#watch-limitations}
 <!-- @faq.keywords missing -->
 
-Share lists, leave a shared list, rename lists, edit notes, and move items. Do these on your iPhone, iPad, or Mac.
+Share lists, leave a shared list, rename or reorder lists, edit notes, and move items. Do these on your iPhone, iPad, or Mac.
 
 ### Can I change the order of my lists? {#list-order}
 
-No. Lists are in the order you made them, so your first list is the oldest one.
+Yes, on iPhone, iPad, and Mac. Drag a list in the lists screen. The order syncs to your devices, but it is not shared, so the people you share with keep their own order. Siri and the widget use your first list by default.
 
 ### Can you localize the app into my language? {#localize}
 <!-- @faq.keywords translate translating translation localization -->
 
-The app is in English and Norwegian. I may add more languages, but no promises.
+I may add more languages, but no promises. I will only add support for languages that [support Apple Intelligence](https://support.apple.com/en-is/121115#supportedlanguages).
 
-### Can you add prices, photos, barcode scanning, recipes, or meal plans? {#feature-requests}
+### Can you add prices, barcode scanning, recipes, or meal plans? {#feature-requests}
 
 No. The app is intentionally simple, and these features would make it slower to use for most people.

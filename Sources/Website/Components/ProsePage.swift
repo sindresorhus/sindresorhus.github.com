@@ -32,7 +32,7 @@ struct ProsePage<Accessory: HTML>: HTML {
 	private let accessory: Accessory
 
 	/**
-	- Parameter photo: A round photo at the start of the text, like a portrait.
+	- Parameter photo: A round photo at the start of the text, like a portrait. With a title, it is level with the title from laptops, so it is not between the title and the text. Limitation: the title does not wrap around it, so a long title would go under it.
 	- Parameter backLink: The link above the title, also above the `#` title of a Markdown page, like back to an app.
 	- Parameter accessory: Shown next to the back link, like an RSS feed link.
 	*/
@@ -99,6 +99,7 @@ struct ProsePage<Accessory: HTML>: HTML {
 						.height(112)
 					)
 						.style(ProsePageStyles.photo)
+						.style(ProsePageStyles.photoNextToTitle, when: title != nil)
 				}
 
 				content
@@ -176,6 +177,7 @@ private enum ProsePageStyles: String, StyleSet {
 	case root
 	case header
 	case photo
+	case photoNextToTitle
 
 	var style: Style {
 		switch self {
@@ -207,6 +209,14 @@ private enum ProsePageStyles: String, StyleSet {
 					$0
 						.frame(width: .rootEm(4.5))
 						.margin(.leading, .rootEm(1))
+				}
+		case .photoNextToTitle:
+			// From laptops, the photo moves up next to the title, like the photo next to the `#` title of a Markdown page, so it is not between the title and the text. It has the text style of the title, so `lh` is the height of the line of the title. The space between the title and the prose is 0.5rem, as the about page, the only page with a title and a photo, pulls its numbers up into the space below the header (``AboutPage``). On narrower screens, the photo stays next to the first paragraph, as it would still be next to the first line of the paragraph and make that line short.
+			Style()
+				.from(.laptop) {
+					$0
+						.textStyle(.largeTitle)
+						.margin(.top, .length(LengthPercentage.pixels(4) - .lineHeight(1) - .rootEm(0.5)))
 				}
 		}
 	}

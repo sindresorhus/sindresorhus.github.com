@@ -41,8 +41,13 @@ export function closest(query, candidates, {key = candidate => candidate, maximu
 		const longerLength = Math.max(query.length, candidateKey.length, 1);
 
 		// The distance is at least the difference of the lengths, so a key with a very different length cannot be close, and the slow comparison is skipped, like for a long text that was pasted by mistake.
-		if (Math.abs(query.length - candidateKey.length) / longerLength > maximumRatio) {
+		const minimumRatio = Math.abs(query.length - candidateKey.length) / longerLength;
+		if (minimumRatio > maximumRatio || minimumRatio >= closestRatio) {
 			continue;
+		}
+
+		if (query === candidateKey && maximumRatio >= 0) {
+			return candidate;
 		}
 
 		const ratio = editDistance(query, candidateKey) / longerLength;
@@ -63,7 +68,7 @@ export const wordStarts = text => {
 	const starts = [];
 	let length = 0;
 
-	for (const word of text.split(/[\s_-]+/)) {
+	for (const word of text.replaceAll(/['’]/g, '').split(/[\s\p{P}]+/u)) {
 		const key = searchKey(word);
 
 		if (key) {

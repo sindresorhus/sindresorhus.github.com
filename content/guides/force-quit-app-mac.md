@@ -38,4 +38,6 @@ A middle-click without ++Option++ quits the app normally.
 1. Select the app in the Force Quit window, and click “Force Quit”. <source:https://support.apple.com/102586>
 }
 
+You can also hold ++Option++, right-click the app in the Dock, and choose “Force Quit”.
+
 Finder is always open, so for Finder the button is “Relaunch”.

@@ -1,13 +1,9 @@
-import Foundation
-import SiteKit
-import Subprocess
-import System
 import Testing
 
 struct BrowserInteractionRegressionTests {
 	@Test
 	func `feedback links submit one normalized product field`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -36,7 +32,7 @@ struct BrowserInteractionRegressionTests {
 
 	@Test
 	func `copy link fallback navigates to the section already in the address`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -91,7 +87,7 @@ struct BrowserInteractionRegressionTests {
 
 	@Test
 	func `reconnecting the npm list preserves its original package order and search link`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -169,7 +165,7 @@ struct BrowserInteractionRegressionTests {
 
 	@Test
 	func `attachment previews follow the attached files`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -178,6 +174,7 @@ struct BrowserInteractionRegressionTests {
 		const source = fs.readFileSync('Sources/Website/Components/Scripts/AttachmentPicker.js', 'utf8').replace(/^import .*\n/gm, '');
 
 		const makePicker = () => {
+			const scans = {picker: 0, chips: 0};
 			const sizeLimit = 10_000_000;
 			const input = new EventTarget();
 			input.files = [];
@@ -205,9 +202,13 @@ struct BrowserInteractionRegressionTests {
 			let Component;
 			vm.runInNewContext(source, {
 				HTMLElement: class extends EventTarget {getAttribute() {return String(sizeLimit);}},
+				AbortController,
 				Event,
 				customElements: {define: (_name, constructor) => {Component = constructor;}},
-				parts: element => element.parts,
+				parts: element => {
+					scans[element.parts.input ? 'picker' : 'chips']++;
+					return element.parts;
+				},
 				partList: (container, name) => container.children.map(chip => chip.parts[name]),
 				window,
 				URL: {
@@ -246,8 +247,67 @@ struct BrowserInteractionRegressionTests {
 			const element = new Component();
 			element.parts = {input, fileList, summary: {}};
 			element.connectedCallback();
-			return {sizeLimit, input, fileList, pick, requestedThumbnails, releasedThumbnails, warning, window};
+			return {element, scans, sizeLimit, input, fileList, pick, requestedThumbnails, releasedThumbnails, warning, window};
 		};
+
+		test('picking files only scans the new chips for controls', () => {
+			const {pick, fileList, scans} = makePicker();
+			for (let index = 0; index < 12; index++) {
+				pick({name: `image ${index}.jpg`, size: 1, type: 'image/jpeg'});
+			}
+
+			assert.equal(fileList.children.length, 12);
+			assert.equal(scans.picker, 1);
+			assert.equal(scans.chips, 12);
+		});
+
+		test('each oversized file uses only its own template and the first error follows removal', () => {
+			const {input, sizeLimit, fileList, pick, scans, warning} = makePicker();
+			for (const name of ['one', 'two', 'three']) {
+				pick({name, size: sizeLimit + 1, type: 'image/png'});
+			}
+
+			assert.equal(input.validationMessage, `“one”: ${warning}`);
+			fileList.children[0].parts.removeButton.dispatchEvent(new Event('click'));
+			assert.equal(input.validationMessage, `“two”: ${warning}`);
+			assert.equal(scans.chips, 3);
+		});
+
+		test('only connected pickers restore files on pageshow', () => {
+			const {input, window, element, fileList} = makePicker();
+			element.disconnectedCallback?.();
+			input.files = [{name: 'file', size: 1, type: 'text/plain'}];
+			window.dispatchEvent(new Event('pageshow'));
+			assert.equal(fileList.children.length, 0);
+			element.connectedCallback();
+			window.dispatchEvent(new Event('pageshow'));
+			assert.equal(fileList.children.length, 1);
+		});
+
+		test('only the current form can reset attachments after a move', () => {
+			const {input, element, fileList, pick} = makePicker();
+			const oldForm = input.form;
+			pick({name: 'log.txt', size: 1, type: 'text/plain'});
+			input.form = new EventTarget();
+			element.disconnectedCallback();
+			element.connectedCallback();
+			oldForm.dispatchEvent(new Event('reset'));
+			assert.equal(fileList.children.length, 1);
+			input.form.dispatchEvent(new Event('reset'));
+			assert.equal(fileList.children.length, 0);
+		});
+
+		test('a crash report with malformed optional fields still identifies its app', async () => {
+			const {readCrashReport} = vm.runInNewContext(source + '\n({readCrashReport})', {HTMLElement: class {}, customElements: {define() {}}});
+			const report = header => readCrashReport(new File([JSON.stringify(header), '\n{}'], 'app.IPS'));
+			assert.equal((await report({app_name: 'Dato', app_version: {}, os_version: 27}))?.details, 'Dato');
+			assert.equal((await report({app_name: 'Dato', app_version: '5.2', os_version: 'macOS 27.2 (26B118)'})).details, 'Dato 5.2 · macOS 27.2');
+			assert.equal((await report({app_name: 'Aiko'})).details, 'Aiko');
+			const padded = await report({app_name: ' Dato ', app_version: ' ', os_version: ' macOS 27 (26B118)'});
+			assert.equal(padded.name, 'Dato');
+			assert.equal(padded.details, 'Dato · macOS 27');
+			assert.equal(await report({app_name: '  '}), undefined);
+		});
 
 		test('a rejected image has a file icon and does not start loading a thumbnail', () => {
 			const {sizeLimit, input, fileList, pick, requestedThumbnails, warning} = makePicker();
@@ -312,7 +372,7 @@ struct BrowserInteractionRegressionTests {
 
 	@Test
 	func `not found suggestions open an exact normalized path before aliases`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -347,7 +407,7 @@ struct BrowserInteractionRegressionTests {
 
 	@Test
 	func `opening an npm package by its full name selects the exact package`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -368,7 +428,7 @@ struct BrowserInteractionRegressionTests {
 				customElements: {define: (_name, constructor) => {Component = constructor;}},
 				parts: element => element.parts,
 				partList: () => rows,
-				filterByWords, searchKey, URL, isComposingKey: () => false,
+				filterByWords, searchKey, URL, isSearchEnter: event => event.key === 'Enter',
 				history: {},
 				document: {createTreeWalker: () => ({nextNode: () => false})},
 				NodeFilter: {SHOW_TEXT: 4},
@@ -392,7 +452,7 @@ struct BrowserInteractionRegressionTests {
 
 	@Test
 	func `keyboard controls leave input method keys to the browser`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -401,7 +461,7 @@ struct BrowserInteractionRegressionTests {
 
 		globalThis.document = {};
 		globalThis.matchMedia = () => ({matches: false});
-		const {isComposingKey} = await import('./public/scripts/dom.js');
+		const {isComposingKey, isSearchEnter} = await import('./public/scripts/dom.js');
 		const control = () => ({
 			value: 'package',
 			listeners: [],
@@ -423,7 +483,7 @@ struct BrowserInteractionRegressionTests {
 				HTMLElement: class {getAttribute() {return '20';}},
 				customElements: {define: (_name, constructor) => {Component = constructor;}},
 				parts: element => element.parts,
-				isComposingKey,
+				isComposingKey, isSearchEnter,
 				isMac: true,
 				...context,
 			});
@@ -455,13 +515,13 @@ struct BrowserInteractionRegressionTests {
 			const calls = [];
 			const filter = control();
 			const row = {
-				textContent: 'Package', dataset: {appFilterText: 'Package'}, parentElement: {append() {}},
+				textContent: 'Package', dataset: {appFilterText: 'Package'}, parentElement: {children: [], append() {}},
 				querySelector: () => ({click() {calls.push('open');}}),
 			};
 			const source = fs.readFileSync('public/scripts/feedback.js', 'utf8');
 			const script = source.slice(source.indexOf('function setUpAppFilter()'), source.indexOf('// --- The message after a send ---'));
 			vm.runInNewContext(`${script}\nsetUpAppFilter();`, {
-				filterByWords, searchKey, wordStarts, isComposingKey, finePointer: {matches: false},
+				filterByWords, searchKey, wordStarts, isSearchEnter, finePointer: {matches: false},
 				document: {querySelector: selector => selector === '#app-filter' ? filter : row, querySelectorAll: () => [row]},
 			});
 			checkEnter(filter, calls);
@@ -478,7 +538,7 @@ struct BrowserInteractionRegressionTests {
 				URLSearchParams, location: new URL('https://example.com'),
 				document: {activeElement: field, addEventListener() {}},
 			});
-			element.parts = {button: control(), dialog, field, empty: {hidden: true}, results: {children: [], addEventListener() {}, querySelectorAll: () => [link]}};
+			element.parts = {button: control(), dialog, field, scroller: control(), empty: {hidden: true}, results: {children: [], addEventListener() {}, querySelectorAll: () => [link]}};
 			element.connectedCallback();
 			checkEnter(field, calls);
 			dialog.keydown({key: 'ArrowDown', isComposing: false, keyCode: 229});
@@ -489,25 +549,5 @@ struct BrowserInteractionRegressionTests {
 			assert.deepEqual([focusChanges.length, closes.length], [1, 1]);
 		});
 		"""#)
-	}
-
-	/**
-	Runs a Node harness against the original browser scripts. Local Swift-only runs can skip it when Node is absent.
-	*/
-	private static func runNode(_ harness: String) async throws {
-		do {
-			let result = try await Subprocess.run(
-				.name("node"),
-				arguments: Arguments(["--input-type=module"]),
-				workingDirectory: FilePath(Project.website.root.path(percentEncoded: false)),
-				input: .string(harness),
-				output: .string(limit: 100_000),
-				error: .string(limit: 100_000)
-			)
-			let diagnostics = [result.standardOutput, result.standardError].compactMap(\.self).joined(separator: "\n")
-			#expect(result.terminationStatus.isSuccess, "\(diagnostics)")
-		} catch let error as SubprocessError where error.code == .executableNotFound && ProcessInfo.processInfo.environment["CI"] == nil {
-			return
-		}
 	}
 }

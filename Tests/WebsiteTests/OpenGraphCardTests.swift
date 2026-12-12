@@ -38,6 +38,7 @@ struct OpenGraphCardTests {
 		.appScreenshot(icon: Project.website.publicFile(#path("/assets/sindre-sorhus.jpg")), screenshot: Project.website.publicFile(#path("/assets/sindre-sorhus.jpg"))),
 		.icons(Array(repeating: Project.website.publicFile(#path("/assets/sindre-sorhus.jpg")), count: 8)),
 		OpenGraphCardTests.calendarArtwork,
+		.keys(["⇧", "⌘", "5"]),
 	])
 	func `renders a 1200×630 JPEG with the bundled font`(artwork: OpenGraphCard.Artwork) throws {
 		let card = OpenGraphCard(

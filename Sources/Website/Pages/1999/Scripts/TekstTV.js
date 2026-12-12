@@ -1,5 +1,5 @@
 // NRK Tekst-TV on the 1999 page: pages of 40 letters by 22 lines, in the eight colors of teletext. A line is text with codes: `^` and a lowercase letter sets the color of the text, and an uppercase letter sets the background, like the control codes of real teletext. A line that starts with `#` is double height. A page has subpages, which turn by themselves, like the news, and a text for each language.
-import GeoCitiesElement, {randomInteger} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomInteger, hasModifier} from '/scripts/geocities-element.js';
 
 const width = 40;
 const colors = {
@@ -308,9 +308,7 @@ class GeoCitiesTekstTV extends GeoCitiesElement {
 		// The number keys of the keyboard work like the remote, while the focus is on the TV part.
 		this.on(this, 'keydown', event => {
 			if (
-				event.altKey
-				|| event.ctrlKey
-				|| event.metaKey
+				hasModifier(event)
 				|| !/^\d$/.test(event.key)
 				|| event.target.closest('input, textarea, select')
 			) {

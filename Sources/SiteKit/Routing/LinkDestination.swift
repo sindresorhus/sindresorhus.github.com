@@ -105,8 +105,7 @@ public enum LinkDestination: ValidatedValue, Hashable, Sendable, CustomStringCon
 		case "javascript":
 			throw ContentError(reason: "The link “\(string)” runs a script. Link to a page instead.")
 		case SystemSettingsPane.scheme:
-			// The pane ends at the anchor, like `?Privacy_Accessibility`, which is not checked.
-			let pane = String(string.dropFirst(scheme.count + 1).prefix { $0 != "?" })
+			let pane = SystemSettingsPane.identifier(in: string)
 
 			guard SystemSettingsPane(rawValue: pane) != nil else {
 				let suggestion = pane.closest(in: SystemSettingsPane.allCases.map(\.rawValue)).map { " Did you mean `\($0)`?" } ?? " Add it to `LinkDestination.SystemSettingsPane` when System Settings has it."
@@ -158,6 +157,13 @@ public enum LinkDestination: ValidatedValue, Hashable, Sendable, CustomStringCon
 		The scheme of the links to System Settings.
 		*/
 		public static let scheme = "x-apple.systempreferences"
+
+		/**
+		The pane ends at the anchor, like `?Clock`.
+		*/
+		fileprivate static func identifier(in link: String) -> String {
+			String(link.dropFirst(scheme.count + 1).prefix { $0 != "?" })
+		}
 
 		/**
 		The items of the path to the pane after “System Settings”, as the content writes them, like `["General", "Login Items & Extensions"]` for “System Settings › General › Login Items & Extensions”.
@@ -221,6 +227,20 @@ public enum LinkDestination: ValidatedValue, Hashable, Sendable, CustomStringCon
 		public var link: String {
 			"\(Self.scheme):\(rawValue)"
 		}
+	}
+
+	/**
+	The pane that this link opens, like `.controlCenter` for `x-apple.systempreferences:com.apple.ControlCenter-Settings.extension?Clock`, or `nil` for another link.
+	*/
+	public var systemSettingsPane: SystemSettingsPane? {
+		guard
+			case .url(let url) = self,
+			url.value.scheme?.lowercased() == SystemSettingsPane.scheme
+		else {
+			return nil
+		}
+
+		return SystemSettingsPane(rawValue: SystemSettingsPane.identifier(in: url.description))
 	}
 
 	/**

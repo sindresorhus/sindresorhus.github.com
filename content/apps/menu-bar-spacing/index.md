@@ -40,6 +40,47 @@ Fit more items in your MacBook’s menu bar by making the gap between them small
 
 With a single run, the app applies changes permanently, allowing you to fit more apps into the menu bar. Reverting the changes is just as simple, done within the app.
 
+<div>
+	<style>@scope {
+		:scope {
+			margin-block: 1.75em;
+			color: var(--primary-text);
+			font: 600 .9375rem / 1.5 system-ui;
+		}
+		div {
+			display: flex;
+			align-items: center;
+			gap: 16px;
+			margin-block: .5rem;
+			padding: .5rem 1rem;
+			border-radius: .75rem;
+			background: color-mix(in oklab, var(--accent) 15%, transparent);
+		}
+		div:first-of-type {
+			gap: 8px;
+		}
+		div:last-of-type {
+			gap: 26px;
+		}
+		span {
+			margin-inline-end: auto;
+		}
+		svg {
+			flex: none;
+			width: 16px;
+			height: 16px;
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 2;
+			stroke-linecap: round;
+			stroke-linejoin: round;
+		}
+	}</style>
+	<div><span>Smaller</span><svg aria-hidden="true"><use href="/assets/icons.svg#coffee"/></svg><svg aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg><svg aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg><svg aria-hidden="true"><use href="/assets/icons.svg#star"/></svg><svg aria-hidden="true"><use href="/assets/icons.svg#mail"/></svg></div>
+	<div><span>Default</span><svg aria-hidden="true"><use href="/assets/icons.svg#coffee"/></svg><svg aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg><svg aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg><svg aria-hidden="true"><use href="/assets/icons.svg#star"/></svg><svg aria-hidden="true"><use href="/assets/icons.svg#mail"/></svg></div>
+	<div><span>Larger</span><svg aria-hidden="true"><use href="/assets/icons.svg#coffee"/></svg><svg aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg><svg aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg><svg aria-hidden="true"><use href="/assets/icons.svg#star"/></svg><svg aria-hidden="true"><use href="/assets/icons.svg#mail"/></svg></div>
+</div>
+
 > [!WARNING]
 > This no longer works on macOS 27 as Apple rewrote the menu bar and did not include the required hidden settings to adjust spacing. There is nothing I can do about this, unfortunately.
 

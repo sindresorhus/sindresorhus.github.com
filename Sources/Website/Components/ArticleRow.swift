@@ -14,9 +14,9 @@ struct ArticleRow: HTML {
 		case post(BlogPost)
 
 		/**
-		A guide, with the icon of its first app, so the visitor sees what the guide is about before the click. Its title is smaller than the title of a post, as the guides are many and short.
+		A guide, with the icon of its first app, so the visitor sees what the guide is about before the click. Its title is smaller than the title of a post, as the guides are many and short. In a list whose title already says “Mac”, the title leaves out “Mac” (`omitsMac`, ``Guide/taskWithoutMac``).
 		*/
-		case guide(Guide.Resolved)
+		case guide(Guide.Resolved, omitsMac: Bool = false)
 	}
 
 	private let article: Article
@@ -46,7 +46,7 @@ struct ArticleRow: HTML {
 				}
 				.style(Styles.footer)
 			}
-		case .guide(let resolved):
+		case .guide(let resolved, let omitsMac):
 			let guide = resolved.guide
 
 			// The icon only shows the app of the title next to it, so screen readers skip it.
@@ -55,7 +55,7 @@ struct ArticleRow: HTML {
 					.style(Styles.icon)
 
 				// Without “How to”, as the title of the page already says that the items are guides.
-				row(title: guide.task, url: guide.url, description: guide.description, isExternal: false) {
+				row(title: omitsMac ? guide.taskWithoutMac : guide.task, url: guide.url, description: guide.description, isExternal: false) {
 					EmptyHTML()
 				}
 				.style(Styles.guide)
@@ -130,7 +130,7 @@ struct ArticleRow: HTML {
 				Style()
 					.after {
 						$0
-							.content("⤤", alternativeText: "")
+							.content("↗", alternativeText: "")
 							.display(.inlineBlock)
 							.margin(.leading, .em(0.25))
 							.opacity(0.6)

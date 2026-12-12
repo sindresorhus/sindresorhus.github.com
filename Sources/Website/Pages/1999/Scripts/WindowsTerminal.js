@@ -1,5 +1,6 @@
 // HyperTerminal on the desktop of the 1999 page: the Connection Description, a list of the BBSes of Bergen to dial, and Fjordnet BBS, with ANSI art, a log on, messages, files, who is online, a chat with the SysOp, and Legend of the Red Troll, a door game like Legend of the Red Dragon. The modem makes its sounds only after the visitor turns them on.
-import GeoCitiesElement, {cloneTemplate, randomItem, randomInteger} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {cloneTemplate, randomItem, randomInteger, hasModifier, whiteNoise} from '/scripts/geocities-element.js';
+import {hoursMinutesAndSeconds} from '/scripts/geocities-time.js';
 
 const formatNumber = number => number.toLocaleString('en-US');
 
@@ -292,7 +293,7 @@ const setUpTerminal = (terminal, {call: callButton, hangUp: hangUpButton, sound:
 	}
 
 	terminal.on(terminal, 'keydown', event => {
-		if ((event.target !== screen && event.target !== input) || event.ctrlKey || event.metaKey || event.altKey || mode.kind === 'off' || mode.kind === 'line') {
+		if ((event.target !== screen && event.target !== input) || hasModifier(event) || mode.kind === 'off' || mode.kind === 'line') {
 			return;
 		}
 
@@ -383,12 +384,7 @@ const setUpTerminal = (terminal, {call: callButton, hangUp: hangUpButton, sound:
 			return;
 		}
 
-		const buffer = audioContext.createBuffer(1, Math.ceil(audioContext.sampleRate * duration), audioContext.sampleRate);
-		const samples = buffer.getChannelData(0);
-
-		for (let index = 0; index < samples.length; index++) {
-			samples[index] = (Math.random() * 2) - 1;
-		}
+		const buffer = whiteNoise(audioContext, duration);
 
 		const time = audioContext.currentTime + start;
 		const source = audioContext.createBufferSource();
@@ -480,7 +476,7 @@ const setUpTerminal = (terminal, {call: callButton, hangUp: hangUpButton, sound:
 		}
 
 		const seconds = Math.floor((Date.now() - connectedAt) / 1000);
-		const time = `${Math.floor(seconds / 3600)}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+		const time = hoursMinutesAndSeconds(seconds);
 		statusBar.textContent = `Connected ${time} | ANSI | 14400 8-N-1 | SCROLL CAPS NUM Capture Print echo`;
 	};
 
@@ -857,7 +853,7 @@ Rest 30 minutes. Serve with brunost.
 			const share = bytes / file.size;
 			const filled = Math.floor(share * 16);
 			const remaining = Math.ceil((file.size - bytes) / 237);
-			const eta = `${Math.floor(remaining / 3600)}:${String(Math.floor(remaining / 60) % 60).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`;
+			const eta = hoursMinutesAndSeconds(remaining);
 			progress.textContent = `[${'█'.repeat(filled)}${'░'.repeat(16 - filled)}] ${(share * 100).toFixed(1)}%\n${formatNumber(bytes)} bytes, 237 CPS, ETA ${eta}`;
 			scrollToEnd();
 			return bytes === file.size;

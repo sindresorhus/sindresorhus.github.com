@@ -1,5 +1,5 @@
 // Sindre’s RollerCoaster Tycoon: Fløyen Park, a game like RollerCoaster Tycoon (Chris Sawyer, 1999) on the 1999 page: the visitor builds a steel roller coaster piece by piece in a side view, tests it with real physics, gets the Excitement, Intensity, and Nausea ratings of the ride, and opens it to little pixel guests, who queue, pay, ride, scream, think, and sometimes throw up. The park is kept in the browser. The canvas runs only while it is on screen and the tab is visible. Nothing makes a sound until the visitor turns on the sound. For visitors who prefer reduced motion, the park moves one second for each press of the Step button.
-import GeoCitiesElement, {randomItem, randomBetween, clamp} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, randomBetween, clamp, setText, hasModifier, whiteNoise} from '/scripts/geocities-element.js';
 import {canvasPoint} from '/scripts/geocities-canvas.js';
 
 // The track: a list of samples a quarter of a meter apart, made by a turtle that walks along the pieces and turns its pitch, heading, and roll. The world is in meters, with x to the right, y up, and z toward the visitor.
@@ -854,11 +854,7 @@ class GeoCitiesCoaster extends GeoCitiesElement {
 			this.output = sound.output;
 			this.context.resume();
 			if (!this.noise) {
-				this.noise = new AudioBuffer({length: this.context.sampleRate, sampleRate: this.context.sampleRate});
-				const data = this.noise.getChannelData(0);
-				for (let index = 0; index < data.length; index++) {
-					data[index] = (Math.random() * 2) - 1;
-				}
+				this.noise = whiteNoise(this.context);
 
 				const source = new AudioBufferSourceNode(this.context, {buffer: this.noise, loop: true});
 				const filter = new BiquadFilterNode(this.context, {type: 'lowpass', frequency: 260});
@@ -1219,7 +1215,7 @@ class GeoCitiesCoaster extends GeoCitiesElement {
 		});
 
 		this.on(canvas, 'keydown', event => {
-			if (event.ctrlKey || event.altKey || event.metaKey) {
+			if (hasModifier(event)) {
 				return;
 			}
 
@@ -2911,9 +2907,7 @@ class GeoCitiesCoaster extends GeoCitiesElement {
 		const month = months[this.#park.month % 12];
 		const year = 1999 + Math.floor(this.#park.month / 12);
 		const text = `MONEY  ${kroner(this.#park.money)}\nGUESTS ${this.#guests.length} in the park\nRIDERS ${this.#park.riders} so far\nDATE   ${month} ${year}${this.#isRaining ? ', raining' : ''}`;
-		if (this.parts.money.textContent !== text) {
-			this.parts.money.textContent = text;
-		}
+		setText(this.parts.money, text);
 
 		this.parts.price.textContent = kroner(this.#park.price);
 		this.parts.handyman.textContent = this.#park.handymen > 0 ? `🧹 Hire a handyman (500 kr), ${this.#park.handymen} hired` : '🧹 Hire a handyman (500 kr)';

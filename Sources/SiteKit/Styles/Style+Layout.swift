@@ -182,6 +182,13 @@ extension Style {
 	}
 
 	/**
+	The size of the element in its stack before it grows or shrinks (`flex-basis` in CSS). In a stack that wraps, the element goes to a line of its own only when its line has less space than this, so a long text can wrap next to a button, not below it.
+	*/
+	public func flexBasis(_ size: LengthPercentage) -> Self {
+		declaration(.flexBasis, size)
+	}
+
+	/**
 	Where the element goes among the items of its stack or grid, like `order: 1` to show it after the items with the default order of `0`. It changes only where the item shows, not the order of the Tab key or of a screen reader.
 	*/
 	public func order(_ order: Int) -> Self {

@@ -27,6 +27,6 @@ Supercharge also has a “Set Function Keys Enabled” action for the Shortcuts 
 ## Without an app
 
 - **One key:** Hold ++Fn++ or the Globe key, and press the function key.
-- **All keys:** Open “[System Settings › Keyboard](x-apple.systempreferences:com.apple.Keyboard-Settings.extension)”, click “Keyboard Shortcuts…”, click “Function Keys” in the sidebar, and turn on “Use F1, F2, etc. keys as standard function keys”.
+- **All keys:** Open “[System Settings › Keyboard](x-apple.systempreferences:com.apple.Keyboard-Settings.extension)”, click “Keyboard Shortcuts…”, click “Function Keys” in the sidebar, and turn on “Use F1, F2, etc. keys as standard function keys”. <source:https://support.apple.com/guide/mac-help/mchlp2596/mac>
 
-[Apple’s instructions.](https://support.apple.com/guide/mac-help/mchlp2596/mac) If you always want the keys the same way, the setting is enough. Supercharge is for when you switch often, as the setting is some clicks deep.
+If you always want the keys the same way, the setting is enough. Supercharge is for when you switch often, as the setting is some clicks deep.

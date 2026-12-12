@@ -1,5 +1,6 @@
 // Kai’s Power Goo on the desktop of the 1999 page: a face that the brush warps like liquid, with the tools of Power Goo, the Goo Movie, Undo, and Save as PNG. The faces are drawn here, on a canvas of 256 × 256.
 import GeoCitiesElement, {clamp} from '/scripts/geocities-element.js';
+import {linearGradient, fillEllipse} from '/scripts/geocities-canvas.js';
 
 const size = 256;
 
@@ -39,25 +40,8 @@ const toolMessages = {
 const arrowMoves = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
 
 // The faces, drawn with gradients and shapes on a canvas, so no photo is needed.
-const ellipse = (drawing, x, y, radiusX, radiusY, fill, rotation = 0) => {
-	drawing.beginPath();
-	drawing.ellipse(x, y, radiusX, radiusY, rotation, 0, Math.PI * 2);
-	drawing.fillStyle = fill;
-	drawing.fill();
-};
-
 const radial = (drawing, x, y, radius, stops) => {
 	const gradient = drawing.createRadialGradient(x - (radius * 0.3), y - (radius * 0.35), radius * 0.1, x, y, radius);
-
-	for (const [offset, color] of stops) {
-		gradient.addColorStop(offset, color);
-	}
-
-	return gradient;
-};
-
-const linear = (drawing, x1, y1, x2, y2, stops) => {
-	const gradient = drawing.createLinearGradient(x1, y1, x2, y2);
 
 	for (const [offset, color] of stops) {
 		gradient.addColorStop(offset, color);
@@ -69,7 +53,7 @@ const linear = (drawing, x1, y1, x2, y2, stops) => {
 const faces = {
 	// My school photo of 1999, with the laser background that every school photo had.
 	sindre(drawing) {
-		drawing.fillStyle = linear(drawing, 0, 0, size, size, [[0, '#1b0b4a'], [0.5, '#3a1d8a'], [1, '#0b3d7a']]);
+		drawing.fillStyle = linearGradient(drawing, 0, 0, size, size, [[0, '#1b0b4a'], [0.5, '#3a1d8a'], [1, '#0b3d7a']]);
 		drawing.fillRect(0, 0, size, size);
 		drawing.save();
 		drawing.globalCompositeOperation = 'lighter';
@@ -89,7 +73,7 @@ const faces = {
 
 		drawing.restore();
 		// The sweater, with the band of a Norwegian pattern.
-		ellipse(drawing, 128, 280, 120, 90, '#b8232a');
+		fillEllipse(drawing, '#b8232a', 128, 280, 120, 90);
 		drawing.fillStyle = '#f5f1e6';
 		drawing.fillRect(20, 206, 216, 14);
 
@@ -106,11 +90,11 @@ const faces = {
 		drawing.fillStyle = '#e8b48c';
 		drawing.fillRect(108, 168, 40, 40);
 		// The ears and the head.
-		ellipse(drawing, 66, 120, 12, 18, '#e9b38a');
-		ellipse(drawing, 190, 120, 12, 18, '#e9b38a');
-		ellipse(drawing, 128, 116, 62, 74, radial(drawing, 128, 116, 80, [[0, '#ffdcbc'], [1, '#e2a47c']]));
+		fillEllipse(drawing, '#e9b38a', 66, 120, 12, 18);
+		fillEllipse(drawing, '#e9b38a', 190, 120, 12, 18);
+		fillEllipse(drawing, radial(drawing, 128, 116, 80, [[0, '#ffdcbc'], [1, '#e2a47c']]), 128, 116, 62, 74);
 		// The bowl cut, straight across the forehead.
-		drawing.fillStyle = linear(drawing, 0, 30, 0, 100, [[0, '#f7d46b'], [1, '#d9a93c']]);
+		drawing.fillStyle = linearGradient(drawing, 0, 30, 0, 100, [[0, '#f7d46b'], [1, '#d9a93c']]);
 		drawing.beginPath();
 		drawing.ellipse(128, 100, 70, 66, 0, Math.PI, Math.PI * 2);
 		drawing.lineTo(198, 112);
@@ -132,19 +116,19 @@ const faces = {
 		}
 
 		// The cheeks and the freckles.
-		ellipse(drawing, 88, 146, 14, 9, 'rgba(255, 120, 120, 0.35)');
-		ellipse(drawing, 168, 146, 14, 9, 'rgba(255, 120, 120, 0.35)');
+		fillEllipse(drawing, 'rgba(255, 120, 120, 0.35)', 88, 146, 14, 9);
+		fillEllipse(drawing, 'rgba(255, 120, 120, 0.35)', 168, 146, 14, 9);
 
 		for (const [x, y] of [[84, 140], [92, 144], [80, 147], [164, 140], [172, 145], [160, 147], [124, 132], [134, 134]]) {
-			ellipse(drawing, x, y, 1.5, 1.5, '#b8744c');
+			fillEllipse(drawing, '#b8744c', x, y, 1.5, 1.5);
 		}
 
 		// The eyes behind big glasses.
 		for (const x of [100, 156]) {
-			ellipse(drawing, x, 118, 11, 8, '#ffffff');
-			ellipse(drawing, x + 1, 119, 6, 6, '#3c7fd0');
-			ellipse(drawing, x + 1, 119, 3, 3, '#101010');
-			ellipse(drawing, x - 1, 117, 1.5, 1.5, '#ffffff');
+			fillEllipse(drawing, '#ffffff', x, 118, 11, 8);
+			fillEllipse(drawing, '#3c7fd0', x + 1, 119, 6, 6);
+			fillEllipse(drawing, '#101010', x + 1, 119, 3, 3);
+			fillEllipse(drawing, '#ffffff', x - 1, 117, 1.5, 1.5);
 			drawing.fillStyle = '#8a5a2a';
 			drawing.fillRect(x - 14, 96, 28, 4);
 		}
@@ -218,7 +202,7 @@ const faces = {
 			drawing.fillRect(x + 14, 0, 4, size);
 		}
 
-		ellipse(drawing, 128, 290, 130, 100, '#4a6fa8');
+		fillEllipse(drawing, '#4a6fa8', 128, 290, 130, 100);
 		drawing.fillStyle = '#ffffff';
 		drawing.beginPath();
 		drawing.moveTo(96, 196);
@@ -235,20 +219,20 @@ const faces = {
 		drawing.fillStyle = '#e0a47c';
 		drawing.fillRect(106, 168, 44, 34);
 		// The hair at the back, long, like a mullet.
-		ellipse(drawing, 128, 130, 76, 70, '#6a4424');
-		ellipse(drawing, 66, 122, 12, 18, '#e0a47c');
-		ellipse(drawing, 190, 122, 12, 18, '#e0a47c');
-		ellipse(drawing, 128, 116, 60, 74, radial(drawing, 128, 116, 80, [[0, '#f8cfa8'], [1, '#d4946a']]));
+		fillEllipse(drawing, '#6a4424', 128, 130, 76, 70);
+		fillEllipse(drawing, '#e0a47c', 66, 122, 12, 18);
+		fillEllipse(drawing, '#e0a47c', 190, 122, 12, 18);
+		fillEllipse(drawing, radial(drawing, 128, 116, 80, [[0, '#f8cfa8'], [1, '#d4946a']]), 128, 116, 60, 74);
 		// The shiny top of the head, and the hair that is left on the sides.
-		ellipse(drawing, 112, 64, 18, 8, 'rgba(255, 255, 255, 0.45)', -0.3);
-		ellipse(drawing, 72, 96, 10, 24, '#6a4424');
-		ellipse(drawing, 184, 96, 10, 24, '#6a4424');
+		fillEllipse(drawing, 'rgba(255, 255, 255, 0.45)', 112, 64, 18, 8, -0.3);
+		fillEllipse(drawing, '#6a4424', 72, 96, 10, 24);
+		fillEllipse(drawing, '#6a4424', 184, 96, 10, 24);
 		drawing.fillStyle = '#5a3a1c';
 		drawing.fillRect(84, 92, 30, 6);
 		drawing.fillRect(142, 92, 30, 6);
 		// The glasses of a pilot, gold, with brown glass.
 		for (const x of [100, 156]) {
-			ellipse(drawing, x, 116, 6, 5, '#2a1a10');
+			fillEllipse(drawing, '#2a1a10', x, 116, 6, 5);
 			drawing.beginPath();
 			drawing.moveTo(x - 24, 104);
 			drawing.quadraticCurveTo(x, 98, x + 24, 104);
@@ -290,9 +274,9 @@ const faces = {
 	},
 	// Pus, the cat of the neighbors, who sits for nobody.
 	cat(drawing) {
-		drawing.fillStyle = linear(drawing, 0, 0, 0, size, [[0, '#bfe3ff'], [1, '#7fb8e8']]);
+		drawing.fillStyle = linearGradient(drawing, 0, 0, 0, size, [[0, '#bfe3ff'], [1, '#7fb8e8']]);
 		drawing.fillRect(0, 0, size, size);
-		ellipse(drawing, 128, 270, 110, 80, '#e8892c');
+		fillEllipse(drawing, '#e8892c', 128, 270, 110, 80);
 
 		for (const side of [-1, 1]) {
 			drawing.fillStyle = '#e8892c';
@@ -309,19 +293,19 @@ const faces = {
 			drawing.fill();
 		}
 
-		ellipse(drawing, 128, 130, 92, 80, radial(drawing, 128, 130, 100, [[0, '#ffb45c'], [1, '#d8741c']]));
+		fillEllipse(drawing, radial(drawing, 128, 130, 100, [[0, '#ffb45c'], [1, '#d8741c']]), 128, 130, 92, 80);
 
 		for (const [x, y, angle] of [[128, 62, 0], [110, 66, -0.2], [146, 66, 0.2], [52, 130, 1.4], [204, 130, -1.4]]) {
-			ellipse(drawing, x, y, 4, 16, '#b85a14', angle);
+			fillEllipse(drawing, '#b85a14', x, y, 4, 16, angle);
 		}
 
-		ellipse(drawing, 108, 170, 26, 20, '#fff4e6');
-		ellipse(drawing, 148, 170, 26, 20, '#fff4e6');
+		fillEllipse(drawing, '#fff4e6', 108, 170, 26, 20);
+		fillEllipse(drawing, '#fff4e6', 148, 170, 26, 20);
 
 		for (const x of [92, 164]) {
-			ellipse(drawing, x, 124, 20, 17, '#9fd84a');
-			ellipse(drawing, x, 124, 4, 15, '#101010');
-			ellipse(drawing, x - 6, 118, 3.5, 3.5, '#ffffff');
+			fillEllipse(drawing, '#9fd84a', x, 124, 20, 17);
+			fillEllipse(drawing, '#101010', x, 124, 4, 15);
+			fillEllipse(drawing, '#ffffff', x - 6, 118, 3.5, 3.5);
 		}
 
 		drawing.fillStyle = '#f07a96';
@@ -352,7 +336,7 @@ const faces = {
 	},
 	// The Mona Lisa, as I copied it in Paint from a book: the smile, the folded hands, and the hills behind her.
 	mona(drawing) {
-		drawing.fillStyle = linear(drawing, 0, 0, 0, size, [[0, '#c9c48a'], [0.4, '#8fa078'], [1, '#3a4a30']]);
+		drawing.fillStyle = linearGradient(drawing, 0, 0, 0, size, [[0, '#c9c48a'], [0.4, '#8fa078'], [1, '#3a4a30']]);
 		drawing.fillRect(0, 0, size, size);
 		drawing.fillStyle = '#5a5a38';
 		drawing.beginPath();
@@ -376,21 +360,21 @@ const faces = {
 		drawing.quadraticCurveTo(220, 140, 236, 118);
 		drawing.stroke();
 		// The dress and the hands.
-		ellipse(drawing, 128, 270, 112, 96, '#2e2a18');
-		ellipse(drawing, 128, 214, 40, 22, radial(drawing, 128, 214, 44, [[0, '#e8c890'], [1, '#b88a50']]));
-		ellipse(drawing, 110, 250, 30, 14, '#d8b070', -0.2);
-		ellipse(drawing, 148, 246, 30, 13, '#e2bc7c', 0.15);
+		fillEllipse(drawing, '#2e2a18', 128, 270, 112, 96);
+		fillEllipse(drawing, radial(drawing, 128, 214, 44, [[0, '#e8c890'], [1, '#b88a50']]), 128, 214, 40, 22);
+		fillEllipse(drawing, '#d8b070', 110, 250, 30, 14, -0.2);
+		fillEllipse(drawing, '#e2bc7c', 148, 246, 30, 13, 0.15);
 		// The long dark hair, and the face.
-		ellipse(drawing, 128, 112, 64, 84, '#2a1c10');
-		ellipse(drawing, 128, 108, 46, 60, radial(drawing, 128, 108, 64, [[0, '#f2d49a'], [1, '#c09050']]));
+		fillEllipse(drawing, '#2a1c10', 128, 112, 64, 84);
+		fillEllipse(drawing, radial(drawing, 128, 108, 64, [[0, '#f2d49a'], [1, '#c09050']]), 128, 108, 46, 60);
 		drawing.fillStyle = 'rgba(30, 20, 10, 0.35)';
 		drawing.beginPath();
 		drawing.ellipse(128, 56, 50, 16, 0, Math.PI, Math.PI * 2);
 		drawing.fill();
 
 		for (const x of [110, 146]) {
-			ellipse(drawing, x, 104, 9, 4, '#f6e8c8');
-			ellipse(drawing, x + 1, 104, 4, 4, '#3a2410');
+			fillEllipse(drawing, '#f6e8c8', x, 104, 9, 4);
+			fillEllipse(drawing, '#3a2410', x + 1, 104, 4, 4);
 			drawing.strokeStyle = 'rgba(80, 50, 20, 0.6)';
 			drawing.lineWidth = 2;
 			drawing.beginPath();

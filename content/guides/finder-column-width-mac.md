@@ -17,11 +17,11 @@ apps: [
 
 @Steps {
 1. Open the settings of [Supercharge](/supercharge), and click “Tweaks”.
-1. In the “Finder” section, find “Manually adjust column widths to filenames in “Columns” view”, and choose one of the shortcuts, like ++Control+A++.
+1. In the “Finder” section, find “Manually adjust column widths to filenames in ‘Columns’ view”, and choose one of the shortcuts, like ++Control+A++.
 1. In a Finder window in column view, press the shortcut. All the columns get the width of their longest name.
 }
 
-If the menu of the shortcuts is dimmed, the automatic way is on: turn off “Auto‑adjust column widths to filenames in “Columns” view” in Supercharge, or “Resize columns to fit filenames” in Finder.
+If the menu of the shortcuts is dimmed, the automatic way is on: turn off “Auto‑adjust column widths to filenames in ‘Columns’ view” in Supercharge, or “Resize columns to fit filenames” in Finder.
 
 This is for when you like to set the widths yourself, and fit them only now and then. For the automatic way, use the setting of Finder below. Supercharge has the automatic way too, in the same section.
 

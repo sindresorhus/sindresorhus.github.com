@@ -1,6 +1,6 @@
 // Order Now! on the 1999 page: the ads on the back pages of my comic books, the coupons that the visitor cuts out with scissors, the piggy bank that pays, Mamma who says no, the 6 to 8 weeks of waiting for the mailman, the packages with bubble wrap, and the things that came, to play with. The orders are kept in the browser. The kitchen table, the mailbox, and my stuff each run only while their canvas is on the screen and the tab is visible, and for visitors who prefer reduced motion, nothing moves by itself.
-import GeoCitiesElement, {cloneTemplate, randomItem, randomInteger, randomBetween, clamp} from '/scripts/geocities-element.js';
-import {canvasPoint} from '/scripts/geocities-canvas.js';
+import GeoCitiesElement, {cloneTemplate, randomItem, randomInteger, randomBetween, clamp, whiteNoise} from '/scripts/geocities-element.js';
+import {canvasPoint, wrapText} from '/scripts/geocities-canvas.js';
 
 // What each ad sells, what really comes in the mail, and what Mamma and Pappa say about it.
 const catalog = {
@@ -81,22 +81,7 @@ const drawText = (context, text, x, y, {font = `16px ${comicSans}`, color = ink,
 // Draws text in lines that fit a width, and returns the y after the last line.
 const drawWrapped = (context, text, x, y, maxWidth, lineHeight, options = {}) => {
 	context.font = options.font ?? `16px ${comicSans}`;
-	const lines = [];
-	let line = '';
-	for (const word of text.split(' ')) {
-		const candidate = line ? `${line} ${word}` : word;
-		if (line && context.measureText(candidate).width > maxWidth) {
-			lines.push(line);
-			line = word;
-		} else {
-			line = candidate;
-		}
-	}
-
-	if (line) {
-		lines.push(line);
-	}
-
+	const lines = wrapText(context, text, maxWidth);
 	for (const [index, text] of lines.entries()) {
 		drawText(context, text, x, y + (index * lineHeight), options);
 	}
@@ -330,20 +315,7 @@ const mixColor = (from, to, amount) => {
 // A speech bubble with words in it, pointing down to the one who talks.
 const drawBubble = (context, text, x, y, {width = 200, tailX = x, tailY = y + 60, size = 14} = {}) => {
 	context.font = `bold ${size}px ${comicSans}`;
-	const words = text.split(' ');
-	const lines = [];
-	let line = '';
-	for (const word of words) {
-		const candidate = line ? `${line} ${word}` : word;
-		if (line && context.measureText(candidate).width > width - 20) {
-			lines.push(line);
-			line = word;
-		} else {
-			line = candidate;
-		}
-	}
-
-	lines.push(line);
+	const lines = wrapText(context, text, width - 20);
 	const lineHeight = size + 3;
 	const height = (lines.length * lineHeight) + 14;
 	const left = clamp(x - (width / 2), 4, context.canvas.width - width - 4);
@@ -1311,13 +1283,7 @@ class GeoCitiesMailOrder extends GeoCitiesElement {
 				return;
 			}
 
-			if (!this.noiseBuffer) {
-				this.noiseBuffer = new AudioBuffer({length: this.context.sampleRate, sampleRate: this.context.sampleRate});
-				const data = this.noiseBuffer.getChannelData(0);
-				for (let index = 0; index < data.length; index++) {
-					data[index] = (Math.random() * 2) - 1;
-				}
-			}
+			this.noiseBuffer ??= whiteNoise(this.context);
 
 			const start = this.context.currentTime + when;
 			const source = new AudioBufferSourceNode(this.context, {buffer: this.noiseBuffer, loop: true});

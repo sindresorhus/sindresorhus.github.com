@@ -67,7 +67,7 @@ extension LabeledLink {
 	static let faq = Self("FAQ", destination: .path(.faq), description: "Frequently asked questions about my apps")
 	static let guides = Self("Guides", destination: .path(.guides), description: "Short how-to guides for tasks on the Mac and iPhone")
 	static let feedback = Self("Feedback & Support", destination: .path(.feedback), description: "Ask a question or report a problem with an app")
-	static let appTimeline = Self("Timeline", destination: .path(.appTimeline), description: "Every app by the year it came out")
+	static let appTimeline = Self("App Timeline", destination: .path(.appTimeline), description: "Every app by the year it came out")
 	static let wallOfLove = Self("Wall of Love", destination: .path(.reviews), description: "What the press and users say")
 	static let tinyApps = Self("Tiny Apps", destination: .path(.tinyApps), description: "Smaller utilities")
 	static let olderVersions = Self("Older Versions", destination: .path(.olderVersions), description: "Apps for older macOS versions")

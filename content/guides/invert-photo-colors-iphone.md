@@ -31,7 +31,7 @@ Classic Invert shows the colors of the whole screen inverted:
 @Steps {
 1. Go to “Settings › Accessibility › Display & Text Size”.
 1. Turn on “Classic Invert”.
-1. Open the photo in the Photos app.
+1. Open the photo in the Photos app. <source:https://support.apple.com/guide/iphone/iph3e2e1fb0/ios>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/iphone/iph3e2e1fb0/ios) This is enough to look at a negative, but it does not change the photo. Use Actions when you want to keep or share the inverted photo.
+This is enough to look at a negative, but it does not change the photo. Use Actions when you want to keep or share the inverted photo.

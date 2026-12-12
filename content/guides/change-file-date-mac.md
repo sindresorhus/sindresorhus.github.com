@@ -27,7 +27,7 @@ apps: [
 
 “Modify Original” only works when you choose the file directly in the action, not when the file comes from another action. For a file in iCloud Drive, the modification date may not stay, as iCloud changes it when it syncs.
 
-For a photo or a video, the date that the Photos app shows is the capture date inside the file, not the file date. Use the “Set Image/Video Capture Date” action of Actions for it.
+For a photo or a video, the date that the Photos app shows is the capture date inside the file, not the file date. Use the “Set Image/Video Capture Date” action of Actions for it. <guide:change-date-of-multiple-photos-iphone>
 
 ## Without an app
 

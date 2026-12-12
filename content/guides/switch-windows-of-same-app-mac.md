@@ -27,7 +27,7 @@ It only goes through the windows in the current space, and it does not work with
 ## Without an app
 
 - **Next window:** Hold ++Command++, and press `` ` ``. <source:https://support.apple.com/102650>
-- **See all the windows:** Press ++Control+▼++, and click a window.
+- **See all the windows:** Press ++Control+▼++, and click a window. <guide:show-all-windows-of-app-mac>
 - **Choose by name:** Open the “Window” menu of the app. Its open windows are at the bottom.
 
 If the shortcut does not work, or your keyboard has the key in another place, set your own: open “[System Settings › Keyboard](x-apple.systempreferences:com.apple.Keyboard-Settings.extension)”, click “Keyboard Shortcuts…”, click “Keyboard”, and double-click the shortcut of “Move focus to next window”.

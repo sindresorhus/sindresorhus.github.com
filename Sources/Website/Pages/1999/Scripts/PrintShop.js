@@ -1,5 +1,5 @@
 // The Print Shop on the 1999 page: the blocky menus of the program on the screen of the school computer, where the visitor makes a greeting card, a sign, letterhead, or a banner from a border, a graphic, a layout, a font, and the words, and the dot matrix printer next to it, which prints the design line by line, with a fading ribbon, a box of paper that runs out, paper jams, and the paper that the visitor tears off, peels the strips off, folds into a card, or hangs over the page. The printer is drawn on a canvas, which runs only while it is on the screen and the tab is visible. With reduced motion, the printout appears a page at a time, without the moving head. Nothing makes a sound until the visitor turns on the sound. The design, the ribbon, the paper, and the hanging banner are kept in the browser.
-import GeoCitiesElement, {randomItem, clamp, hash} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, clamp, hash, whiteNoise} from '/scripts/geocities-element.js';
 import {canvasPoint} from '/scripts/geocities-canvas.js';
 
 // The fonts: one blocky font of 5 × 7, which the styles of The Print Shop draw in different ways. Each letter is seven rows of five bits.
@@ -714,17 +714,6 @@ const envelope = (gain, start, duration, volume, attack = 0.005) => {
 	gain.gain.linearRampToValueAtTime(0, start + duration);
 };
 
-// A second of white noise, for the hiss of the needles, the paper, and the motor.
-const makeNoise = context => {
-	const noise = new AudioBuffer({length: context.sampleRate, sampleRate: context.sampleRate});
-	const data = noise.getChannelData(0);
-	for (let index = 0; index < data.length; index++) {
-		data[index] = (Math.random() * 2) - 1;
-	}
-
-	return noise;
-};
-
 class GeoCitiesPrintShop extends GeoCitiesElement {
 	#design;
 	#steps;
@@ -1349,7 +1338,8 @@ class GeoCitiesPrintShop extends GeoCitiesElement {
 		}
 
 		const {context, output} = audio;
-		this.#noise ??= makeNoise(context);
+		// A second of white noise, for the hiss of the needles, the paper, and the motor.
+		this.#noise ??= whiteNoise(context);
 		const start = context.currentTime + when;
 		const source = new AudioBufferSourceNode(context, {buffer: this.#noise, loop: true});
 		const filter = new BiquadFilterNode(context, {type, frequency, Q: q});

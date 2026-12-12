@@ -1,7 +1,7 @@
 // The 1999 page: a rainbow trail of sparkles and a word behind the mouse pointer, Zap the Aliens, a game where the visitor zaps the aliens that appear in the holes in the last 30 seconds of 1999, and the toys of a home page: the splash with the sound of a modem, the MIDI jukebox, the pop-up, the Y2K countdown, Glitter the virtual unicorn, the butler, the fun facts, the poll, the visitor counter, the guestbook, the banner ad, the quiz show, the computer report, the Matrix, the downloads, the Display Properties with the wallpaper, the screen savers, the mouse trails, the snow, and the scrolling title, the Konami code, the win of Solitaire, the blue screen of the skull, Snake on a mobile phone, the midnight party of the year 2000, and my computer, a desktop of Windows 98 with Unicorn Paint, Y2K Bugsweeper, a secret diary, Solitaire, a defragmenter, and the Recycle Bin. What the visitor does is kept in the browser.
 // The storage can be missing or full, like in a private window, so each toy also works without it.
 // Saving can fail the same way, and then the toy only forgets what the visitor did when the page closes.
-import {load, save, cloneTemplate, randomItem, clamp, plural, shuffled, midiFrequency, wait, prerendered} from '/scripts/geocities-element.js';
+import {load, save, cloneTemplate, randomItem, clamp, plural, shuffled, midiFrequency, wait, prerendered, hasModifier} from '/scripts/geocities-element.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const finePointer = matchMedia('(pointer: fine)');
@@ -2719,7 +2719,7 @@ const coverWindow = (template, opener, message) => {
 
 	const close = event => {
 		// Shortcuts, like reloading the page, still work.
-		if (event.metaKey || event.ctrlKey || event.altKey) {
+		if (hasModifier(event)) {
 			return;
 		}
 
@@ -3678,7 +3678,7 @@ sweeperGrid.addEventListener('keydown', event => {
 	}
 
 	// Shortcuts, like Find with Command+F, still work.
-	if (event.metaKey || event.ctrlKey || event.altKey) {
+	if (hasModifier(event)) {
 		return;
 	}
 
@@ -4073,7 +4073,7 @@ for (const button of snakePhone.querySelectorAll('[data-snake-key]')) {
 snakePhone.addEventListener('keydown', event => {
 	const key = {ArrowUp: '2', ArrowLeft: '4', ArrowRight: '6', ArrowDown: '8'}[event.key] ?? (/^[0-9*#]$/.test(event.key) ? event.key : undefined);
 
-	if (!key || event.altKey || event.ctrlKey || event.metaKey || event.repeat) {
+	if (!key || hasModifier(event) || event.repeat) {
 		return;
 	}
 

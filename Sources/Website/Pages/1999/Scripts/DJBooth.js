@@ -1,5 +1,6 @@
 // The turntable of the DJ booth in the Music Room on the 1999 page. The record is two bars of a breakbeat, rendered once into a buffer. Scratching plays small pieces of it, forward or from a reversed copy, as fast as the record moves under the pointer. A record turns at 33⅓ RPM, so one turn is 1.8 seconds of music. It plays through the sound card of the Music Room, `geocities-sound-card.js`.
 import GeoCitiesElement, {randomItem, clamp, hasModifier, midiFrequency} from '/scripts/geocities-element.js';
+import {angleChange} from '/scripts/geocities-canvas.js';
 import {context, connectVolume, startAudio, tone, pluck, voice, drums, startPlaying, stopPlaying, makeBus, addStopHandler} from '/scripts/geocities-sound-card.js';
 
 class Turntable extends GeoCitiesElement {
@@ -222,14 +223,7 @@ class Turntable extends GeoCitiesElement {
 			}
 
 			const newAngle = pointerAngle(event);
-			let change = newAngle - drag.lastAngle;
-
-			// The angle jumps by a whole turn where it goes past the left side.
-			if (change > Math.PI) {
-				change -= Math.PI * 2;
-			} else if (change < -Math.PI) {
-				change += Math.PI * 2;
-			}
+			const change = angleChange(drag.lastAngle, newAngle);
 
 			const now = performance.now();
 			const seconds = (change / (Math.PI * 2)) * secondsPerTurn;

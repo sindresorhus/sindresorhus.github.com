@@ -51,16 +51,28 @@ struct Section<Content: HTML>: HTML {
 				}
 
 				if let id {
-					a(.href(.fragment(id)), .hook(ProseStyles.Hooks.copyLink), .ariaLabel("Copy link to section: \(title)")) {}
-						.style(ProseStyles.headingAnchor)
+					HeadingAnchor(title: title, id: id)
 				}
 			}
-			.attributes(contentsOf: id.map { [.id($0), .custom(name: "aria-label", value: title)] } ?? [])
+			.attributes(contentsOf: id.map { [.id($0), .ariaLabel(title)] } ?? [])
 			.style(SectionStyles.title)
 			.style(ProseStyles.anchoredHeading, when: id != nil)
 
 			content
 		}
+	}
+}
+
+/**
+The link of a heading that copies the URL of its section, like the link of a heading that the Markdown renderer adds (``SiteKit/MarkdownDocument/Options/addsHeadingAnchors``). It is inside the heading, which has the ID, the style ``ProseStyles/anchoredHeading``, and its text as its label, so the heading is not also named by the name of the link.
+*/
+struct HeadingAnchor: HTML {
+	let title: String
+	let id: ElementID
+
+	var body: some HTML<HTMLTag.a> {
+		a(.href(.fragment(id)), .hook(ProseStyles.Hooks.copyLink), .ariaLabel("Copy link to section: \(title)")) {}
+			.style(ProseStyles.headingAnchor)
 	}
 }
 

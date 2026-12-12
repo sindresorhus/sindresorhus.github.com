@@ -1,4 +1,4 @@
-import {cloneTemplate, copy, elementForFragment, finePointer, isMac, parts, prefersReducedMotion} from '/scripts/dom.js';
+import {cloneTemplate, copy, elementForFragment, finePointer, isComposingKey, isMac, parts, prefersReducedMotion} from '/scripts/dom.js';
 
 // A greeting for the curious ones who open the developer tools. The source link is in the footer.
 console.log(`%c
@@ -244,6 +244,31 @@ window.addEventListener('pagehide', () => {
 	});
 }
 
+// The `?` key shows the keyboard shortcuts of the site (`SiteShortcuts` in Swift), and hides them again. Not while the visitor types in a field, or while another dialog is open, like the search.
+document.addEventListener('keydown', event => {
+	if (event.key !== '?' || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented || event.repeat || isComposingKey(event) || event.target.closest?.('input, textarea, select, [contenteditable]')) {
+		return;
+	}
+
+	const dialog = /** @type {HTMLElement} */ (document.querySelector('#site-shortcuts'));
+
+	if (dialog.matches(':popover-open')) {
+		dialog.hidePopover();
+		return;
+	}
+
+	// The dialogs on the 1999 page use the hidden attribute instead of the Popover API.
+	if ([...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].some(element => element.checkVisibility())) {
+		return;
+	}
+
+	document.querySelector('#site-shortcuts-command').hidden = !isMac;
+	document.querySelector('#site-shortcuts-control').hidden = isMac;
+	dialog.showPopover();
+	// Screen readers read the dialog.
+	dialog.focus();
+});
+
 // A section link scrolls smoothly only to a section within two screens, so a link to the other end of a long page, like the “Get” button, jumps at once. The attribute stays until the next click, and the page has none when it opens at a section, so that jump is instant too.
 document.addEventListener('click', event => {
 	const link = event.target.closest?.('a[href*="#"]');
@@ -290,7 +315,8 @@ if (finePointer.matches) {
 		}
 
 		// A link to a section shows the section, like a question, also on the page itself. Any other link to another page shows the page, like an app. A link to the page itself needs no preview.
-		return contents?.get(link.pathname + link.hash) ?? (link.pathname === location.pathname ? undefined : contents?.get(link.pathname));
+		const section = link.hash ? contents?.get(link.pathname + link.hash) : undefined;
+		return section ?? (link.pathname === location.pathname ? undefined : contents?.get(link.pathname));
 	};
 
 	const show = async request => {
@@ -385,7 +411,7 @@ if (finePointer.matches) {
 if (!isMac) {
 	// Notes on the feedback page can be inserted from a template after this script runs.
 	for (const root of [document, ...Array.from(document.querySelectorAll('template'), template => template.content)]) {
-		for (const link of root.querySelectorAll('a[href^="x-apple.systempreferences:"]')) {
+		for (const link of root.querySelectorAll('a[href^="x-apple.systempreferences:" i]')) {
 			link.replaceWith(...link.childNodes);
 		}
 	}

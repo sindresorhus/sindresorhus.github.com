@@ -29,7 +29,7 @@ It works only with a display that supports True Tone. With another display, the 
 @Steps {
 1. Open “[System Settings › Displays](x-apple.systempreferences:com.apple.Displays-Settings.extension)”.
 1. If you have more than one display, select the display.
-1. Turn “True Tone” on or off. The setting shows only for a display that supports True Tone.
+1. Turn “True Tone” on or off. The setting shows only for a display that supports True Tone. <source:https://support.apple.com/102147>
 }
 
-[Apple’s instructions.](https://support.apple.com/102147) Some accessibility settings, like invert colors, grayscale, and increased contrast, can turn True Tone off. The setting is enough when you keep True Tone on or off. The shortcut is for when you turn it off for a moment.
+Some accessibility settings, like invert colors, grayscale, and increased contrast, can turn True Tone off. The setting is enough when you keep True Tone on or off. The shortcut is for when you turn it off for a moment.

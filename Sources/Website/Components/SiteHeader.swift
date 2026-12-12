@@ -52,6 +52,11 @@ struct SiteHeader: ScriptedElement {
 	var background = Background.standard
 
 	/**
+	The pages above the page (``Page/parents``), whose links are in the section of the page too, like “Apps” on the tiny apps page, which is not below `/apps`.
+	*/
+	var parents = [LabeledLink]()
+
+	/**
 	The height of the header, without its border. Pages use it for the area that the header covers, like the scroll padding of section links.
 	*/
 	static let height = LengthPercentage.rootEm(4)
@@ -176,12 +181,12 @@ struct SiteHeader: ScriptedElement {
 	}
 
 	/**
-	Whether the page is in the section of the link. The pages of the apps are in “Apps”, though their paths, like `/velja`, are not below `/apps`.
+	Whether the page is in the section of the link. The pages of the apps are in “Apps”, though their paths, like `/velja`, are not below `/apps`, and so is a page with the link among its parents (``parents``).
 	*/
 	private func isInSection(_ path: RoutePath) -> Bool {
 		switch variant {
 		case .standard:
-			currentPath.starts(with: path)
+			currentPath.starts(with: path) || parents.contains { $0.destination == .path(path) }
 		case .app, .appSubpage:
 			path == .apps
 		}
@@ -315,6 +320,10 @@ extension SiteHeader {
 					// The links are stronger than secondary text, as they are on the background of the page at the top.
 					.nested(Self.menu.selector) {
 						$0.color(.bodyText)
+					}
+					// While the menu on small screens is open, the header has the plain background of the menu below it, so the colors of the page do not stop in a straight line where the menu starts.
+					.hasDescendant("\(Self.menu.selector):popover-open") {
+						$0.background(.pageBackground)
 					}
 			case .navigation:
 				Style()
@@ -529,7 +538,7 @@ extension SiteHeader {
 			switch self {
 			case .showBorder:
 				// Fainter than the separators in dark mode, where they are too strong on the near-black glass, but still a clear edge for the text that scrolls under it.
-				[.to(Style().borderColor(.lightDark(.separator, .white.opacity(0.07))))]
+				[.to(Style().borderColor(.stickyEdge))]
 			case .showFill:
 				[
 					.from(Style().opacity(0)),

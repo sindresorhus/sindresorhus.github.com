@@ -6,6 +6,12 @@ import Testing
 
 struct UtilitiesTests {
 	@Test
+	func `frequencies count each distinct element`() {
+		#expect(["ky", "got", "ky"].frequencies == ["ky": 2, "got": 1])
+		#expect([String]().frequencies.isEmpty)
+	}
+
+	@Test
 	func `a comparator selects the first of equal maximum elements`() {
 		let values = ["longer", "short", "length"]
 		#expect(values.max(using: KeyPathComparator(\.count)) == "longer")

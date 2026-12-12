@@ -1,6 +1,6 @@
 // My Beeper on the 1999 page: a numeric pager in see-through purple plastic, on the kitchen table, and the red Telenor phone booth on the corner, where the visitor pages me and my friends. The beeper has its own clock, which runs fast through a day in November 1999 while the toy is on the screen, and the pages come at the times of that day. Each canvas runs only while it is on the screen, and the clock only while the toy is, and only while the tab is visible. Nothing makes a sound until the visitor turns on the sound. The beeper, the pocket, and the code book are kept in the browser.
-import GeoCitiesElement, {randomItem, randomBetween, clamp, shuffled} from '/scripts/geocities-element.js';
-import {pixelTextWidth, drawPixelText} from '/scripts/geocities-canvas.js';
+import GeoCitiesElement, {randomItem, randomBetween, clamp, shuffled, hasModifier} from '/scripts/geocities-element.js';
+import {canvasPoint, pixelTextWidth, drawPixelText, roundedRectangle} from '/scripts/geocities-canvas.js';
 import ToySound from '/scripts/geocities-toy-sound.js';
 
 // Small icons of the LCD, as rows of bits, like the pixel font.
@@ -343,11 +343,6 @@ const grain = Array.from({length: 26}, (_, index) => ({
 	shade: randomBetween(0.05, 0.16),
 }));
 
-const roundedRectangle = (context, x, y, width, height, radius) => {
-	context.beginPath();
-	context.roundRect(x, y, width, height, radius);
-};
-
 const drawWaffle = context => {
 	// A plate with a heart waffle and a slice of brown cheese.
 	context.fillStyle = '#f6f6f2';
@@ -552,14 +547,6 @@ const drawStreet = context => {
 	context.fillRect(70, 226, 180, 6);
 	context.fillStyle = 'rgba(255, 220, 140, 0.25)';
 	context.fillRect(270, 228, 40, 4);
-};
-
-const canvasPoint = (canvas, event, width, height) => {
-	const bounds = canvas.getBoundingClientRect();
-	return {
-		x: (event.clientX - bounds.left) * (width / bounds.width),
-		y: (event.clientY - bounds.top) * (height / bounds.height),
-	};
 };
 
 const isInside = (point, region) => point.x >= region.x && point.x <= region.x + region.width && point.y >= region.y && point.y <= region.y + region.height;
@@ -854,7 +841,7 @@ class GeoCitiesBeeper extends GeoCitiesElement {
 		this.on(table, 'keydown', event => {
 			const actions = {r: () => this.#pressRead(), m: () => this.#pressMode(), l: () => this.#pressLight(), c: () => this.#pressClear(), u: () => flip.click()};
 			const action = actions[event.key.toLowerCase()];
-			if (action && !event.metaKey && !event.ctrlKey && !event.altKey) {
+			if (action && !hasModifier(event)) {
 				event.preventDefault();
 				action();
 			}
@@ -892,7 +879,7 @@ class GeoCitiesBeeper extends GeoCitiesElement {
 		});
 
 		this.on(booth, 'keydown', event => {
-			if (event.metaKey || event.ctrlKey || event.altKey) {
+			if (hasModifier(event)) {
 				return;
 			}
 

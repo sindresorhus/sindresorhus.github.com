@@ -1,5 +1,6 @@
 // Sindre Hawk’s Pro Skater on the 1999 page: a skateboarding game like Tony Hawk’s Pro Skater (Neversoft, 1999), seen from the side, in a level of Bergen. The visitor pushes, ollies, spins, flips, grabs, grinds, and manuals, links the tricks in combos with a multiplier, fills the special meter for the special tricks, collects the letters S, K, A, T, and E and a secret tape, and finds the named gaps, in a run of two minutes. A bail drops the skater in a ragdoll fall. Everything is drawn on one canvas of 400 × 240 pixels, which runs only while it is on the screen and the tab is visible. The high score, the best combo, and the gaps found are kept in the browser.
-import GeoCitiesElement, {randomItem, randomBetween, clamp, midiFrequency, hasModifier} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, randomBetween, clamp, midiFrequency, hasModifier, whiteNoise} from '/scripts/geocities-element.js';
+import {minutesAndSeconds} from '/scripts/geocities-time.js';
 import {fillShape, fillPolygon, pixelTextWidth, drawPixelText} from '/scripts/geocities-canvas.js';
 
 const formatNumber = value => Math.round(value).toLocaleString('en-US');
@@ -510,14 +511,7 @@ class GeoCitiesSkater extends GeoCitiesElement {
 
 	// One second of noise, made once, which every noise plays a part of.
 	get #whiteNoise() {
-		if (!this.#noiseCache) {
-			const {sampleRate} = this.#audio.context;
-			this.#noiseCache = new AudioBuffer({length: sampleRate, sampleRate});
-			const data = this.#noiseCache.getChannelData(0);
-			for (let index = 0; index < data.length; index++) {
-				data[index] = (Math.random() * 2) - 1;
-			}
-		}
+		this.#noiseCache ??= whiteNoise(this.#audio.context);
 
 		return this.#noiseCache;
 	}
@@ -2756,7 +2750,7 @@ class GeoCitiesSkater extends GeoCitiesElement {
 
 		if (this.#state.mode === 'run') {
 			const seconds = Math.ceil(this.#state.runTime);
-			const text = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+			const text = minutesAndSeconds(seconds);
 			this.#drawText(text, width - 6, 6, this.#state.runTime <= 10 && this.#isBlinkOn(0.25) ? '#ff3333' : '#ffffff', {scale: 2, align: 'right'});
 		} else {
 			this.#drawText('FREE SKATE', width - 6, 6, '#ffffff', {align: 'right'});

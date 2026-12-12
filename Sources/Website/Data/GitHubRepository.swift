@@ -197,9 +197,15 @@ struct GitHubRepositoryName: ValidatedValue, Hashable, CustomStringConvertible {
 		GitHub.owners.contains(owner.lowercased())
 	}
 
+	/**
+	Whether both repositories belong to the same account or organization, ignoring case as GitHub does.
+	*/
+	func hasSameOwner(as other: Self) -> Bool {
+		owner.lowercased() == other.owner.lowercased()
+	}
+
 	static func == (lhs: Self, rhs: Self) -> Bool {
-		lhs.owner.lowercased() == rhs.owner.lowercased()
-			&& lhs.name.lowercased() == rhs.name.lowercased()
+		lhs.hasSameOwner(as: rhs) && lhs.name.lowercased() == rhs.name.lowercased()
 	}
 
 	func hash(into hasher: inout Hasher) {

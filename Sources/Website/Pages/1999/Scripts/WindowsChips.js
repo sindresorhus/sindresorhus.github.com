@@ -1,5 +1,5 @@
 // Chip’s Challenge on the desktop of the 1999 page, like the one of the Microsoft Entertainment Pack 4 (Chuck Sommerville, 1989): Chip collects the computer chips of a level, goes through the chip socket, and finds the exit. Keys open doors of their color, flippers let him swim, fire boots let him walk on fire, ice and force floors push him along, blocks sink into water and leave dirt, balls bounce, bugs follow the walls, teeth chase him, and a thief takes his boots. Each level has a four-letter password, like Chip’s Challenge. The game moves in ticks of a tenth of a second, and Chip one tile every two ticks. Nothing makes a sound until the visitor turns on the sound.
-import GeoCitiesElement, {clamp, playTone} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {clamp, playTone, hasModifier} from '/scripts/geocities-element.js';
 
 /*
 The levels. Each tile is a character:
@@ -800,7 +800,7 @@ class GeoCitiesWindowsChips extends GeoCitiesElement {
 		});
 
 		this.on(screen, 'keydown', event => {
-			if (event.ctrlKey || event.altKey || event.metaKey) {
+			if (hasModifier(event)) {
 				return;
 			}
 

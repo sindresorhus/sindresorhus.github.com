@@ -29,6 +29,6 @@ The scan replaces what was on the clipboard. The action is not available on the 
 To only scan a document, you do not need a shortcut:
 
 - **Files:** In the Files app, tap the More button, and tap “Scan Documents”. After the scan, choose a location, and tap “Save”.
-- **Notes:** Open a note, tap the Attachment button, and tap “Scan Documents”.
+- **Notes:** Open a note, tap the Attachment button, and tap “Scan Documents”. <source:https://support.apple.com/108963>
 
-[Apple’s instructions.](https://support.apple.com/108963) If a scan in Files or Notes is enough, use that. The Files app also has a “Scan Document” action for Shortcuts, but it only opens the scanner of Files and gives no result to the next actions. The action of Actions is for a shortcut that does more with the scan in its next actions.
+If a scan in Files or Notes is enough, use that. The Files app also has a “Scan Document” action for Shortcuts, but it only opens the scanner of Files and gives no result to the next actions. The action of Actions is for a shortcut that does more with the scan in its next actions.

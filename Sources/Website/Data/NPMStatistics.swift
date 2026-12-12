@@ -33,13 +33,13 @@ struct NPMStatistics {
 	}
 
 	/**
-	The packages for the list of the open-source page, without the ones that have no repository, as they have nothing to read about them, like placeholders, and without the ones of ``unlistedPackageNames``. The numbers of the about page and the now page still count them all. `nil` like ``packages``.
+	The packages for the list of the open-source page, most downloaded first, without the ones that have no repository, as they have nothing to read about them, like placeholders, and without the ones of ``unlistedPackageNames``. The numbers of the about page and the now page still count them all. `nil` like ``packages``.
 	*/
 	var listedPackages: [Package]? {
-		packages?.filter { package in
-			package.repository != nil
-				&& !Self.unlistedPackageNames.contains(package.name)
-		}
+		packages?
+			.filter { $0.repository != nil && !Self.unlistedPackageNames.contains($0.name) }
+			// A package without the downloads goes last, as its number is not known.
+			.sorted(using: [KeyPathComparator(\.weeklyDownloads, order: .reverse), KeyPathComparator(\.name, comparator: .localizedStandard)])
 	}
 
 	/**
@@ -177,6 +177,20 @@ struct NPMStatistics {
 	}
 
 	/**
+	The place of each of the 1000 most-downloaded packages on npm, by name, like 3 for `ansi-styles`. The place of a package after them says little. Empty when the request failed.
+	*/
+	var mostDownloadedRanks: [String: Int] {
+		Dictionary(zip(mostDownloadedPackageNames.prefix(1000), 1...), uniquingKeysWith: min)
+	}
+
+	/**
+	The place of a package as text, like “No. 3 on npm”.
+	*/
+	static func rankLabel(_ rank: Int) -> String {
+		"No. \(rank.formatted(.siteNumber)) on npm"
+	}
+
+	/**
 	Gets the packages with the npm search, 250 at a time, with their weekly downloads, and at the same time the downloads of all of npm and the most-downloaded packages.
 	*/
 	static func load(cache: ResponseCache, warnings: WarningCollector) async -> Self {
@@ -252,7 +266,7 @@ struct NPMStatistics {
 	The names of the most-downloaded packages, from the list of npm-high-impact, which is a JavaScript file with each name in single quotes on its own line, like `  'chalk',`. Empty with a warning when the request failed or the file has no names.
 	*/
 	private static func mostDownloadedPackageNames(cache: ResponseCache, warnings: WarningCollector) async -> [String] {
-		await warnings.value(warning: "Could not get the most-downloaded npm packages, so the about page leaves out how many of them are his") {
+		await warnings.value(warning: "Could not get the most-downloaded npm packages, so the about and open-source pages omit the rankings") {
 			try await cache.decoded(from: #URL("https://unpkg.com/npm-high-impact/lib/top-download.js")) { data in
 				// Only whole lines, so a quote elsewhere in the file, like in a comment, is not a name.
 				let names = String(decoding: data, as: UTF8.self).matches(of: /^\s*'([^']+)',?$/.anchorsMatchLineEndings()).map { String($0.1) }

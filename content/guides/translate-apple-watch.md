@@ -30,7 +30,7 @@ watchOS 11 and later have the Translate app:
 1. Open the Translate app on your Apple Watch.
 1. Tap the language to translate to.
 1. Tap the microphone button, and say the phrase.
-1. Tap the play button to hear the translation.
+1. Tap the play button to hear the translation. <source:https://support.apple.com/guide/watch/apd25ec90584/watchos>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/watch/apd25ec90584/watchos) To translate without the internet, tap the More button, tap “Downloaded Languages”, and download both languages. The Translate app is free and works offline, so use it when it has your languages.
+To translate without the internet, tap the More button, tap “Downloaded Languages”, and download both languages. The Translate app is free and works offline, so use it when it has your languages.

@@ -98,7 +98,7 @@ struct AppHero: HTML {
 			// An archived app is no longer available, so it has no price, platforms, or privacy.
 			if !app.isArchived {
 				// The price on a line of its own, and the other facts on one line below it, so neither line is long. “Free” is one word, so it is the first of the facts, not alone on its line. The facts are a list, so copied text, screen readers, and reader views get them apart, not run together.
-				let price = listing.priceText
+				let price = listing.priceParts
 				// Not a paid app that is free to download, which says that it has an in-app purchase.
 				let isFree = !app.isPaid && listing.price?.isFree == true
 
@@ -107,8 +107,12 @@ struct AppHero: HTML {
 						let price,
 						!isFree
 					{
+						// Balanced, so “where applicable” of a price on Gumroad is not alone on the second line on phones. On the paragraph, as the `pretty` of the base styles would win over an inherited value.
 						p {
-							price
+							price.html
+						}
+						.style {
+							$0.textWrap(.balance)
 						}
 					}
 
@@ -119,7 +123,7 @@ struct AppHero: HTML {
 							isFree
 						{
 							li {
-								price
+								price.text
 							}
 							.style(Styles.fact)
 						}
@@ -160,21 +164,33 @@ struct AppHero: HTML {
 				// The “Show QR Code” option of the “…” menu shows it, like on a computer, to open the App Store page on an iPhone. An app that is not on iPhone, Apple Watch, or Vision Pro gets the page of the app instead, to open it on a phone, like to send it to someone.
 				let target = if let appStoreURL = app.qrCodeURL {
 					(
+						// An app that is only for Apple Watch or Vision Pro is not for the iPhone, which only opens its App Store page.
+						title: app.platforms.contains(.iOS) ? "Get on Your iPhone" : "Open on Your iPhone",
 						url: appStoreURL,
 						label: "QR code that opens \(app.title) on the App Store",
 						// The App Store of the iPhone installs an app that is only for Apple Watch on the watch.
-						caption: app.platforms == [.watchOS] ? "Scan with your iPhone to get \(app.title) for your Apple Watch" : "Scan with your iPhone to open \(app.title) on the App Store"
+						caption: app.platforms == [.watchOS] ? "Point the camera of your iPhone at the code to get \(app.title) for your Apple Watch" : "Point the camera of your iPhone at the code"
 					)
 				} else {
-					(url: app.path.absoluteURL, label: "QR code that opens this page", caption: "Scan with your phone to open this page")
+					(
+						title: "Open on Your Phone",
+						url: app.path.absoluteURL,
+						label: "QR code that opens this page",
+						caption: "Point the camera of your phone at the code"
+					)
 				}
-				// A dialog named by its caption, which the “…” menu focuses, so screen readers announce it. Not a `figure`, which cannot be a dialog when it has a caption.
+				// A dialog named by its title, which the “…” menu focuses, so screen readers announce it. The title says what the code is for, like the titles of the share and trial dialogs, and the close button is in the corner of a title, not next to the code. Not a `figure`, which cannot be a dialog when it has a caption.
 				div {
+					p(.id(Self.qrCodeTitleID)) {
+						target.title
+					}
+					.style(Styles.dialogTitle)
+
 					QRCode(url: target.url, label: target.label, centerIcon: app)
 						.style(Styles.qrCodeImage)
 
-					// Balanced, so “this page” is not alone on the second line. On the paragraph, as the `pretty` of the base styles would win over an inherited value.
-					p(.id(Self.qrCodeCaptionID)) {
+					// Balanced, so “the code” is not alone on the second line. On the paragraph, as the `pretty` of the base styles would win over an inherited value.
+					p {
 						target.caption
 					}
 					.style {
@@ -183,7 +199,7 @@ struct AppHero: HTML {
 
 					closeButton(for: Self.qrCodeID)
 				}
-				.dialogPopover(id: Self.qrCodeID, labelledBy: Self.qrCodeCaptionID)
+				.dialogPopover(id: Self.qrCodeID, labelledBy: Self.qrCodeTitleID)
 				.style(Styles.dialog)
 
 				// The “Share…” option of the “…” menu shows it when it cannot share, like in Safari on the Mac, which does not count a choice in a menu as an action of the visitor. Its buttons count.
@@ -191,7 +207,7 @@ struct AppHero: HTML {
 					p(.id(Self.shareTitleID)) {
 						"Share \(app.title)"
 					}
-					.style(Styles.shareTitle)
+					.style(Styles.dialogTitle)
 
 					// The card that link previews show, like in Messages, so the visitor sees what the shared link looks like, like in the share sheet of the system. In dark mode, the dark card, as apps show a preview in their own look, and a light card would be the brightest thing on the dark page. No alternative text, as the title already names the page. It loads when the dialog opens, as the dialog is hidden until then.
 					picture {
@@ -216,9 +232,10 @@ struct AppHero: HTML {
 
 						CopyButton(title: "Copy Link", text: sharedPage.url.absoluteString)
 					}
-					// Columns of the same width, so the two buttons are a balanced pair below the centered card.
+					// Columns of the same width, so the two buttons are a balanced pair, as wide as the card above them.
 					.style {
 						$0
+							.alignSelf(.stretch)
 							.display(.grid)
 							.gridAutoFlow(.column)
 							.gridAutoColumns(.fraction(1))
@@ -237,7 +254,7 @@ struct AppHero: HTML {
 					p(.id(Self.trialTitleID)) {
 						"Try \(app.title) Free"
 					}
-					.style(Styles.trialTitle)
+					.style(Styles.dialogTitle)
 
 					// One surface with the dialog, without the box of the card.
 					trialCard
@@ -271,7 +288,7 @@ struct AppHero: HTML {
 	*/
 	private func closeButton(for dialogID: ElementID) -> some HTML {
 		button(.type(.button), .popoverTarget(dialogID)) {
-			Icon.close.size(.rootEm(1), strokeWidth: 1.5)
+			Icon.closeButtonIcon
 		}
 		.accessibilityLabel("Close")
 		.style(Styles.closeButton)
@@ -287,7 +304,7 @@ struct AppHero: HTML {
 	*/
 	static let qrCodeID = ElementID("qr-code")
 
-	private static let qrCodeCaptionID = ElementID("qr-code-caption")
+	private static let qrCodeTitleID = ElementID("qr-code-title")
 
 	/**
 	The ID of the share popover, which the “Share…” option of the “…” menu shows when the browser refuses to share from the menu.
@@ -321,9 +338,8 @@ struct AppHero: HTML {
 		case anotherRandomAppButton
 		case dialog
 		case trialDialog
-		case trialTitle
+		case dialogTitle
 		case closeButton
-		case shareTitle
 		case qrCodeImage
 		case shareCard
 		case archivedBadge
@@ -383,7 +399,10 @@ struct AppHero: HTML {
 					.from(.desktop) {
 						$0.font(size: TextSize.extraLarge.size)
 					}
-					.textLinks()
+					// The links have the look of the facts below, so a linked word, like “Shortcuts”, is not darker and bolder than the sentence around it.
+					.nested("a") {
+						$0.faintLink()
+					}
 					// Keys and code look like in the text below, as the introduction is the first paragraph of the Markdown, outside the prose.
 					.combined(with: ProseStyles.keyboardKeys)
 					.combined(with: ProseStyles.inlineCode)
@@ -399,12 +418,6 @@ struct AppHero: HTML {
 					}
 			case .anotherRandomAppButton:
 				Style().margin(.top, .rootEm(1.5))
-			case .shareTitle:
-				// Space for the close button at the end, and the same at the start, so the title stays centered, and a long name, like “Share System Color Picker”, does not run under the button.
-				Style()
-					.padding(.horizontal, .rootEm(1.75))
-					.textStyle(.headline)
-					.color(.primaryText)
 			case .dialog:
 				Self.dialogSurface
 					.popoverOpen {
@@ -413,6 +426,7 @@ struct AppHero: HTML {
 					.frame(maxWidth: .rootEm(18))
 					.secondaryText()
 					.textAlign(.center)
+					.sheetOnPhones()
 			case .trialDialog:
 				// Wider, with the text at the start, like the trial section, not centered like the hero around it, and the space of the page at the sides on phones. The links and the code look like in the text of the page, as the card is not in prose here.
 				Self.dialogSurface
@@ -427,9 +441,12 @@ struct AppHero: HTML {
 						$0.textLinks()
 					}
 					.combined(with: ProseStyles.inlineCode)
-			case .trialTitle:
-				// Space for the close button at the end, so a long name does not run under it.
+					.sheetOnPhones()
+			case .dialogTitle:
+				// At the start, where the card or the text below it starts, also in a dialog with centered content, so the dialogs of the page look like a set. Space for the close button at the end, so a long name, like “Share System Color Picker”, does not run under it.
 				Style()
+					.alignSelf(.stretch)
+					.textAlign(.leading)
 					.margin(.zero)
 					.padding(.trailing, .rootEm(1.75))
 					.textStyle(.headline)
@@ -437,15 +454,10 @@ struct AppHero: HTML {
 			case .closeButton:
 				// Round, with the quiet fill of a chip, in the top trailing corner, where it does not cover the content, which starts 1.5rem in. Its center is on the center of the first line of the title: the padding of the dialog (1.5rem) plus half of the line (0.75rem) less half of the button (0.875rem). The same distance from the side as from the top, so the round button is concentric with the 1.5rem corner of the dialog.
 				Style()
+					.closeButton()
 					.position(.absolute)
 					.top(.rootEm(1.375))
 					.trailing(.rootEm(1.375))
-					.hstack(alignment: .center, justification: .center)
-					.padding(.rootEm(0.375))
-					.cornerRadius(.capsule)
-					.color(.secondaryText)
-					.background(.card)
-					.hoverFill(.cardHover, color: .primaryText)
 			case .qrCodeImage:
 				Style()
 					.frame(size: .pixels(176))
@@ -621,9 +633,9 @@ struct AppCallToAction: HTML {
 					$0.margin(.top, .rootEm(0.5))
 				}
 
-			if let price = listing.priceText {
+			if let price = listing.priceParts {
 				p {
-					price
+					price.html
 				}
 				.style(Styles.price)
 			}
@@ -719,11 +731,16 @@ struct AppCallToAction: HTML {
 					.margin(.top, .rootEm(1))
 					.secondaryText()
 			case .facts:
-				Style().margin(.top, .rootEm(3))
-			case .compact:
-				// From tablets, the icon is next to the name and the subtitle, as one centered row, and the parts have less space between them, so the built-in way below the box comes up sooner. On phones, the row would leave a long subtitle little space, so the box stays the same.
+				// Less space on phones, where the first row of the facts adds its own space (``AppFacts/Styles/fact``), so the space below the price is not larger than the space above the buttons, and the box reads as one.
 				Style()
-					.from(.tablet) {
+					.margin(.top, .rootEm(1.75))
+					.from(.smallTablet) {
+						$0.margin(.top, .rootEm(3))
+					}
+			case .compact:
+				// From small tablets, the icon is next to the name and the subtitle, as one centered row, and the parts have less space between them, so the built-in way below the box comes up sooner. On phones, the row would leave a long subtitle little space, so the box stays the same.
+				Style()
+					.from(.smallTablet) {
 						$0
 							.padding(.vertical, .rootEm(2.5))
 							.nested(Self.header.selector) {
@@ -868,7 +885,7 @@ struct AppFacts: HTML {
 	}
 
 	/**
-	Four columns from laptops when they leave no more empty places in the last row than three, like 4 + 3 for seven facts instead of 3 + 3 + 1, and 4 + 4 + 2 for ten instead of 3 + 3 + 3 + 1, and three columns otherwise, like 3 + 3 for six facts. The compact facts of a guide have four columns only for four facts, as one row (``Styles/compactFourColumns``).
+	Four columns from laptops when they leave no more empty places in the last row than three, like 4 + 3 for seven facts instead of 3 + 3 + 1, and 4 + 4 + 2 for ten instead of 3 + 3 + 3 + 1, and three columns otherwise, like 3 + 3 for six facts. Seven facts have four columns from tablets (``Styles/fourColumnsFromTablets``). The compact facts of a guide have four columns only for four facts, as one row (``Styles/compactFourColumns``).
 	*/
 	private func columnsStyle(for count: Int) -> Styles {
 		func emptyPlaces(columns: Int) -> Int {
@@ -879,7 +896,11 @@ struct AppFacts: HTML {
 			return .threeColumns
 		}
 
-		return isCompact && count == 4 ? .compactFourColumns : .fourColumns
+		if isCompact {
+			return count == 4 ? .compactFourColumns : .fourColumns
+		}
+
+		return count == 7 ? .fourColumnsFromTablets : .fourColumns
 	}
 
 	var body: some HTML<HTMLTag.dl> {
@@ -894,18 +915,20 @@ struct AppFacts: HTML {
 					.style(Styles.label)
 
 					dd {
-						for (index, line) in fact.lines.enumerated() {
-							if index > 0 {
-								br()
-							}
-
-							if let destination = fact.destination {
-								a(.href(destination)) {
+						// Each line is a block, so a line that wraps is balanced by itself, like “11 MB on iPhone and iPad” below “4 MB on Mac”.
+						for line in fact.lines {
+							span {
+								if let destination = fact.destination {
+									a(.href(destination)) {
+										line
+									}
+									.style(Styles.link)
+								} else {
 									line
 								}
-								.style(Styles.link)
-							} else {
-								line
+							}
+							.style {
+								$0.display(.block)
 							}
 						}
 					}
@@ -921,6 +944,7 @@ struct AppFacts: HTML {
 		case root
 		case threeColumns
 		case fourColumns
+		case fourColumnsFromTablets
 		case compactFourColumns
 		case fact
 		case label
@@ -935,10 +959,13 @@ struct AppFacts: HTML {
 					.centeredColumn(.standard)
 					.frame(width: .percent(100))
 					.margin(.bottom, .zero)
+					// On phones, a narrow column in a wider window, so a label and its value are not far apart.
 					.below(.smallTablet) {
-						$0.children(":not(:first-child)") {
-							$0.border(.top, .separator, width: .pixels(1))
-						}
+						$0
+							.frame(maxWidth: .rootEm(24))
+							.children(":not(:first-child)") {
+								$0.border(.top, .separator, width: .pixels(1))
+							}
 					}
 					.from(.smallTablet) {
 						$0
@@ -954,15 +981,10 @@ struct AppFacts: HTML {
 					}
 			case .fourColumns:
 				// Three columns on tablets, where four would wrap the longer values, like “No personal data collected”.
-				Style()
-					.media(.from(.smallTablet) && .below(.laptop)) {
-						$0.factColumns(3)
-					}
-					.from(.laptop) {
-						$0
-							.frame(maxWidth: .rootEm(54))
-							.factColumns(4)
-					}
+				Style().fourFactColumns(from: .laptop)
+			case .fourColumnsFromTablets:
+				// Seven facts are 4 and 3 from tablets, not 3, 3, and 1 with the last fact alone, as their values fit in four columns there. More facts keep three columns on tablets (``fourColumns``).
+				Style().fourFactColumns(from: .tablet)
 			case .compactFourColumns:
 				// In the box of a guide, which is narrower than the box of an app page, the four facts are one row, so each column is as wide as its value and the space left is shared equally, like “No personal data collected” on one line next to a short value. The facts of an app page keep equal columns, as the centered last row of a grid with more rows needs them (``Style/balancedColumns(_:)``).
 				Self.fourColumns.style
@@ -1003,18 +1025,69 @@ struct AppFacts: HTML {
 	}
 }
 
+extension AppListing.PriceParts {
+	/**
+	The price with the amount of a paid app in the stronger text of the number of downloads (``AppHero/Styles/downloadCount``), so a buyer finds “$10” at once in the small gray text. The words after it stay gray, and a free app is only its text, like “Free”.
+	*/
+	@HTMLBuilder
+	fileprivate var html: some HTML {
+		if let amount {
+			strong {
+				amount
+			}
+			.style(AppHero.Styles.downloadCount)
+		}
+
+		details
+	}
+}
+
 extension Style {
 	/**
-	The look of a link in the facts of an app, in the hero and at the end of the page: the color of the text around it, with a faint underline that makes it recognizable before hover.
+	On phones, a dialog of the hero is a sheet at the bottom of the screen, near the thumb, with a small space at its sides and below it, like the sheets of iOS. From small tablets, it is in the middle of the screen, as wide as its content allows. A dialog that is taller than the screen, like the trial of Supercharge on a small phone or in a short window, scrolls, so its title and its close button can be reached, not above the top of the screen.
+	*/
+	fileprivate func sheetOnPhones() -> Self {
+		frame(maxHeight: .length(.dynamicViewportHeight(100) - .rootEm(1.5)))
+			.overflow(.auto)
+			.below(.smallTablet) {
+				$0
+					.margin(top: .auto, horizontal: .rootEm(0.75), bottom: .rootEm(0.75))
+					.frame(width: .auto, maxWidth: .unlimited)
+			}
+	}
+
+	/**
+	The look of a link in the facts of an app, in the hero and at the end of the page (``faintLink()``), with a tap area for the short value.
 	*/
 	fileprivate func factLink() -> Self {
+		faintLink()
+			// A short value is a small target on a touch screen.
+			.minimumTapArea()
+	}
+
+	/**
+	A link in the color and the weight of the text around it, with a faint underline that makes it recognizable before hover, like the links in the facts and the introduction of an app.
+	*/
+	fileprivate func faintLink() -> Self {
 		quietLink()
 			.underline(color: Color.currentColor.opacity(0.35), thickness: .pixels(1), offset: .pixels(3))
 			.hoverOrFocusVisible {
 				$0.underlineColor(.currentColor)
 			}
-			// A short value is a small target on a touch screen.
-			.minimumTapArea()
+	}
+
+	/**
+	Three columns from small tablets until there is room for four. The ranges must not overlap, as each column count puts the separators on different facts.
+	*/
+	fileprivate func fourFactColumns(from breakpoint: Breakpoint) -> Self {
+		media(.from(.smallTablet) && .below(breakpoint)) {
+			$0.factColumns(3)
+		}
+		.from(breakpoint) {
+			$0
+				.frame(maxWidth: .rootEm(54))
+				.factColumns(4)
+		}
 	}
 
 	/**

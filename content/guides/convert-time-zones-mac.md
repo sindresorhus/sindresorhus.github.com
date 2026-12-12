@@ -43,7 +43,7 @@ This is enough to see the difference between two cities now. For a time on anoth
 @Steps {
 1. In Calendar, choose “Calendar › Settings”, click “Advanced”, and select “Turn on time zone support”.
 1. Choose the time zone of the other city in the pop-up menu to the left of the search field, and add the event at its time there.
-1. Choose your own time zone again. The event keeps its time zone, so Calendar shows it at your time.
+1. Choose your own time zone again. The event keeps its time zone, so Calendar shows it at your time. <source:https://support.apple.com/guide/calendar/icl1030/mac>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/calendar/icl1030/mac) This works, but it takes more steps than moving a clock to the time.
+This works, but it takes more steps than moving a clock to the time.

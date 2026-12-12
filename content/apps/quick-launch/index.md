@@ -27,9 +27,7 @@ pressQuotes: [
 feedbackNote: 'If you’re having problems with the Shortcuts app showing an error when trying to open an app, this is a problem with the Shortcuts app and out of my control. Try restarting your device and then try changing the system language to something else and then back. That sometimes fixes such issues. Otherwise, just give it some time. Sometimes the system needs some time after a system update to refresh everything.'
 ---
 
-Quickly open websites, launch apps, and run shortcuts directly from your Lock Screen.
-
-Open google.com, launch TikTok, or run a shortcut to play a random music playlist.
+Open google.com, launch TikTok, or run a shortcut that plays a random playlist, with one tap on a Lock Screen widget.
 
 When a widget runs a shortcut, the Shortcuts app opens to run it, as apps cannot run shortcuts in the background on iOS. Add the “Go to Home Screen” action at the end of the shortcut to leave the Shortcuts app when the shortcut is done. <guide:run-shortcut-from-iphone-lock-screen>
 

@@ -23,7 +23,7 @@ apps: [
 
 Press the shortcut from anywhere to open the app, or to bring it to the front when it is already open. Press it again to hide the app and go back to the app that you used before, so one shortcut shows and hides the app.
 
-To use shortcuts with only one extra key, like ++Caps Lock+S++, [make Caps Lock a Hyper key](guide:hyper-key-mac).
+For a folder, see [how to open a folder with a keyboard shortcut](guide:keyboard-shortcut-to-open-folder-mac). To use shortcuts with only one extra key, like ++Caps Lock+S++, [make Caps Lock a Hyper key](guide:hyper-key-mac).
 
 ## Without an app
 
@@ -32,7 +32,7 @@ The Shortcuts app can run a shortcut from a keyboard shortcut:
 @Steps {
 1. Open the Shortcuts app, and click the add button to make a new shortcut.
 1. Add the “Open App” action, and choose the app in the action.
-1. Click the details button in the sidebar, click “Add Keyboard Shortcut”, and press the keys.
+1. Click the details button in the sidebar, click “Add Keyboard Shortcut”, and press the keys. <source:https://support.apple.com/guide/shortcuts-mac/apd163eb9f95/mac>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/shortcuts-mac/apd163eb9f95/mac) This works, but you must make one shortcut for each app, and it only opens the app: a second press does not hide it. Spotlight is also fast without any setup: press ++Command+Space++, type the first letters of the app, and press ++Return++.
+This works, but you must make one shortcut for each app, and it only opens the app: a second press does not hide it. Spotlight is also fast without any setup: press ++Command+Space++, type the first letters of the app, and press ++Return++.

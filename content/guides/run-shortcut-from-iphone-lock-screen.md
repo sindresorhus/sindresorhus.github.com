@@ -2,6 +2,7 @@
 title: 'How to Run a Shortcut from the iPhone Lock Screen'
 description: 'Run a shortcut with one tap on the iPhone Lock Screen: replace the flashlight or the camera button, or add up to four buttons below the clock with Quick Launch.'
 publicationDate: 2026-11-19
+updateDate: 2026-12-20
 topic: 'lock-screen-and-home-screen'
 apps: [
 	'quick-launch'
@@ -33,7 +34,12 @@ The two buttons at the bottom of the Lock Screen, the flashlight and the camera,
 @Steps {
 1. Touch and hold the Lock Screen, and tap “Customize”.
 1. Tap the remove button on the flashlight or the camera control, and then tap the add button in its place.
-1. Choose the “Shortcut” control of the Shortcuts app, and choose your shortcut.
+1. Choose the “Shortcut” control of the Shortcuts app, and choose your shortcut. <source:https://support.apple.com/guide/iphone/iph4d0e6c351/ios>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/iphone/iph4d0e6c351/ios) If two buttons are enough for you, use them. Each control that you change replaces the flashlight or the camera. Quick Launch uses the widget area below the clock, so you can have up to four buttons in addition to the two controls.
+To keep the flashlight and the camera, there are two other built-in ways:
+
+- **Action button:** On iPhone 15 Pro and later models with an Action button, open “Settings › Action Button”, swipe to “Shortcut”, and choose the shortcut. <source:https://support.apple.com/guide/shortcuts/apdfea15680b/ios>
+- **Control Center:** Add the “Shortcut” control, which is then one swipe from the Lock Screen. <source:https://support.apple.com/guide/shortcuts/apd06a9201d4/ios>
+
+For one or two shortcuts, these are enough. Quick Launch is for up to four buttons that you see on the Lock Screen itself.

@@ -1,6 +1,7 @@
 // Klinkekuler on the 1999 page: the marbles of the school yard in Bergen, seen from above on the gravel, with rolling, friction, elastic collisions, and swirls that turn in 3D as the marbles roll. The visitor plays Hull, Ring, and Tårn against the kids of the school, for fun or for real, until the bell rings. The marble bag is kept in the browser. The canvas runs only while it is on screen and the tab is visible. Nothing makes a sound until the visitor turns on the sound.
-import GeoCitiesElement, {randomItem, clamp, shuffled, seededRandom} from '/scripts/geocities-element.js';
-import {canvasPoint} from '/scripts/geocities-canvas.js';
+import GeoCitiesElement, {randomItem, clamp, shuffled, seededRandom, hasModifier, whiteNoise} from '/scripts/geocities-element.js';
+import {timeOfDay} from '/scripts/geocities-time.js';
+import {canvasPoint, wrapText, hexToRgb, roundedRectangle} from '/scripts/geocities-canvas.js';
 
 // A phone has no keys to aim with, so the tips there only say what a finger does.
 const coarsePointer = matchMedia('(pointer: coarse)');
@@ -174,7 +175,6 @@ const recesses = [
 	{name: 'Siste friminutt', english: 'the last recess', start: (13 * 60) + 15, length: 15},
 ];
 
-const formatTime = minutes => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 const startingBag = {clay: 4, glass: 16, catseye: 3, big: 1, steel: 1, king: 0};
 
 // The places on the gravel.
@@ -407,7 +407,6 @@ const patternFor = marble => {
 
 // MARK: The gravel
 
-const hexToRgb = hex => [Number.parseInt(hex.slice(1, 3), 16), Number.parseInt(hex.slice(3, 5), 16), Number.parseInt(hex.slice(5, 7), 16)];
 const rgba = ([red, green, blue], alpha = 1) => `rgba(${Math.round(red)}, ${Math.round(green)}, ${Math.round(blue)}, ${alpha})`;
 const shade = (color, amount) => color.map(value => clamp(value * amount, 0, 255));
 
@@ -851,11 +850,6 @@ const ringPath = Array.from({length: 121}, (_, index) => {
 
 const linePath = y => Array.from({length: 53}, (_, index) => [50 + (index * 10), y + (Math.sin(index * 0.9) * 1.2)]);
 
-const roundedRectangle = (context, x, y, rectangleWidth, rectangleHeight, radius) => {
-	context.beginPath();
-	context.roundRect(x, y, rectangleWidth, rectangleHeight, radius);
-};
-
 class GeoCitiesMarbles extends GeoCitiesElement {
 	#yard;
 	#width;
@@ -950,13 +944,7 @@ class GeoCitiesMarbles extends GeoCitiesElement {
 		}
 
 		const {context, output} = sound;
-		if (!this.#noiseBuffer) {
-			this.#noiseBuffer = new AudioBuffer({length: context.sampleRate, sampleRate: context.sampleRate});
-			const data = this.#noiseBuffer.getChannelData(0);
-			for (let index = 0; index < data.length; index++) {
-				data[index] = (Math.random() * 2) - 1;
-			}
-		}
+		this.#noiseBuffer ??= whiteNoise(context);
 
 		const start = context.currentTime + when;
 		const source = new AudioBufferSourceNode(context, {buffer: this.#noiseBuffer});
@@ -2638,7 +2626,7 @@ class GeoCitiesMarbles extends GeoCitiesElement {
 	}
 
 	#updateLcd() {
-		const lines = [`DAG ${this.#day}: ${this.#currentRecess().name.toUpperCase()}`, `KLOKKA ${formatTime(this.#clockMinutes())}${this.#recess.isOver ? ' RIIING!' : ''}`, `RINGER ${formatTime(this.#currentRecess().start + this.#currentRecess().length)}`];
+		const lines = [`DAG ${this.#day}: ${this.#currentRecess().name.toUpperCase()}`, `KLOKKA ${timeOfDay(this.#clockMinutes())}${this.#recess.isOver ? ' RIIING!' : ''}`, `RINGER ${timeOfDay(this.#currentRecess().start + this.#currentRecess().length)}`];
 		if (this.#match) {
 			const name = this.#kid().name.toUpperCase();
 			const gameName = {hull: 'HULL', ring: 'RING', tower: 'TÅRN', 'my-tower': 'MITT TÅRN'}[this.#match.game];
@@ -3115,27 +3103,6 @@ class GeoCitiesMarbles extends GeoCitiesElement {
 		this.#yard.setLineDash([]);
 	}
 
-	#wrapText(text, maximumWidth) {
-		const words = text.split(' ');
-		const lines = [];
-		let line = '';
-		for (const word of words) {
-			const candidate = line ? `${line} ${word}` : word;
-			if (this.#yard.measureText(candidate).width > maximumWidth && line) {
-				lines.push(line);
-				line = word;
-			} else {
-				line = candidate;
-			}
-		}
-
-		if (line) {
-			lines.push(line);
-		}
-
-		return lines;
-	}
-
 	#drawBubble() {
 		if (!this.#bubble || (!this.reducedMotion && this.#gameTime > this.#bubble.until)) {
 			return;
@@ -3152,7 +3119,7 @@ class GeoCitiesMarbles extends GeoCitiesElement {
 		}
 
 		this.#yard.font = 'bold 17px "Comic Sans MS", "Comic Sans", "Chalkboard SE", cursive';
-		const lines = this.#wrapText(this.#bubble.text, 230);
+		const lines = wrapText(this.#yard, this.#bubble.text, 230);
 		const lineHeight = 20;
 		const boxWidth = Math.max(...lines.map(line => this.#yard.measureText(line).width)) + 20;
 		const boxHeight = (lines.length * lineHeight) + 14;
@@ -3625,7 +3592,7 @@ class GeoCitiesMarbles extends GeoCitiesElement {
 		});
 
 		this.on(canvas, 'keydown', event => {
-			if (event.altKey || event.ctrlKey || event.metaKey || !this.#match) {
+			if (hasModifier(event) || !this.#match) {
 				return;
 			}
 

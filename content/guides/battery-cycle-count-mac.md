@@ -37,6 +37,6 @@ macOS shows the condition and the cycle count in two places:
 1. Select “Power” in the sidebar. “Cycle Count” and “Maximum Capacity” (the health) are below “Health Information”.
 }
 
-Apple has a list of the maximum cycle count of each Mac model. [Apple: Determine battery cycle count for Mac laptops](https://support.apple.com/102888)
+Apple has a list of the maximum cycle count of each Mac model. <source:https://support.apple.com/102888>
 
 For one check, this is enough. Battery Indicator is for when you want the three values one click away, next to the time remaining.

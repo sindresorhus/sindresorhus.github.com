@@ -8,7 +8,7 @@ photo: '/assets/sindre-sorhus-small.jpg'
 
 I’m a full-time open-sourcerer and my work is funded by the community. [Read more about me and what I do.](/about)
 
-If you or your company are using any of my projects, consider supporting me so I can continue [my open source work](/open-source).
+If you or your company are using any of my projects, consider supporting me so I can continue [my open-source work](/open-source).
 
 ## Monthly Donations
 

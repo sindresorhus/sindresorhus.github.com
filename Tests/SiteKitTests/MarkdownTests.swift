@@ -912,6 +912,71 @@ struct MarkdownTests {
 		])
 	}
 
+	@Test
+	func `css code is split into comments, at-rules, selectors, properties, and numbers, and other words stay plain`() {
+		let source = "/* Dark */\n@media (prefers-color-scheme: dark) {\n\t.V8Lvo, :root {\n\t\tmargin-left: 50% !important;\n\t\tcolor: white;\n\t}\n}"
+		let parts = source.cssCodeParts
+
+		#expect(parts.map(\.text).joined() == source)
+		#expect(tokens(of: parts) == [
+			"comment /* Dark */",
+			"keyword @media",
+			"member prefers-color-scheme",
+			"type .V8Lvo, :root",
+			"member margin-left",
+			"number 50%",
+			"keyword !important",
+			"member color",
+		])
+	}
+
+	@Test
+	func `a css hex color is one number, also when it starts with a digit, and an id selector stays a selector`() {
+		let source = "#header {\n\tcolor: #1a2b3c;\n\tbackground: #fff;\n}"
+		let parts = source.cssCodeParts
+
+		#expect(tokens(of: parts) == [
+			"type #header",
+			"member color",
+			"number #1a2b3c",
+			"member background",
+			"number #fff",
+		])
+	}
+
+	@Test
+	func `applescript code is split into comments, strings, numbers, and keywords`() {
+		let source = "tell application \"Safari\"\n\treturn item 1 of input -- A comment.\nend tell"
+		let parts = source.appleScriptCodeParts
+
+		#expect(parts.map(\.text).joined() == source)
+		#expect(tokens(of: parts) == [
+			"keyword tell",
+			"string \"Safari\"",
+			"keyword return",
+			"number 1",
+			"keyword of",
+			"comment -- A comment.",
+			"keyword end",
+			"keyword tell",
+		])
+	}
+
+	@Test
+	func `python code is split into comments, strings, numbers, and keywords`() {
+		let source = "import subprocess\n\nsubprocess.run(['open', \"a\"], 2) # A comment."
+		let parts = source.pythonCodeParts
+
+		#expect(parts.map(\.text).joined() == source)
+		#expect(tokens(of: parts) == [
+			"keyword import",
+			"string 'open'",
+			"string \"a\"",
+			"number 2",
+			"comment # A comment.",
+		])
+	}
+
 	/**
 	Like on GitHub, an unused definition is not shown. The parser leaves it out, so it is not a problem.
 	*/
@@ -1476,7 +1541,7 @@ struct MarkdownTests {
 		let document = MarkdownDocument(parsing: "Press ++Command+Shift+V++ or ++Q++.")
 
 		#expect(document.html.rawValue.contains(#"<kbd class="keyboard-shortcut" title="Command+Shift+V" translate="no"><kbd class="modifier-key-command">Command</kbd>"#))
-		#expect(document.html.rawValue.contains(#"or <kbd title="Q" translate="no">Q</kbd>."#))
+		#expect(document.html.rawValue.contains(#"or <span class="keyboard-shortcut-with-punctuation"><kbd title="Q" translate="no">Q</kbd>.</span>"#))
 		#expect(document.problems.map(\.reason) == ["The modifiers of the keyboard shortcut `Command+Shift+V` must be in the order of Apple: Shift, Command, like `Shift+Command+V`."])
 		#expect(MarkdownDocument(parsing: "Press ++Control+Option+Shift+Command+K++.").problems.isEmpty)
 	}
@@ -1593,12 +1658,16 @@ struct MarkdownTests {
 	}
 
 	@Test
-	func `the closing punctuation after a shortcut of more than one key stays on its line`() {
+	func `the closing punctuation or the rest of a word after a shortcut stays on its line`() {
 		let html = MarkdownDocument(parsing: "Press ++Shift+Command+V++), ++Q++, or ++Control+C++ to stop.").html
 
 		#expect(html.rawValue.contains(#"Press <span class="keyboard-shortcut-with-punctuation"><kbd class="keyboard-shortcut" title="Shift+Command+V" translate="no"><kbd class="modifier-key-shift">Shift</kbd>"#))
-		#expect(html.rawValue.contains(#"<kbd>V</kbd></kbd>),</span> <kbd title="Q" translate="no">Q</kbd>, or <kbd class="keyboard-shortcut" title="Control+C" translate="no">"#))
+		#expect(html.rawValue.contains(#"<kbd>V</kbd></kbd>),</span> <span class="keyboard-shortcut-with-punctuation"><kbd title="Q" translate="no">Q</kbd>,</span> or <kbd class="keyboard-shortcut" title="Control+C" translate="no">"#))
 		#expect(html.rawValue.contains(#"<kbd>C</kbd></kbd> to stop."#))
+
+		let clickHTML = MarkdownDocument(parsing: "++Command++-click, or ++Option++-right-click it.").html
+		#expect(clickHTML.rawValue.contains("Command</kbd>-click,</span> or "))
+		#expect(clickHTML.rawValue.contains("Option</kbd>-right-click</span> it."))
 	}
 
 	@Test
@@ -1713,6 +1782,16 @@ struct MarkdownTests {
 		#expect(document.html.rawValue.contains("<kbd>&quot;</kbd>"))
 	}
 
+	@Test
+	func `a key with a glyph and a name has a class for its glyph`() {
+		let html = MarkdownDocument(parsing: "Press ++Fn+Return++ or ++⌫++ or ++Space++").html.rawValue
+
+		#expect(html.contains(#"<kbd class="key-with-glyph-fn">Fn</kbd>"#))
+		#expect(html.contains(#"<kbd class="key-with-glyph-return">Return</kbd>"#))
+		#expect(html.contains(#"<kbd class="delete-key" title="Delete" translate="no"><span role="img" aria-label="Delete">⌫</span></kbd>"#))
+		#expect(html.contains(#"<kbd title="Space" translate="no">Space</kbd>"#))
+	}
+
 	/**
 	A screen reader would read the Unicode name of the glyph, like “black left-pointing triangle”.
 	*/
@@ -1772,7 +1851,16 @@ struct MarkdownTests {
 
 		#expect(html.rawValue.contains(#"<code translate="no">com.sindresorhus<wbr>.Dato<wbr>.joined<wbr>Video<wbr>Call</code>"#))
 		#expect(html.rawValue.contains(#"<code class="short-code" translate="no">a.b</code>"#))
-		#expect(html.rawValue.contains(#"<code translate="no">dato://<wbr>open<wbr>?date<wbr>=friday<wbr>%20noon<wbr>&amp;x<wbr>=1</code>"#))
+		#expect(html.rawValue.contains(#"<code translate="no">dato://<wbr>open<wbr>?date=friday<wbr>%20noon<wbr>&amp;x=1</code>"#))
+	}
+
+	@Test
+	func `code that is only a hex color has a dot of the color, and other code has none`() {
+		let html = MarkdownDocument(parsing: "Use `#ff69b4`, `#F00`, `#ff69b` or `a #fff`.").html.rawValue
+
+		#expect(html.contains(##"<code class="short-code" translate="no"><svg class="color-swatch" width="12" height="12" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="4.5" fill="#ff69b4""##))
+		#expect(html.contains(##"fill="#F00""##))
+		#expect(html.ranges(of: "<svg").count == 2)
 	}
 
 	@Test
@@ -1789,6 +1877,10 @@ struct MarkdownTests {
 		// The space before the link is wider, also when the icon is not there for the second link.
 		#expect(html.hasPrefix(#"<p>See<span class="link-icon-space"> </span><a href="/dato">"#))
 		#expect(html.ranges(of: "link-icon-space").count == 1)
+
+		// An opening parenthesis stays on the line of the icon after it.
+		let parenthesis = MarkdownDocument(parsing: "Get it ([Dato](/dato)).", options: options).html.rawValue
+		#expect(parenthesis.contains(#"Get it <span class="link-icon">(<a href="/dato"><span class="link-icon"><i></i>Dato</span></a></span>)."#))
 	}
 
 	@Test
@@ -1852,9 +1944,16 @@ struct MarkdownTests {
 	}
 
 	@Test
+	func `a version stays with its product, and a short number stays with the word after it`() {
+		let html = MarkdownDocument(parsing: "On macOS 27.3 and later, wait 30 days.").html
+
+		#expect(html.rawValue == "<p>On macOS\u{00A0}27.3 and later, wait 30\u{00A0}days.</p>\n")
+	}
+
+	@Test
 	func `a shortcut of one key ends at its own plus signs, not at the next shortcut`() {
 		let html = MarkdownDocument(parsing: "Press ++Q++ twice while holding ++Command++.").html
-		#expect(html.rawValue.contains(#"Press <kbd title="Q" translate="no">Q</kbd> twice while holding <kbd class="modifier-key-command" title="Command" translate="no">Command</kbd>."#))
+		#expect(html.rawValue.contains(#"Press <kbd title="Q" translate="no">Q</kbd> twice while holding <span class="keyboard-shortcut-with-punctuation"><kbd class="modifier-key-command" title="Command" translate="no">Command</kbd>.</span>"#))
 	}
 
 	@Test
@@ -2188,6 +2287,10 @@ struct MarkdownTests {
 		#expect(html.rawValue.contains("Calculate Bearing\n<span class=\"list-description\">Get the compass direction between <em>two</em> coordinates.</span>"))
 		#expect(html.rawValue.contains("Get Active Browser Tab\n<span class=\"list-subtitle\">Gets the URL and title</span>\n<span class=\"list-description\">Supports Safari.</span>"))
 		#expect(MarkdownDocument(parsing: "Not a list\n: no subtitle").html.rawValue == "<p>Not a list\n: no subtitle</p>\n")
+
+		// Two or more descriptions make a described list, but one note below an item does not.
+		#expect(html.rawValue.hasPrefix("<ul class=\"described-list\">"))
+		#expect(MarkdownDocument(parsing: "1. One\n2. Two\n\t:: A note.").html.rawValue.hasPrefix("<ol>"))
 	}
 
 	@Test
@@ -2316,6 +2419,19 @@ struct PlainMarkdownRewriterTests {
 
 		#expect(result.didChange)
 		#expect(result.markdown == "Text  and A (One. Two.).")
+	}
+
+	@Test
+	func `a drawing in HTML with a style is left out, and other HTML stays`() {
+		let result = Self.plain("Before.\n\n<div>\n\t<style>@scope {\n\t\tspan { color: red; }\n\t}</style>\n\t<span>Drawing</span>\n</div>\n\n<div>Text</div>\n\nAfter.")
+
+		#expect(result.didChange)
+		#expect(!result.markdown.contains("@scope"))
+		#expect(!result.markdown.contains("Drawing"))
+		#expect(result.markdown.contains("<div>Text</div>"))
+		#expect(result.markdown.contains("After."))
+		#expect(Self.plain(#"<div><style media="screen">span { color: red; }</style></div>"#).markdown.isEmpty)
+		#expect(Self.plain(#"<div title="<style>">Keep me</div>"#).markdown.contains("Keep me"))
 	}
 
 	@Test
@@ -2822,11 +2938,18 @@ extension MarkdownTests {
 	}
 
 	@Test(arguments: [
-		("open?date=friday%20noon", ["open", "?date", "=friday", "%20noon"]),
+		("open?date=friday%20noon", ["open", "?date=friday", "%20noon"]),
 		("NSShowAppCentricOpenPanel", ["NSShow", "App", "Centric", "Open", "Panel"]),
 		("mDNSResponder", ["mDNSResponder"]),
 		("85%; 5:12", ["85%; 5:12"]),
 		("https://wa.me/a.b", ["https://", "wa.me/", "a", ".b"]),
+		("https://generativelanguage.googleapis.com/v1beta", ["https://", "generativelanguage", ".googleapis", ".com/", "v1beta"]),
+		("https://www.google.com", ["https://", "www.google", ".com"]),
+		("new TextEncoder().encode(string)", ["new TextEncoder()", ".encode(string)"]),
+		("a.b...", ["a.b", "..."]),
+		("call(value, ...makeMoreValues())", ["call(value, ...makeMoreValues())"]),
+		("process.env.HOMEDRIVE + process.env.HOMEPATH", ["process.env.HOMEDRIVE + process.env.HOMEPATH"]),
+		("new DataView(array.buffer, array.byteOffset).getInt32(0)", ["new DataView(array.buffer, array.byteOffset)", ".getInt32(0)"]),
 	])
 	func `long code breaks where it reads well`(code: String, parts: [String]) {
 		let lineBreakParts: [String] = code.codeLineBreakParts.map(String.init)

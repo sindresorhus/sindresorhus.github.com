@@ -63,7 +63,7 @@ While my free [Actions](/actions) app provides useful functionality for the Shor
 > [!IMPORTANT]
 > Restart your device if the actions do not show up in the Shortcuts app. [What to do when the actions do not show up ›](#troubleshooting)
 
-#### Included actions
+## Included Actions {#included-actions}
 
 - Get Active Browser Tab
 	: Gets the URL and title of the active browser tab

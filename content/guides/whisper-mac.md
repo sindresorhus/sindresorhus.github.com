@@ -2,6 +2,7 @@
 title: 'How to Use Whisper on Mac'
 description: 'Run the Whisper speech recognition model of OpenAI locally on your Mac, with the Aiko app, or with whisper.cpp in Terminal.'
 publicationDate: 2026-11-12
+updateDate: 2026-12-20
 topic: 'audio-and-video'
 apps: [
 	'aiko'
@@ -21,7 +22,7 @@ Whisper is the speech recognition model of OpenAI. It runs on your Mac, without 
 1. Click the export button in the toolbar, and choose a format, like “Text” or “SRT (Subtitles)”.
 }
 
-Aiko has the large Whisper model in the app on Mac, so it needs no setup. It opens the audio and video formats of macOS, like M4A, MP3, WAV, MP4, and MOV, finds the language itself, and can translate the speech to English. <guide:transcribe-audio-to-text-mac>
+Aiko has the large Whisper model in the app on Mac, so it needs no setup, but [it needs an Apple silicon Mac with at least 16 GB of memory](/aiko#why-does-the-app-take-up-so-much-space-on-disk-and-memory). It opens the audio and video formats of macOS, like M4A, MP3, WAV, MP4, and MOV, finds the language itself, and can translate the speech to English. <guide:transcribe-audio-to-text-mac>
 
 ## Without an app
 

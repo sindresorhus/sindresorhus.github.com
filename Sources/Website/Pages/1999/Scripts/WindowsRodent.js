@@ -1,5 +1,5 @@
 // Rodent’s Revenge on the desktop of the 1999 page, like the one of the Microsoft Entertainment Pack (Christopher Lee Fraley, 1991): the mouse pushes rows of movable blocks to box in the cats, which chase it along the shortest way. A cat that cannot move sits, and when all the cats of a wave sit, they turn into cheese, which the mouse eats for points. Sink holes hold the mouse for a while, mouse traps snap, and balls of yarn roll around and squash it. With reduced motion, the cats move only when the mouse moves. Nothing makes a sound until the visitor turns on the sound.
-import GeoCitiesElement, {randomItem, playTone, clamp, seededRandom} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, playTone, clamp, seededRandom, setText, hasModifier, whiteNoise} from '/scripts/geocities-element.js';
 
 // The field is 23 × 23 squares of 32 pixels, with the wall around it, under a panel with the spare mice, the clock, and the score.
 const size = 23;
@@ -348,9 +348,7 @@ class GeoCitiesWindowsRodent extends GeoCitiesElement {
 		const text = `Level ${game.level} ★ Wave ${wave} of ${game.waves.length} ★ Cats ${game.cats.length} ★ Score ${game.score.toLocaleString('en-US')} ★ Best ${Math.max(this.#best, game.score).toLocaleString('en-US')}`;
 		const {stats} = this.parts;
 
-		if (stats.textContent !== text) {
-			stats.textContent = text;
-		}
+		setText(stats, text);
 	}
 
 	get #isSoundOn() {
@@ -386,13 +384,7 @@ class GeoCitiesWindowsRodent extends GeoCitiesElement {
 		}
 
 		const {context, output} = audio;
-		const length = Math.ceil(context.sampleRate * duration);
-		const buffer = context.createBuffer(1, length, context.sampleRate);
-		const samples = buffer.getChannelData(0);
-
-		for (let index = 0; index < length; index++) {
-			samples[index] = (Math.random() * 2) - 1;
-		}
+		const buffer = whiteNoise(context, duration);
 
 		const source = context.createBufferSource();
 		const filter = context.createBiquadFilter();
@@ -1605,7 +1597,7 @@ class GeoCitiesWindowsRodent extends GeoCitiesElement {
 	}
 
 	#keyDown(event) {
-		if (event.ctrlKey || event.altKey || event.metaKey) {
+		if (hasModifier(event)) {
 			return;
 		}
 

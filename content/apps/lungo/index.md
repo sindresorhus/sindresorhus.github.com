@@ -153,7 +153,15 @@ defaults export com.sindresorhus.Lungo-setapp - | defaults import com.sindresorh
 
 Yes. Run `caffeinate -di` in the Terminal app, and your Mac and the screen stay awake until you press ++Control+C++. Add `-t 3600` to stop after an hour.
 
-Lungo adds a menu bar icon to turn it on and off with one click, preset durations (and custom ones with Shortcuts), and settings like “Deactivate when switching to battery” and “Allow display to sleep while keeping computer awake”.
+To let the screen turn off as usual, use `caffeinate -i`. To keep the Mac awake only while it is connected to power, use `caffeinate -s`.
+
+| | macOS | Lungo |
+| --- | --- | --- |
+| Keep the Mac and the screen awake | ✓ | ✓ |
+| Stop after a set time | ✓ | ✓ |
+| Let the screen turn off | ✓ | ✓ |
+| Turn on and off from the menu bar or with a keyboard shortcut | × | ✓ |
+| Turn off when you unplug the power adapter | ✓ | ✓ |
 
 ### How is it different from Amphetamine? {#how-is-it-different-from-amphetamine}
 <!-- @faq.compares Amphetamine -->

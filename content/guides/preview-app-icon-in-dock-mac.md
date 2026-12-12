@@ -37,7 +37,7 @@ macOS can give a file or a folder a custom icon:
 @Steps {
 1. Open the image in Preview, and choose “Edit › Copy”.
 1. In Finder, select the file or folder, and choose “File › Get Info”.
-1. In the Info window, click the small icon at the top, and choose “Edit › Paste”.
+1. In the Info window, click the small icon at the top, and choose “Edit › Paste”. <source:https://support.apple.com/guide/mac-help/mchlp2313/mac>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/mac-help/mchlp2313/mac) This shows your image as an icon in Finder, and you must paste it again after each change of the design. To remove it, click the small icon again, and choose “Edit › Cut”. Icon Preview is for the Dock and the menu bar, and it follows the file.
+This shows your image as an icon in Finder, and you must paste it again after each change of the design. To remove it, click the small icon again, and choose “Edit › Cut”. Icon Preview is for the Dock and the menu bar, and it follows the file.

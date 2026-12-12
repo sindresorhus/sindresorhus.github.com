@@ -1,5 +1,6 @@
 // Bop It! on the 1999 page: the toy of Hasbro (1996) that yells commands, and Bop It Extreme (1998), drawn on a canvas. A voice of `speechSynthesis` yells “Bop it!”, “Twist it!”, or “Pull it!” over a drum loop made with the Web Audio API, and the visitor does it the right way before the next beat. The beat speeds up, a wrong or late move ends the round, and the best scores and the charge of the batteries are kept in the browser. Nothing makes a sound until the visitor presses Start or turns on the sound, and the canvas only animates while it is on the screen and the tab is visible. With reduced motion, the toy does not wiggle, and the parts only move while the visitor moves them.
-import GeoCitiesElement, {randomItem, clamp} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, clamp, setText, hasModifier, whiteNoise} from '/scripts/geocities-element.js';
+import {angleChange} from '/scripts/geocities-canvas.js';
 
 // What the toy yells, in English and in Norwegian. “Dunk den” is what we said for “bop it” in the schoolyard.
 const languages = {
@@ -557,13 +558,7 @@ class GeoCitiesBopIt extends GeoCitiesElement {
 			audio.context = sound.context;
 			audio.output = new GainNode(audio.context, {gain: 0.5});
 			audio.output.connect(sound.output);
-			const buffer = audio.context.createBuffer(1, audio.context.sampleRate, audio.context.sampleRate);
-			const samples = buffer.getChannelData(0);
-			for (let index = 0; index < samples.length; index++) {
-				samples[index] = (Math.random() * 2) - 1;
-			}
-
-			audio.noise = buffer;
+			audio.noise = whiteNoise(audio.context);
 		}
 
 		audio.context.resume();
@@ -1347,9 +1342,7 @@ class GeoCitiesBopIt extends GeoCitiesElement {
 		const meter = '▮'.repeat(filled) + '▯'.repeat(4 - filled);
 		const first = game.who === 'sister' && this.#isRunning() ? `Lillesøster ${game.score}` : `Score ${game.score}`;
 		const text = `${first} ★ Best ${this.#best[toy]} ★ Trond ${rivals[toy]} ★ 🔋 ${meter} ${level}%`;
-		if (stats.textContent !== text) {
-			stats.textContent = text;
-		}
+		setText(stats, text);
 
 		if (battery <= 0) {
 			batteries.dataset.state = 'dead';
@@ -2045,12 +2038,7 @@ class GeoCitiesBopIt extends GeoCitiesElement {
 				// The crank follows the angle of the finger around its middle, and half a turn counts as a twist.
 				const {twist} = layout;
 				const angle = Math.atan2(point.y - twist.y, point.x - twist.x);
-				let delta = angle - gesture.lastAngle;
-				if (delta > Math.PI) {
-					delta -= Math.PI * 2;
-				} else if (delta < -Math.PI) {
-					delta += Math.PI * 2;
-				}
+				const delta = angleChange(gesture.lastAngle, angle);
 
 				gesture.lastAngle = angle;
 				motion.crank += delta;
@@ -2131,7 +2119,7 @@ class GeoCitiesBopIt extends GeoCitiesElement {
 	}
 
 	#keyDown(event) {
-		if (event.altKey || event.ctrlKey || event.metaKey) {
+		if (hasModifier(event)) {
 			return;
 		}
 

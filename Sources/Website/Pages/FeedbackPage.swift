@@ -665,6 +665,13 @@ extension FeedbackPage {
 					.fieldBox()
 					.color(.bodyText)
 					.hoverFill(.cardHover, color: .primaryText)
+					// On phones, slightly smaller text and less space, so more names, like “Supercharge”, fit on one line, and the rows of the list have one height. The tiles stay at least 44 pixels high.
+					.below(.smallTablet) {
+						$0
+							.padding(.rootEm(0.5))
+							.gap(.rootEm(0.5))
+							.font(size: .rootEm(0.9375))
+					}
 			case .appNotice:
 				// Plain text, like a subtitle of the title above it, as a box looks like one more field above the filter field.
 				Style()
@@ -672,11 +679,11 @@ extension FeedbackPage {
 					.color(.secondaryText)
 					.textLinks()
 			case .notes:
-				// A quiet card, not an outline, so the notes do not look like one more empty field above the message field. The prose inside has the space at the sides.
+				// A quiet box, not an outline, so the notes do not look like one more empty field above the message field. It has the corners of the fields below it, so the form is one set of boxes. The prose inside has the space at the sides.
 				Style()
 					.margin(.bottom, .rootEm(1))
 					.padding(.vertical, .rootEm(1.25))
-					.cardSurface(isInteractive: false)
+					.fieldBox()
 			case .shownWithSelectedApp:
 				// The notes and the form show when `feedback.js` has added the app and its notes above the form. Before, on a slow network, the form would show first and then move down by the height of the notes while the visitor types. Without JavaScript, they stay hidden, and the notice shows instead.
 				Style()

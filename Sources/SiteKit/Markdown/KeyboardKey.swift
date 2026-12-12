@@ -82,6 +82,34 @@ public enum KeyboardKey: Hashable, Sendable {
 		}
 	}
 
+	/**
+	A key that is written as its name, but that also has a glyph, which the page shows before the name, like “↩ Return”, as the glyph is on the key or in the menus of macOS. The raw value is the name on the keyboard of a Mac.
+	*/
+	public enum KeyWithGlyph: String, CaseIterable, Sendable {
+		case function = "Fn"
+		case `return` = "Return"
+		case tab = "Tab"
+		case escape = "Esc"
+
+		/**
+		The glyph of the key, with the variation selector for text, as some browsers show a glyph like `🌐` or `↩` as an emoji without it.
+		*/
+		public var glyph: String {
+			let character: Character = switch self {
+			case .function:
+				"🌐"
+			case .return:
+				Glyph.return.rawValue
+			case .tab:
+				Glyph.tab.rawValue
+			case .escape:
+				Glyph.escape.rawValue
+			}
+
+			return "\(character)\u{FE0E}"
+		}
+	}
+
 	case modifier(Modifier)
 	case glyph(Glyph)
 
@@ -216,7 +244,23 @@ public enum KeyboardKey: Hashable, Sendable {
 		return modifier
 	}
 
-	fileprivate static let functionKey = Self.named("Fn")
+	/**
+	The element of a key that shows both its glyph and its name, like “⌘ Command” or “⌫ Delete”, or `nil` for a key that only shows what its HTML has, like `K` or `◀`.
+	*/
+	var element: MarkdownElement? {
+		switch self {
+		case .modifier(let modifier):
+			.modifierKey(modifier)
+		case .glyph(.delete):
+			.deleteKey
+		case .named(let name):
+			KeyWithGlyph(rawValue: name).map(MarkdownElement.keyWithGlyph)
+		case .glyph, .plus:
+			nil
+		}
+	}
+
+	fileprivate static let functionKey = Self.named(KeyWithGlyph.function.rawValue)
 
 	/**
 	Whether this key is a modifier in a shortcut. Fn is displayed as a named key but follows the modifier rules.
@@ -264,8 +308,8 @@ public enum KeyboardKey: Hashable, Sendable {
 		let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".map(String.init)
 		let digits = (0...9).map(String.init)
 		let functionKeys = (1...20).map { "F\($0)" }
-		let named = ["Return", "Enter", "Space", "Tab", "Esc", "Delete", "Forward Delete", "Fn", "Home", "End", "Page Up", "Page Down", "Caps Lock", "Win"]
-		return Set(letters + digits + functionKeys + named)
+		let named = ["Enter", "Space", "Delete", "Forward Delete", "Home", "End", "Page Up", "Page Down", "Caps Lock", "Win"]
+		return Set(letters + digits + functionKeys + named + KeyWithGlyph.allCases.map(\.rawValue))
 	}()
 
 	/**

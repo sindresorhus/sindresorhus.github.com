@@ -32,7 +32,7 @@ extension Site {
 			Self.robots
 		}
 
-		Route.text(#path("/humans.txt")) {
+		Route.text(Self.humansPath) {
 			Self.humans
 		}
 
@@ -96,6 +96,11 @@ extension Site {
 			}
 		}
 	}
+
+	/**
+	The file that says who made the site, which the head of each page links to.
+	*/
+	static let humansPath = #path("/humans.txt")
 
 	static let llmsPath = #path("/llms.txt")
 
@@ -203,7 +208,7 @@ extension Site {
 		// A section for each topic, in the order of the list of guides (``GuidesPage``), so an assistant finds the guides of a topic together, like the menu bar guides.
 		for group in content.guideTopicGroups {
 			lines += ["", "## Guides: \(group.topic.title)", ""]
-			lines += group.guides.map { content.llmsLine(of: $0.guide, copiedPages: copiedPages) }
+			lines.append(group.guides.llmsLines(copiedPages: copiedPages))
 		}
 
 		// The shared shortcuts that the app pages link to, with their names from iCloud, as the link texts on the pages are often only “Example shortcut”. A shortcut that several pages link to is listed for the first app. A shortcut that still has the default name of the Shortcuts app, like “New Shortcut 22”, is left out, as the name says nothing. By name, as the shortcuts of an app are loaded in no order.
@@ -463,12 +468,32 @@ extension SiteContent {
 		let facts = [appListing.llmsFacts, appListing.ratingSentence(at: buildDate)].compactMap(\.self).joined(separator: " ")
 		return Site.llmsLink(app.title, url: url, description: "\(app.subtitle). \(facts)")
 	}
+}
 
+extension Guide {
 	/**
 	The item of a guide in `llms.txt`, with its short answer, like in the list of the guides of an app in its Markdown copy.
 	*/
-	fileprivate func llmsLine(of guide: Guide, copiedPages: MarkdownCopy.Index) -> String {
-		Site.llmsLink(guide.title, url: guide.llmsURL(copiedPages: copiedPages), description: guide.description)
+	fileprivate func llmsLine(copiedPages: MarkdownCopy.Index) -> String {
+		Site.llmsLink(self.title, url: llmsURL(copiedPages: copiedPages), description: self.description)
+	}
+}
+
+extension [Guide] {
+	/**
+	The list of the items of the guides in `llms.txt`.
+	*/
+	fileprivate func llmsLines(copiedPages: MarkdownCopy.Index) -> String {
+		map { $0.llmsLine(copiedPages: copiedPages) }.joined(separator: "\n")
+	}
+}
+
+extension [Guide.Resolved] {
+	/**
+	The same guide list for topic and audience pages, which also have the apps of each guide.
+	*/
+	fileprivate func llmsLines(copiedPages: MarkdownCopy.Index) -> String {
+		map(\.guide).llmsLines(copiedPages: copiedPages)
 	}
 }
 
@@ -501,8 +526,8 @@ extension AppPage {
 			}
 
 			// The guides of the app, which the page lists at its end (``AppFooterLinks``), with the links of their Markdown copies, like in `llms.txt`.
-			let guides = content.guides(about: app).map { content.llmsLine(of: $0, copiedPages: copiedPages) }
-			let guidesSection = guides.isEmpty ? "" : "\n\n## \(App.Section.guides.title)\n\n\(guides.joined(separator: "\n"))"
+			let guides = content.guides(about: app)
+			let guidesSection = guides.isEmpty ? "" : "\n\n## \(App.Section.guides.title)\n\n\(guides.llmsLines(copiedPages: copiedPages))"
 
 			return app.exportedMarkdown(
 				body: app.fullMarkdown(project: content.project),
@@ -524,7 +549,7 @@ extension GuidePage {
 
 			return guide.exportedMarkdown(
 				body: guide.file.plainMarkdown(project: content.project),
-				introduction: "Updated: \(guide.lastModified.foundationDate.formatted(.siteDay))\n\n\(appLines)",
+				introduction: "\(guide.updateDate == nil ? "Published" : "Updated"): \(guide.lastModified.foundationDate.formatted(.siteDay))\n\n\(appLines)",
 				project: content.project,
 				copiedPages: copiedPages
 			)
@@ -627,20 +652,54 @@ extension OpenSourcePage {
 extension AppsPage {
 	var markdownCopy: MarkdownCopy? {
 		// The featured apps first, like `llms.txt`, as the page shows other featured apps each day.
-		appListCopy(of: content.activeApps.startingWith(content.featuredApps), content: content)
+		// The sets of the page after the apps, as a heading between them would put the other apps below it.
+		appListCopy(of: content.activeApps.startingWith(content.featuredApps), content: content) { copiedPages in
+			let sets = AppSet.available(in: content).map { set, apps in
+				"- \(set.title): \(set.summary). \(apps.map { $0.llmsURL(copiedPages: copiedPages).markdownLink($0.title) }.joined(separator: ", "))"
+			}
+
+			return sets.isEmpty ? nil : "## \(AppSet.sectionTitle)\n\n\(sets.joined(separator: "\n"))"
+		}
 	}
 }
 
 extension AppCategoryPage {
 	// The featured apps first, like the page, but in the order of the site settings, not of the day, so the copy does not change each day.
 	var markdownCopy: MarkdownCopy? {
-		appListCopy(of: category.apps(in: content).startingWith(content.featuredApps), content: content)
+		appListCopy(of: category.apps(in: content).startingWith(content.featuredApps), content: content) { _ in
+			switch category {
+			case .free:
+				"\(Self.reviewInvitationQuestion) \(Self.reviewInvitationText)"
+			case .paid:
+				// The links go to sections of the FAQ and to the older versions, which are HTML pages.
+				"## Buying the Apps\n\n" + Self.purchaseFacts
+					.map { Site.llmsLink($0.title, url: $0.destination.absoluteURL(on: path), description: $0.description) }
+					.joined(separator: "\n")
+			default:
+				nil
+			}
+		}
+	}
+}
+
+extension GuidesPage {
+	/**
+	The introduction and the item of each guide in `llms.txt`, below the title of its topic, so an assistant that reads the page finds the guide for a question (``SiteSearch/Config/assistantPrompt``).
+	*/
+	var markdownCopy: MarkdownCopy? {
+		MarkdownCopy { [self] copiedPages in
+			let topics = content.guideTopicGroups.map { group in
+				"## \(group.topic.title)\n\n\(group.guides.llmsLines(copiedPages: copiedPages))"
+			}
+
+			return markdownCopyText(Self.intro, topics.joined(separator: "\n\n").nilIfEmpty)
+		}
 	}
 }
 
 extension AudienceGuidesPage {
 	/**
-	The introduction, the table without the syntax of the site, like the Mac names of the things that Windows users know (``Guide/Audience/presentation(guides:)``), with its guides as links to their Markdown copies or the sections of their pages, and the item of each guide in `llms.txt`, as the page is only a list. A table with a row for each guide is the list, like on the page.
+	The introduction, the sentence below the drawing of the keys (``Guide/Audience/keyboardNote``), the table without the syntax of the site, like the Mac names of the things that Windows users know (``Guide/Audience/presentation(guides:)``), with its guides as links to their Markdown copies or the sections of their pages, and the item of each guide in `llms.txt`, in the groups of the page (``Guide/Audience/Presentation/guideGroups``), as the page is only a list. A table with a row for each guide is the list, like on the page.
 	*/
 	var markdownCopy: MarkdownCopy? {
 		MarkdownCopy { [self] copiedPages in
@@ -653,13 +712,16 @@ extension AudienceGuidesPage {
 				)
 			}
 
-			// Like the page, a table with a row for each guide is the list.
+			// Like the page, a table with a row for each guide is the list, and a long list is in groups by topic.
 			let guides = presentation.guideList.map { guides in
-				let lines = guides.map { content.llmsLine(of: $0.guide, copiedPages: copiedPages) }
-				return "## Guides\n\n" + lines.joined(separator: "\n")
+				let list = presentation.guideGroups.map { groups in
+					groups.map { "### \($0.topic?.title ?? "Other Guides")\n\n\($0.guides.llmsLines(copiedPages: copiedPages))" }.joined(separator: "\n\n")
+				} ?? guides.llmsLines(copiedPages: copiedPages)
+
+				return "## Guides\n\n" + list
 			}
-			let parts: [String?] = ["# \(audience.title)", "URL: \(path.absoluteURL.absoluteString)", audience.intro, table, guides]
-			return parts.compactMap(\.self).joined(separator: "\n\n")
+
+			return markdownCopyText(audience.intro, audience.keyboardNote, table, guides)
 		}
 	}
 }
@@ -670,20 +732,32 @@ extension GuideTopicPage {
 	*/
 	var markdownCopy: MarkdownCopy? {
 		MarkdownCopy { [self] copiedPages in
-			let guides = group.guides.map { content.llmsLine(of: $0.guide, copiedPages: copiedPages) }
-			return "# \(metadata.title)\n\nURL: \(path.absoluteURL.absoluteString)\n\n\(guides.joined(separator: "\n"))"
+			markdownCopyText(group.guides.llmsLines(copiedPages: copiedPages))
 		}
 	}
 }
 
 extension Page {
 	/**
-	The copy of a list of apps, like the apps page and the pages of its categories, with the item of each app in `llms.txt`, like the open-source page (``OpenSourcePage/plainMarkdown``), as the pages are only cards.
+	The text of the Markdown copy of a page that is not a content file, like a list of apps or guides: its title, its URL, and the parts, with a blank line between them. A part that is `nil` is left out.
 	*/
-	fileprivate func appListCopy(of apps: [App], content: SiteContent) -> MarkdownCopy {
+	func markdownCopyText(_ parts: String?...) -> String {
+		(["# \(metadata.title)", "URL: \(path.absoluteURL.absoluteString)"] + parts.compactMap(\.self)).joined(separator: "\n\n")
+	}
+
+	/**
+	The copy of a list of apps, like the apps page and the pages of its categories, with the item of each app in `llms.txt`, like the open-source page (``OpenSourcePage/plainMarkdown``), as the pages are only cards.
+
+	- Parameter ending: The text of the page after the apps, like the facts about buying the paid apps, if any.
+	*/
+	fileprivate func appListCopy(
+		of apps: [App],
+		content: SiteContent,
+		ending: @escaping @Sendable (_ copiedPages: MarkdownCopy.Index) -> String?
+	) -> MarkdownCopy {
 		MarkdownCopy { [self] copiedPages in
 			let lines = apps.map { content.llmsLine(of: $0, copiedPages: copiedPages) }
-			return "# \(metadata.title)\n\nURL: \(path.absoluteURL.absoluteString)\n\n\(metadata.description ?? "")\n\n\(lines.joined(separator: "\n"))"
+			return markdownCopyText(metadata.description, lines.joined(separator: "\n"), ending(copiedPages))
 		}
 	}
 }
@@ -908,14 +982,14 @@ extension App {
 	}
 
 	/**
-	The Markdown of the page with what the build adds from the facts of the app, like the common and shared questions and the older versions, where the page shows them (``App/Frontmatter/addingGeneratedSections(to:sharedQuestions:renderDownloadCard:)``), without the syntax of the site (``Markdown/Document/plainMarkdown(source:project:blockDirective:)``).
+	The Markdown of the page with what the build adds from the facts of the app, like the common and shared questions and the older versions, where the page shows them (``App/Frontmatter/addingGeneratedSections(to:sharedQuestions:faqIntroduction:renderComponent:)``), without the syntax of the site (``Markdown/Document/plainMarkdown(source:project:blockDirective:)``).
 	*/
 	fileprivate func fullMarkdown(project: Project) -> String {
 		namingShortcuts(in: documentWithGeneratedSections.plainMarkdown(source: file.body, project: project))
 	}
 
 	/**
-	The parsed Markdown of the page with what the build adds from the facts of the app, like the common and shared questions and the older versions, where the page shows them (``App/Frontmatter/addingGeneratedSections(to:sharedQuestions:renderDownloadCard:)``).
+	The parsed Markdown of the page with what the build adds from the facts of the app, like the common and shared questions and the older versions, where the page shows them (``App/Frontmatter/addingGeneratedSections(to:sharedQuestions:faqIntroduction:renderComponent:)``).
 	*/
 	var documentWithGeneratedSections: Document {
 		frontmatter.addingGeneratedSections(to: file.parsedBody, sharedQuestions: sharedQuestions)
@@ -1156,7 +1230,7 @@ extension SiteContent {
 
 extension MarkdownPage {
 	/**
-	The Markdown of the page with the sponsors from the frontmatter, where the page shows them, without the syntax of the site. The parsed `@Sponsors` directive places its tiers, so code examples remain literal. A `@Scheduled` block is only its content, and only when the page shows it, or before the first day of a sale, the sentence with its name and dates, and a link to its calendar event. A level 1 heading at the start, like “Thanks! 🙌”, is left out, as the copy starts with the title of the page (``ContentDocument/exportedMarkdown(body:introduction:project:copiedPages:)``), and a second title would start a new document.
+	The Markdown of the page with the sponsors from the frontmatter, where the page shows them, without the syntax of the site. The parsed `@Sponsors` directive places its tiers, so code examples remain literal. A `@Scheduled` block is only its content, and only when the page shows it, or before the first day of a sale, its dates, a sentence, and a link to its calendar event. A level 1 heading at the start, like “Thanks! 🙌”, is left out, as the copy starts with the title of the page (``ContentDocument/exportedMarkdown(body:introduction:project:copiedPages:)``), and a second title would start a new document.
 
 	- Parameter today: The day of the build, which decides what `@Scheduled` shows.
 	*/
@@ -1186,11 +1260,11 @@ extension MarkdownPage {
 				case .content:
 					return Array(directive.blockChildren)
 				case .saleAnnouncement(let announcement):
-					// The name of the sale in bold, as the copy has no title of an alert.
+					// The dates of the sale in bold, as the copy has no title of an alert.
 					return [
 						Paragraph(
-							Strong(Text("\(announcement.name):")),
-							Text(" \(announcement.message) "),
+							Strong(Text("\(announcement.dates):")),
+							Text(" \(SaleAnnouncement.message) "),
 							Markdown.Link(destination: .url(announcement.calendarPath.absoluteURL), text: "Add to Calendar")
 						),
 					]

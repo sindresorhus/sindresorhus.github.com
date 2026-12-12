@@ -196,11 +196,9 @@ struct OverflowMenu: ScriptedElement {
 						.display(.flex)
 						.rotationEffect(.degrees(90))
 				}
-			} else if variant == .chip {
-				// A chip shows the dots without a circle, as a circle in a chip looks doubled.
-				Icon.ellipsis.size(.rootEm(1.125))
 			} else {
-				Icon.dots
+				// The dots without a circle, as a circle in a chip looks doubled, and the round fill of the button under the pointer would draw a circle around a circle.
+				Icon.ellipsis.size(variant == .chip ? .rootEm(1.125) : .rootEm(1.25))
 			}
 		}
 		.style(Styles.container)
@@ -248,7 +246,7 @@ struct OverflowMenu: ScriptedElement {
 		case roundChip
 
 		/**
-		The “…” in a circle, without a chip, next to a row of links or a title.
+		The “…” without a chip, next to a row of links or a title.
 		*/
 		case dots
 

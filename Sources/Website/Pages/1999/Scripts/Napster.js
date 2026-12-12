@@ -1,14 +1,6 @@
 // Napster and the CD burner on the 1999 page. The search finds the hits of 1999 on the computers of other kids, often with the wrong name. The downloads share the modem of the visitor, and each goes no faster than the modem at the other end, by a clock of the night where a second is a minute. Then the burner writes the songs to a CD, as long as nobody touches the computer. The coasters are kept in the browser.
-import GeoCitiesElement, {randomItem, randomInteger, plural} from '/scripts/geocities-element.js';
-
-const sum = numbers => {
-	let total = 0;
-	for (const number of numbers) {
-		total += number;
-	}
-
-	return total;
-};
+import GeoCitiesElement, {randomItem, randomInteger, plural, sum} from '/scripts/geocities-element.js';
+import {minutesAndSeconds, timeOfDay} from '/scripts/geocities-time.js';
 
 const songs = [
 	{artist: 'Eiffel 65', title: 'Blue (Da Ba Dee)', seconds: 219},
@@ -56,7 +48,6 @@ const fileName = (song, style) => {
 };
 
 const formatSize = kilobytes => `${(kilobytes / 1024).toFixed(1)} MB`;
-const formatLength = seconds => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
 
 // Sets up Napster and the CD burner, with the element for its helpers, like `say()`, `on()`, and `interval()`, and its parts.
 const setUpNapster = (napster, {search: searchForm, query, results, clock, transfers: transferList, library, capacity, capacityFill, label: labelInput, burn: burnButton, burner, buffer: bufferFill, written: writtenFill, burnStatus, disc, discLabel, coasters: coastersText}) => {
@@ -75,7 +66,7 @@ const setUpNapster = (napster, {search: searchForm, query, results, clock, trans
 
 	const renderClock = () => {
 		const minutes = (23 * 60) + nightMinutes;
-		const time = `${String(Math.floor(minutes / 60) % 24).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+		const time = timeOfDay(minutes);
 		const active = transfers.filter(transfer => transfer.state === 'downloading');
 		const speed = sum(active.map(transfer => transfer.speed));
 		clock.textContent = `☾ Night ${night}, ${time} · Modem: 56K · ${speed.toFixed(1)} KB/s`;
@@ -298,7 +289,7 @@ const setUpNapster = (napster, {search: searchForm, query, results, clock, trans
 	const updateCapacity = () => {
 		const seconds = sum(selectedSongs().map(song => song.seconds));
 		capacityFill.style.width = `${Math.min(seconds / cdSeconds, 1) * 100}%`;
-		capacity.textContent = `${formatLength(seconds)} of 74:00${seconds > cdSeconds ? '. Too much music! Take some songs off.' : ''}`;
+		capacity.textContent = `${minutesAndSeconds(seconds)} of 74:00${seconds > cdSeconds ? '. Too much music! Take some songs off.' : ''}`;
 		burnButton.disabled = isBurning || seconds === 0 || seconds > cdSeconds;
 	};
 
@@ -311,7 +302,7 @@ const setUpNapster = (napster, {search: searchForm, query, results, clock, trans
 			checkbox.value = String(index);
 			checkbox.checked = checked.has(String(index));
 			checkbox.disabled = isBurning;
-			songText.textContent = `${songName(song)} (${formatLength(song.seconds)}, ${note})`;
+			songText.textContent = `${songName(song)} (${minutesAndSeconds(song.seconds)}, ${note})`;
 			return item;
 		}));
 		if (focusedValue !== undefined) {

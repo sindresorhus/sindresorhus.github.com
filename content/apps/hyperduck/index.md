@@ -49,11 +49,15 @@ feedbackNote: 'If you are having problems with sync, [read this](/hyperduck#trou
 
 Share a link from Safari on your iPhone, iPad, or Apple Vision, and it opens in the default browser on your Mac moments later.
 
+1. On your iPhone, iPad, or Apple Vision, share a link from any app and tap “Send to Mac”.
+2. iCloud keeps the link until your Mac is online.
+3. The link opens on your Mac, in the background, in the default browser.
+
 You can send a link even if your iOS/visionOS device and/or Mac is offline. The link will be sent and received the next time the devices are online. The link will never be lost.
 
 My personal use case is that I often discover cool stuff when I check X (Twitter) on the go and I want to dig deeper into it later on my Mac. I have tried Instapaper, Pocket, Safari Reading List, iCloud Tabs, and more. The problem with them all is that I forget to check them.
 
-> [!IMPORTANT]
+> [!NOTE] Good to know before you buy
 > Sends to one Mac only. Install the macOS app on the single Mac you want to receive links on. If you install it on multiple Macs, iCloud may deliver a link to any of them, unpredictably.
 
 Read [why not AirDrop](#airdrop), or watch the [video review by MacRumors](https://www.youtube.com/watch?v=XiLSieZ5b2c&t=486s).

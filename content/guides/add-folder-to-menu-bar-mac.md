@@ -30,7 +30,7 @@ Each folder is a menu bar item of its own. To show the name of the folder next t
 @Tips {
 - Hold ++Option++ when you click a file to show it in Finder.
 - Drag a file from the menu to another app or folder.
-- Set a keyboard shortcut for a folder to open its menu from anywhere.
+- Set a keyboard shortcut for a folder to open its menu from anywhere. <guide:keyboard-shortcut-to-open-folder-mac>
 - To use Folder Peek as an app launcher, add the Applications folder, or a folder with aliases of the apps you use. [More about the app launcher.](/folder-peek#app-launcher)
 - To show files and folders from many places in one menu, put aliases of them in one folder, or use [Super Menu](/super-menu).
 }

@@ -33,10 +33,10 @@ Lungo is good for a presentation, a recipe, or a long text, as you do not change
 @Steps {
 1. Open “[System Settings › Lock Screen](x-apple.systempreferences:com.apple.Lock-Screen-Settings.extension)”.
 1. Set “Start Screen Saver when inactive” and “Turn display off when inactive” to longer times, or to “Never”. A MacBook has one setting for battery and one for the power adapter.
-1. To lock the Mac only when you lock it yourself, set “Require password after screen saver begins or display is turned off” to a longer time, or “Never”.
+1. To lock the Mac only when you lock it yourself, set “Require password after screen saver begins or display is turned off” to a longer time, or “Never”. <source:https://support.apple.com/guide/mac-help/mh11784/mac>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/mac-help/mh11784/mac) A Mac from your work can have these settings locked by your company.
+A Mac from your work can have these settings locked by your company.
 
 The settings change the lock permanently. If someone can use your Mac while you are away, keep a short time, and turn on Lungo only when you need the screen on.
 

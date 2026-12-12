@@ -27,6 +27,6 @@ With “Hide App”, a click on the icon shows the app again. With “Minimize W
 ## Without an app
 
 - **Hide the app:** ++Option++-click its Dock icon. macOS hides the app and switches to the previous app. Or press ++Command+H++.
-- **Minimize the window:** Press ++Command+M++, or click the yellow button of the window.
+- **Minimize the window:** Press ++Command+M++, or click the yellow button of the window. <source:https://support.apple.com/guide/mac-help/work-with-app-windows-mchlp2469/mac>
 
-[Apple’s instructions.](https://support.apple.com/guide/mac-help/use-the-dock-mh35859/mac) ++Option++-click does almost the same. Supercharge is for when you click the icon by habit, like on Windows.
+++Option++-click does almost the same. Supercharge is for when you click the icon by habit, like on Windows.

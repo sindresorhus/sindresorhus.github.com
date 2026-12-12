@@ -750,6 +750,17 @@ extension SiteContent {
 	}
 
 	/**
+	The apps with an update in the year of the build, excluding apps that launched that year. The App Store only has the date of the current version, so this counts apps, not individual updates.
+	*/
+	var updatedAppCountThisYear: Int {
+		let year = buildDate.siteYear
+
+		return activeApps.count { app in
+			app.publicationDate.year < year && listing(of: app).currentVersionDate?.year == year
+		}
+	}
+
+	/**
 	The years since the first app launched, like 11, for “11 years of craft”. `nil` without apps.
 	*/
 	var yearsOfCraft: Int? {
@@ -946,10 +957,10 @@ extension SiteContent {
 	}
 
 	/**
-	The guides for the people of the audience, like the guides about a habit from Windows (`isForWindowsUsers`), for the page that lists them (``AudienceGuidesPage``), in the order of the guides.
+	The guides for the people of the audience, like the guides about a habit from Windows (`isForWindowsUsers`), for the page that lists them (``AudienceGuidesPage``), the ones that visitors read most first, like on the page of a topic (``guidesByVisits``).
 	*/
 	func guides(for audience: Guide.Audience) -> [Guide.Resolved] {
-		guides.filter { audience.includes($0.guide.frontmatter) }
+		guidesByVisits.filter { audience.includes($0.guide.frontmatter) }
 	}
 
 	/**

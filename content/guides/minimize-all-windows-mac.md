@@ -22,7 +22,7 @@ apps: [
 1. For a keyboard shortcut, open the Supercharge settings, click “Shortcuts”, and set a shortcut for “Minimize all windows”.
 }
 
-“Minimize all windows except frontmost” keeps the window that you use now. <guide:hide-all-windows-except-current-mac> “Unminimize all windows” brings the windows back from the Dock. Supercharge only minimizes the windows in the current space.
+“Minimize all windows except frontmost” keeps the window that you use now. <guide:hide-all-windows-except-current-mac> “Unminimize all windows” brings the windows back from the Dock. <guide:unminimize-all-windows-mac> Supercharge only minimizes the windows in the current space.
 
 To hide the windows instead, choose “Hide All Windows”, or set a shortcut for “Hide all windows” in “Shortcuts”. It hides all apps, also Finder, so Supercharge shows in the Dock as the active app until you switch to another app. Then Finder shows again. Another hidden app comes back when you click it in the Dock or switch to it.
 

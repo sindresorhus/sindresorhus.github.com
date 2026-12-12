@@ -27,10 +27,25 @@ struct Guide: ContentDocument {
 	}
 
 	/**
-	Whether the guide is about the app on the iPhone only, so the box to get the app names only the platforms of the iPhone and the Apple Watch, like “iOS 26 or later”, and leaves out a trial that is a download, as that is the Mac app. A guide about the iPhone whose title names the Mac, like “How to Lock Your Mac from iPhone”, needs the app on the Mac too.
+	The ``task`` without “on Mac”, like “Force Quit an App” for “Force Quit an App on Mac” and “Maximize a Window Without Fullscreen” for “Maximize a Window on Mac Without Fullscreen”, and without “Mac” after “the”, like “the Menu Bar” for “the Mac Menu Bar”, for a list whose title already says “Mac”, like “Mac Keyboard Shortcuts” (``GuideList``), so most titles fit on one line, and all the titles say “the Menu Bar”. A title that also names the iPhone keeps “Mac”, like “on Mac and iPhone”, as it says that the guide is for both. The page of the guide, the search, and `llms.txt` keep the whole title.
+	*/
+	var taskWithoutMac: String {
+		guard !frontmatter.titleNames("iPhone") else {
+			return task
+		}
+
+		return task
+			.replacing(Self.onMacPattern, with: "", maxReplacements: 1)
+			.replacing("the Mac ", with: "the ")
+	}
+
+	nonisolated(unsafe) private static let onMacPattern = /\ on Mac\b/
+
+	/**
+	Whether the guide is about the app on the iPhone only (``Frontmatter/isAboutIPhoneOnly``).
 	*/
 	var isAboutIPhoneOnly: Bool {
-		(frontmatter.topic == .iPhone || frontmatter.titleNames("iPhone")) && !frontmatter.titleNamesMac
+		frontmatter.isAboutIPhoneOnly
 	}
 
 	/**
@@ -65,14 +80,13 @@ struct Guide: ContentDocument {
 		// The byline and the box to get the app already show the apps of the guide, so their links get no icon, but the headings of their sections do, like “With Dato”.
 		var options = MarkdownDocument.Options.content(file, project: project)
 		options.addAppLinkIcons(project: project, iconCopies: appIconCopies, excluding: Set(frontmatter.apps.map { App.path(slug: $0) }))
-		options.addAppHeadingIcons(project: project, iconCopies: appIconCopies, apps: frontmatter.apps)
+		options.addGuideHeadingIcons(project: project, iconCopies: appIconCopies, guide: frontmatter)
+
 		// Each section has a link that copies its URL, like on app pages, so a reader can send “Without an app”.
 		options.addsHeadingAnchors = true
 
-		// The shortcut is the whole answer, so the short answer shows it in large keys.
-		if let shortcut = frontmatter.shortcut {
-			options.blockDirectives[BlockDirectiveName.quickAnswer.rawValue] = .quickAnswer(shortcut: shortcut)
-		}
+		// A shortcut or a command that is the whole answer, which the short answer shows in large keys or in a code block.
+		options.blockDirectives[BlockDirectiveName.quickAnswer.rawValue] = .quickAnswer(shortcut: frontmatter.shortcut, command: frontmatter.command)
 
 		self.markdown = try MarkdownDocument(parsing: file, options: options)
 
@@ -164,7 +178,7 @@ struct Guide: ContentDocument {
 					return false
 				}
 
-				return (try? LinkDestination(validating: link.destination))?.sitePath == app.path
+				return link.sitePath == app.path
 			})
 		else {
 			return nil
@@ -208,6 +222,11 @@ extension Guide {
 		static let publicationDateKey = CodingKeys.publicationDate
 
 		/**
+		The calendar date when the steps or the answer of the guide last changed, which the page shows after “Updated”. Set by hand, as a commit can change only a link, a tag, or a typo in all the guides, which tells a reader nothing about whether the steps are still right. Without it, the guide has not changed since it was published.
+		*/
+		var updateDate: SOML.Date?
+
+		/**
 		The topic of the guide, like `menu-bar`, which groups it on the list of guides.
 		*/
 		var topic: Topic
@@ -228,9 +247,14 @@ extension Guide {
 		@TrueOrAbsent var isAboutAnnoyance = false
 
 		/**
-		The built-in keyboard shortcut that does the task of the guide, like `Shift+Command+.` for showing hidden files, so the page “Mac Keyboard Shortcuts” lists it in its table (``Audience/keyboardShortcuts``), and the short answer of the guide shows it in large keys (``SiteKit/MarkdownDocument/Options/BlockDirectiveRenderer/quickAnswer(shortcut:)``). Only for a guide whose built-in way is this one shortcut. The keys have the names and the order of a shortcut in the text, like `++Shift+Command+.++`.
+		The built-in keyboard shortcut that does the task of the guide, like `Shift+Command+.` for showing hidden files, so the page “Mac Keyboard Shortcuts” lists it in its table (``Audience/keyboardShortcuts``), and the short answer of the guide shows it in large keys (``SiteKit/MarkdownDocument/Options/BlockDirectiveRenderer/quickAnswer(shortcut:command:)``). Only for a guide whose built-in way is this one shortcut. The keys have the names and the order of a shortcut in the text, like `++Shift+Command+.++`.
 		*/
 		@NonEmpty var shortcut: String?
+
+		/**
+		The Terminal command that does the task of the guide, like `sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`, which the short answer shows in a code block with a copy button below its label (``SiteKit/MarkdownDocument/Options/BlockDirectiveRenderer/quickAnswer(shortcut:command:)``), like the large keys of a ``shortcut``, so the sentence of the short answer does not have to write it. Only for a guide whose built-in way is this one command. The Markdown copy has the command in the steps of the guide.
+		*/
+		@NonEmpty var command: String?
 
 		/**
 		The slugs of the apps that the guide is about, like `gifski`. The first one is the app that the page links back to.
@@ -278,8 +302,28 @@ extension Guide {
 				}
 			}
 
+			// The short answer shows one of them below its label.
+			if shortcut != nil, command != nil {
+				problems.add("A guide has a `shortcut` or a `command`, not both, as the short answer shows one of them.", at: .command)
+			}
+
 			problems.validate(screenshot, at: .screenshot)
 			validatePublicationDate(into: &problems)
+
+			if let updateDate {
+				if updateDate <= publicationDate {
+					problems.add("The `updateDate` must be after the `publicationDate`. Leave it out until the steps or the answer change.", at: .updateDate)
+				} else if updateDate.isTooFarInFuture {
+					problems.add("The date is in the future.", at: .updateDate)
+				}
+			}
+		}
+
+		/**
+		The day that the steps or the answer last changed (``updateDate``), not the last commit of the file.
+		*/
+		func lastModified(lastCommitDay: SOML.Date?) -> SOML.Date {
+			updateDate ?? publicationDate
 		}
 
 		/**
@@ -300,7 +344,25 @@ extension Guide {
 		Whether the title contains the given name as a whole word.
 		*/
 		func titleNames(_ name: String) -> Bool {
-			title.split(whereSeparator: { !$0.isLetter }).contains(name[...])
+			title.hasWord(name)
+		}
+
+		/**
+		The device for the built-in steps. The iPhone topic also includes Apple Watch guides.
+		*/
+		var builtInPlatform: Platform {
+			guard isAboutIPhoneOnly else {
+				return .macOS
+			}
+
+			return title.contains("Apple Watch") ? .watchOS : .iOS
+		}
+
+		/**
+		Whether the guide is about the app on the iPhone only, so the box to get the app names only the platforms of the iPhone and the Apple Watch, like “iOS 26 or later”, and leaves out a trial that is a download, as that is the Mac app, and “More Guides” uses the specific device from ``builtInPlatform``. A guide about the iPhone whose title names the Mac, like “How to Lock Your Mac from iPhone”, needs the app on the Mac too.
+		*/
+		var isAboutIPhoneOnly: Bool {
+			(topic == .iPhone || titleNames("iPhone")) && !titleNamesMac
 		}
 	}
 
@@ -549,6 +611,22 @@ extension Guide {
 		}
 
 		/**
+		More words that the search of the site finds the page by (``Page/searchKeywords``): the words that visitors type and the title does not have, like “setup” for the page of a new Mac.
+		*/
+		var searchKeywords: [String] {
+			switch self {
+			case .windowsUsers:
+				["switch"]
+			case .newMacOwners:
+				["setup"]
+			case .keyboardShortcuts:
+				["list", "cheat sheet"]
+			case .annoyances:
+				["annoying"]
+			}
+		}
+
+		/**
 		The text of the link to the page at the end of a guide on it (``GuidePage``), with the number of its guides, like “All 14 New Mac Settings” next to “All 25 Mac Menu Bar Guides” (``Topic/allGuidesTitle(count:)``), so a reader from a search finds the other guides for the same situation.
 		*/
 		func allGuidesTitle(count: Int) -> String {
@@ -589,16 +667,50 @@ extension Guide {
 					markdown
 				}
 			}
+
+			/**
+			The guides of the list in groups by topic (``Topic``), so a long list, like the guides for Windows users, is “Finder and Desktop”, “Windows, Apps, and Dock”, and “Other Guides”, not one long list. A topic with 4 or more guides is a group, in the order of the topics, and the other guides are in “Other Guides” at the end, which has no topic (not “More”, as the topic “More for the Mac” can be a group too). Each group keeps the order of the list. `nil` when fewer than 2 topics have 4 or more guides, as one group and “Other Guides” is not easier to read than one list, and for a table.
+			*/
+			var guideGroups: [(topic: Topic?, guides: [Guide.Resolved])]? {
+				guard let guides = guideList else {
+					return nil
+				}
+
+				let largeGroups = TopicGroup.grouping(guides, by: \.guide.frontmatter.topic).filter { $0.guides.count >= 4 }
+
+				guard largeGroups.count >= 2 else {
+					return nil
+				}
+
+				let largeTopics = Set(largeGroups.map(\.topic))
+				let otherGuides = guides.filter { !largeTopics.contains($0.guide.frontmatter.topic) }
+				let groups: [(topic: Topic?, guides: [Guide.Resolved])] = largeGroups.map { (topic: Optional($0.topic), guides: $0.guides) }
+				return otherGuides.isEmpty ? groups : groups + [(topic: nil, guides: otherGuides)]
+			}
 		}
 
 		/**
-		The page that the end of the page links to, or `nil` for none. A person who comes from Windows has a new Mac, so the guides for Windows users end with the settings to change on a new Mac. The page for a new Mac does not link back, as most people with a new Mac did not come from Windows.
+		The sentence below the drawing of the bottom row of the keyboards of a Windows PC and a Mac (``AudienceGuidesPage``), for people who come from Windows, so they see where Ctrl has moved. The Markdown copy has the sentence without the drawing. `nil` for the other pages, which have no drawing.
+		*/
+		var keyboardNote: String? {
+			switch self {
+			case .windowsUsers:
+				"Command, next to the space bar, does what Ctrl does on Windows. Option does what Alt does."
+			case .newMacOwners, .keyboardShortcuts, .annoyances:
+				nil
+			}
+		}
+
+		/**
+		The page that the end of the page links to, or `nil` for none. A person who comes from Windows has a new Mac, so the guides for Windows users end with the settings to change on a new Mac, and a person with a new Mac learns its keyboard shortcuts next. The page for a new Mac does not link back, as most people with a new Mac did not come from Windows.
 		*/
 		var next: Self? {
 			switch self {
 			case .windowsUsers:
 				.newMacOwners
-			case .newMacOwners, .keyboardShortcuts, .annoyances:
+			case .newMacOwners:
+				.keyboardShortcuts
+			case .keyboardShortcuts, .annoyances:
 				nil
 			}
 		}
@@ -624,7 +736,7 @@ extension Guide {
 
 		For people who come from Windows, it has the names on a Mac of the things that they know, like Finder for File Explorer, as the guides use the names of the Mac, from the guide of Apple for people who switched from Windows and the keyboard shortcuts of Apple. A row with a guide about the same habit has its tag. The keys of Windows are text, as the keys of the site are the keys of a Mac.
 
-		For the keyboard shortcuts, it has the shortcut and the task of each guide (`shortcut`), so the page is a list of the shortcuts to look up.
+		For the keyboard shortcuts, it has the shortcut and the task of each guide (`shortcut`), in a table for each topic with the topic as its heading, so the page is a list of the shortcuts to look up.
 
 		- Parameter guides: The guides of the page.
 		*/
@@ -660,22 +772,28 @@ extension Guide {
 			case .newMacOwners, .annoyances:
 				return .list(guides)
 			case .keyboardShortcuts:
-				// By task, so a visitor finds a task in the alphabet.
-				let shortcutRows = guides.sorted(using: KeyPathComparator(\.guide.task, comparator: .localizedStandard)).compactMap { resolved -> String? in
-					guard let shortcut = resolved.guide.frontmatter.shortcut else {
-						return nil
+				// A table for each topic of the guides, like “Finder and Desktop”, so a visitor finds a shortcut by where it works, and a new shortcut goes to its group by itself. By task in each table, so a visitor finds a task in the alphabet. The title of the page says “Mac”, so the tasks leave it out.
+				let guidesByTask = guides.sorted(using: KeyPathComparator(\.guide.task, comparator: .localizedStandard))
+
+				let tables = TopicGroup.grouping(guidesByTask, by: \.guide.frontmatter.topic).map { group -> String in
+					let rows = group.guides.compactMap { resolved -> String? in
+						guard let shortcut = resolved.guide.frontmatter.shortcut else {
+							return nil
+						}
+
+						return "| ++\(shortcut)++ | [\(resolved.guide.taskWithoutMac)](guide:\(resolved.guide.slug)) |"
 					}
 
-					return "| ++\(shortcut)++ | [\(resolved.guide.task)](guide:\(resolved.guide.slug)) |"
+					return """
+					## \(group.topic.title)
+
+					| Shortcut | Task |
+					| --- | --- |
+					\(rows.joined(separator: "\n"))
+					"""
 				}
 
-				return .table("""
-				## The Shortcuts
-
-				| Shortcut | Task |
-				| --- | --- |
-				\(shortcutRows.joined(separator: "\n"))
-				""")
+				return .table(tables.joined(separator: "\n\n"))
 			}
 		}
 	}
@@ -782,5 +900,14 @@ extension Guide {
 				self.screenshot = nil
 			}
 		}
+	}
+}
+
+extension String {
+	/**
+	Whether the text has the word, like “Mac” in “Mac Keyboard Shortcuts”, but not in “Macintosh”.
+	*/
+	func hasWord(_ word: String) -> Bool {
+		split(whereSeparator: { !$0.isLetter }).contains(word[...])
 	}
 }

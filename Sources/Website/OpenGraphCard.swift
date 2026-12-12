@@ -24,7 +24,7 @@ struct OpenGraphCard: RouteConvertible {
 	let description: String
 
 	/**
-	The last line of the card, below the subtitle: the domain, and for a post also its month and reading time.
+	The last line of the card, below the subtitle: the domain, and for a post also its month and reading time, or for a guide, “Guide” and its topic.
 	*/
 	var footer = Site.url.host() ?? ""
 
@@ -77,7 +77,7 @@ struct OpenGraphCard: RouteConvertible {
 			let targets = files.map { $0.resolvingSymlinksInPath() }
 			resolvedArtwork = .icons(targets)
 			artworkFiles = targets
-		case .calendars:
+		case .calendars, .keys:
 			resolvedArtwork = artwork
 			artworkFiles = []
 		}
@@ -123,6 +123,11 @@ struct OpenGraphCard: RouteConvertible {
 		Contribution calendars in a grid above the text, like the patches of the career quilt.
 		*/
 		case calendars([ContributionCalendar.Plot])
+
+		/**
+		Keys in a row above the text, like “⇧”, “⌘”, and “5” for the keyboard shortcuts, as key caps in the place and the size of a row of icons, so a shared link to a list of shortcuts looks like what it is.
+		*/
+		case keys([String])
 
 		/**
 		The photo of Sindre, for the cards of the site, of the posts, and of the other pages.
@@ -212,6 +217,30 @@ struct OpenGraphCard: RouteConvertible {
 			}
 		}
 
+		/**
+		The face of a key (``Artwork/keys(_:)``): white, like a key cap, or the color of a card of the dark site.
+		*/
+		fileprivate var keyColor: CGColor {
+			switch self {
+			case .light:
+				.hex(0xFFFFFF)
+			case .dark:
+				.hex(0x262A33)
+			}
+		}
+
+		/**
+		The edge at the bottom of a key, darker than its face.
+		*/
+		fileprivate var keyEdgeColor: CGColor {
+			switch self {
+			case .light:
+				.hex(0xCBD5E1)
+			case .dark:
+				.hex(0x111318)
+			}
+		}
+
 		fileprivate var footerColor: CGColor {
 			switch self {
 			case .light:
@@ -278,6 +307,11 @@ struct OpenGraphCard: RouteConvertible {
 	private static let iconRowCount = 7
 
 	/**
+	The space between two keys of a row of keys (``Artwork/keys(_:)``), as a part of the size of a key.
+	*/
+	private static let keyGap = 0.16
+
+	/**
 	The space between the row of icons and the title.
 	*/
 	private static let iconRowMargin = 48.0
@@ -307,7 +341,7 @@ struct OpenGraphCard: RouteConvertible {
 		let background = switch artwork {
 		case .image:
 			Self.imageBackgrounds[appearance]
-		case .appScreenshot, .icons, .calendars:
+		case .appScreenshot, .icons, .calendars, .keys:
 			Self.plainBackgrounds[appearance]
 		}
 
@@ -318,6 +352,12 @@ struct OpenGraphCard: RouteConvertible {
 		context.draw(background, in: Self.bounds)
 		context.flipToTopLeftOrigin()
 		let text = try textColumn()
+
+		// The scale of a row above the text, like the icons. With a long text, the row and the space below it are smaller, so the vertical margin stays (``minimumVerticalMargin``), but not smaller than 70%, so the row stays clear.
+		func rowScale(height: Double) -> Double {
+			let availableHeight = Double(Self.height) - Self.minimumVerticalMargin * 2 - text.height
+			return min(1, max(0.7, availableHeight / (height + Self.iconRowMargin)))
+		}
 
 		// Draws the artwork of the height, and the text below it, with the space between them.
 		func drawAboveText(height: Double, spacing: Double, drawArtwork: (_ top: Double) -> Void) {
@@ -386,14 +426,20 @@ struct OpenGraphCard: RouteConvertible {
 				}
 			}
 		case .icons(let urls):
-			// The row and the text below it are vertically centered together. With a long text, the row and the space below it are smaller, so the vertical margin stays (``minimumVerticalMargin``), but not smaller than 70%, so the icons stay clear.
+			// The row and the text below it are vertically centered together.
 			let icons = urls.compactMap(CGImage.read)
 			let rowHeight = Self.iconRowHeight(count: icons.count)
-			let availableHeight = Double(Self.height) - Self.minimumVerticalMargin * 2 - text.height
-			let scale = min(1, max(0.7, availableHeight / (rowHeight + Self.iconRowMargin)))
+			let scale = rowScale(height: rowHeight)
 
 			drawAboveText(height: rowHeight * scale, spacing: Self.iconRowMargin * scale) { top in
 				Self.drawIconRow(icons, in: context, top: top, iconSize: Self.iconSize * scale)
+			}
+		case .keys(let keys):
+			// Like a row of icons, in the size of an icon.
+			let scale = rowScale(height: Self.iconSize)
+
+			drawAboveText(height: Self.iconSize * scale, spacing: Self.iconRowMargin * scale) { top in
+				Self.drawKeys(keys, in: context, top: top, size: Self.iconSize * scale, appearance: appearance)
 			}
 		case .calendars(let calendars):
 			// The grid and the text below it are vertically centered together, like a row of icons.
@@ -570,6 +616,63 @@ struct OpenGraphCard: RouteConvertible {
 	}
 
 	/**
+	Draws the keys from the left in a row, like the icons of a row (``drawIconRow(_:in:top:iconSize:)``), as key caps with a darker edge at the bottom and a soft shadow, and the glyph of each key in the middle, like “⌘”. The glyphs are in the font of the system, as Inter does not have all of them.
+	*/
+	private static func drawKeys(
+		_ keys: [String],
+		in context: CGContext,
+		top: Double,
+		size: Double,
+		appearance: Appearance
+	) {
+		let cornerRadius = size * 0.2
+		let edge = size * 0.05
+		let font = CTFontCreateUIFontForLanguage(.system, size * 0.4, nil)
+
+		for (index, key) in keys.enumerated() {
+			let frame = CGRect(
+				x: margin + Double(index) * (size + size * keyGap),
+				y: top,
+				width: size,
+				height: size
+			)
+
+			drawShadow(
+				of: frame.insetBy(dx: 2, dy: 2),
+				cornerRadius: cornerRadius,
+				offset: 12,
+				blur: 36,
+				opacity: 0.12,
+				in: context
+			)
+
+			// The edge, and the face of the key above it.
+			context.withSavedState {
+				context.setFillColor(appearance.keyEdgeColor)
+				context.addPath(.roundedRect(frame, cornerRadius: cornerRadius))
+				context.fillPath()
+				context.setFillColor(appearance.keyColor)
+				context.addPath(.roundedRect(CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height - edge), cornerRadius: cornerRadius))
+				context.fillPath()
+			}
+
+			guard let font else {
+				continue
+			}
+
+			// Centered on the face of the key by the bounds of the glyph, not of the line.
+			let line = font.line(key, color: appearance.titleColor)
+			let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+
+			context.withSavedState {
+				context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+				context.textPosition = CGPoint(x: frame.midX - bounds.midX, y: frame.midY - edge / 2 + bounds.midY)
+				CTLineDraw(line, context)
+			}
+		}
+	}
+
+	/**
 	Draws the icon of an app with its shadow, like `box-shadow: 0 12px 36px`.
 	*/
 	private static func drawIcon(
@@ -740,7 +843,7 @@ struct OpenGraphCard: RouteConvertible {
 			Double(Self.width) - Self.textX - Self.margin
 		case .appScreenshot:
 			Self.screenshotCardTextWidth
-		case .icons, .calendars:
+		case .icons, .calendars, .keys:
 			Double(Self.width) - Self.margin * 2
 		}
 	}
@@ -770,7 +873,7 @@ struct OpenGraphCard: RouteConvertible {
 			let sizes: [Double] = switch artwork {
 			case .image, .appScreenshot:
 				[40, 36, 32, 29]
-			case .icons, .calendars:
+			case .icons, .calendars, .keys:
 				[32, 29]
 			}
 
@@ -861,12 +964,7 @@ struct OpenGraphCard: RouteConvertible {
 			maximumLines: Int,
 			lineHeight: Double? = nil
 		) {
-			let attributes: [NSAttributedString.Key: Any] = [
-				NSAttributedString.Key(kCTFontAttributeName as String): font,
-				NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
-			]
-
-			let attributedText = NSAttributedString(string: text, attributes: attributes)
+			let attributedText = font.attributedString(text, color: color)
 			let typesetter = CTTypesetterCreateWithAttributedString(attributedText)
 			var lines = [CTLine]()
 			var start = 0
@@ -878,7 +976,7 @@ struct OpenGraphCard: RouteConvertible {
 				guard lines.count < maximumLines - 1 || start + count >= attributedText.length else {
 					// The last line gets the rest of the text, cut off with an ellipsis.
 					let rest = CTTypesetterCreateLine(typesetter, CFRange(location: start, length: attributedText.length - start))
-					let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attributes))
+					let ellipsis = font.line("…", color: color)
 					lines.append(
 						CTLineCreateTruncatedLine(
 							rest,
@@ -936,7 +1034,7 @@ struct OpenGraphCard: RouteConvertible {
 
 				// The width of the longest word, as the lines must not be narrower.
 				let longestWordWidth = text.split(whereSeparator: \.isWhitespace).map { word in
-					let line = CTLineCreateWithAttributedString(NSAttributedString(string: String(word), attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]))
+					let line = font.line(String(word), color: color)
 					return CTLineGetTypographicBounds(line, nil, nil, nil)
 				}.max() ?? 0
 
@@ -1084,7 +1182,14 @@ extension OpenGraphCard {
 			description: post.title
 		)
 
-		footer = [footer, post.publicationDate.foundationDate.formatted(.siteMonth), post.readingTimeText].joined(separator: " · ")
+		addToFooter(post.publicationDate.foundationDate.formatted(.siteMonth), post.readingTimeText)
+	}
+
+	/**
+	Adds facts about the page after the domain, like “sindresorhus.com · May 2023 · 1 min read”.
+	*/
+	private mutating func addToFooter(_ facts: String...) {
+		footer = ([footer] + facts).joined(separator: " · ")
 	}
 
 	/**
@@ -1128,7 +1233,7 @@ extension OpenGraphCard {
 	}
 
 	/**
-	A guide has the icon of its app, as it is about a task that the app does, or a row with the icons of all its apps, like Zone Bar, Second Clock, and Dato, which its description names.
+	A guide has the icon of its app, as it is about a task that the app does, or a row with the icons of all its apps, like Zone Bar, Second Clock, and Dato, which its description names. It has “Guide” and the topic after the domain, like “sindresorhus.com · Guide · Menu Bar”, so a shared link does not look like the page of the app.
 
 	- Parameter apps: The apps of the guide, in the order of its `apps`, at least one.
 	*/
@@ -1140,6 +1245,8 @@ extension OpenGraphCard {
 			artwork: apps.count == 1 ? .icon(of: apps[0], project: project) : .icons(of: apps, project: project),
 			description: guide.title
 		)
+
+		addToFooter("Guide", guide.topic.title)
 	}
 
 	/**
@@ -1220,6 +1327,28 @@ enum SocialImage {
 		}
 
 		return card
+	}
+}
+
+/**
+Text for drawing and measuring with Core Text.
+*/
+private extension CTFont {
+	/**
+	The text with this font and foreground color.
+	*/
+	func attributedString(_ text: String, color: CGColor) -> NSAttributedString {
+		NSAttributedString(string: text, attributes: [
+			NSAttributedString.Key(kCTFontAttributeName as String): self,
+			NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
+		])
+	}
+
+	/**
+	A single line with the same attributes as wrapped text.
+	*/
+	func line(_ text: String, color: CGColor) -> CTLine {
+		CTLineCreateWithAttributedString(attributedString(text, color: color))
 	}
 }
 

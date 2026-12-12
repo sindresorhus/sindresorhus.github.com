@@ -1,40 +1,13 @@
 // France 98 on the 1999 page: Norway against Brazil on 23 June 1998, replayed on the TV in our living room, with the family in the sofa. The visitor plays Flo’s 1–1 in the 83rd minute and Rekdal’s penalty in the 89th, earns Panini stickers, reads the paper of the next morning, takes a penalty shootout against Taffarel, and sees the sad match against Italy four days later. The stickers and the shirt are kept in the browser. The TV runs only while it is on screen and the tab is visible. Nothing makes a sound until the visitor turns on the sound or starts the chant.
-import GeoCitiesElement, {randomItem, clamp, lerp, midiFrequency} from '/scripts/geocities-element.js';
-import {canvasPoint} from '/scripts/geocities-canvas.js';
+import GeoCitiesElement, {randomItem, clamp, lerp, midiFrequency, whiteNoise} from '/scripts/geocities-element.js';
+import {canvasPoint, wrapText, easeOut, roundedRectangle} from '/scripts/geocities-canvas.js';
 
-const easeOut = amount => 1 - ((1 - amount) ** 2);
 const progressOf = (time, start, end) => clamp((time - start) / (end - start), 0, 1);
 
 // A value that goes from 0 to 1 and back, for the meters that sweep.
 const triangle = time => {
 	const phase = time % 2;
 	return phase < 1 ? phase : 2 - phase;
-};
-
-// Splits a text into lines that fit a width, for the subtitles and the speech bubbles.
-const wrapText = (target, text, maximumWidth) => {
-	const lines = [];
-	let line = '';
-	for (const word of text.split(' ')) {
-		const candidate = line ? `${line} ${word}` : word;
-		if (line && target.measureText(candidate).width > maximumWidth) {
-			lines.push(line);
-			line = word;
-		} else {
-			line = candidate;
-		}
-	}
-
-	if (line) {
-		lines.push(line);
-	}
-
-	return lines;
-};
-
-const roundedRectangle = (target, x, y, width, height, radius) => {
-	target.beginPath();
-	target.roundRect(x, y, width, height, radius);
 };
 
 // The screen of the TV, in the pixels of the canvas.
@@ -446,13 +419,7 @@ class GeoCitiesWorldCup extends GeoCitiesElement {
 			return this.context?.state === 'running';
 		},
 		get noise() {
-			if (!this.noiseBuffer) {
-				this.noiseBuffer = new AudioBuffer({length: this.context.sampleRate * 2, sampleRate: this.context.sampleRate});
-				const data = this.noiseBuffer.getChannelData(0);
-				for (let index = 0; index < data.length; index++) {
-					data[index] = (Math.random() * 2) - 1;
-				}
-			}
+			this.noiseBuffer ??= whiteNoise(this.context, 2);
 
 			return this.noiseBuffer;
 		},

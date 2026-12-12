@@ -1,5 +1,6 @@
 // Passing Notes in Class on the 1999 page, a game of red light, green light in my classroom in 6B: the visitor writes a note on lined paper, doodles on it, folds it, and passes it from desk to desk to Ingrid or Trond while the teacher writes on the blackboard. A note that moves while she looks is caught, and she reads it out loud. Each kid has a personality, the teacher has tells, and the bell ends the lesson. The notes are kept in a pencil case in the browser. The classroom runs only while it is on the screen and the tab is visible. With reduced motion, the teacher turns at once, the notes fold at once, and nothing moves by itself. Nothing makes a sound until the visitor turns on the sound.
-import GeoCitiesElement, {randomItem, randomBetween, clamp, lerp, plural, nextFrame} from '/scripts/geocities-element.js';
+import GeoCitiesElement, {randomItem, randomBetween, clamp, lerp, plural, nextFrame, setText, hasModifier, whiteNoise, playToyTone} from '/scripts/geocities-element.js';
+import {timeOfDay} from '/scripts/geocities-time.js';
 import {canvasPoint} from '/scripts/geocities-canvas.js';
 
 const handwriting = '"Comic Sans MS", "Comic Sans", "Chalkboard SE", "Comic Neue", cursive';
@@ -26,37 +27,17 @@ const sound = {
 			return false;
 		}
 
-		if (!this.noise) {
-			this.noise = new AudioBuffer({length: this.context.sampleRate * 2, sampleRate: this.context.sampleRate});
-			const samples = this.noise.getChannelData(0);
-			for (let index = 0; index < samples.length; index++) {
-				samples[index] = (Math.random() * 2) - 1;
-			}
-		}
+		this.noise ??= whiteNoise(this.context, 2);
 
 		return true;
 	},
 	get isRunning() {
 		return this.isOn && this.context?.state === 'running';
 	},
-	tone(frequency, duration, {type = 'square', volume = 0.06, when = 0, slide} = {}) {
-		if (!this.isRunning) {
-			return;
+	tone(frequency, duration, options) {
+		if (this.isRunning) {
+			playToyTone(this, frequency, duration, options);
 		}
-
-		const start = this.context.currentTime + when;
-		const oscillator = new OscillatorNode(this.context, {type, frequency});
-		const gain = new GainNode(this.context, {gain: 0});
-		if (slide) {
-			oscillator.frequency.exponentialRampToValueAtTime(slide, start + duration);
-		}
-
-		gain.gain.setValueAtTime(0, start);
-		gain.gain.linearRampToValueAtTime(volume, start + 0.005);
-		gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-		oscillator.connect(gain).connect(this.output);
-		oscillator.start(start);
-		oscillator.stop(start + duration + 0.02);
 	},
 	burst(duration, {volume = 0.2, frequency = 800, type = 'lowpass', when = 0, quality = 1, slide} = {}) {
 		if (!this.isRunning) {
@@ -774,11 +755,9 @@ class GeoCitiesClassNotes extends GeoCitiesElement {
 
 		const updateStats = () => {
 			const minutes = Math.min(45, Math.floor(game.time / lessonSeconds * 45));
-			const clock = `${String(8 + Math.floor((15 + minutes) / 60)).padStart(2, '0')}:${String((15 + minutes) % 60).padStart(2, '0')}`;
+			const clock = timeOfDay((8 * 60) + 15 + minutes);
 			const text = `Clock ${clock} ★ Risk ${Math.round(game.suspicion)}% ★ Answered ${totals.answered} ★ Caught ${totals.caught}`;
-			if (stats.textContent !== text) {
-				stats.textContent = text;
-			}
+			setText(stats, text);
 		};
 
 		const drawLinedPaper = context => {
@@ -1136,7 +1115,7 @@ class GeoCitiesClassNotes extends GeoCitiesElement {
 		this.on(paper, 'keydown', event => {
 			const moves = {ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, -6], ArrowDown: [0, 6]};
 			const move = moves[event.key];
-			if (!move || event.altKey || event.ctrlKey || event.metaKey) {
+			if (!move || hasModifier(event)) {
 				return;
 			}
 
@@ -2698,7 +2677,7 @@ class GeoCitiesClassNotes extends GeoCitiesElement {
 
 		// The arrow keys pass the note that way. Enter starts the lesson, or throws the airplane to the one it is for.
 		this.on(room, 'keydown', event => {
-			if (event.altKey || event.ctrlKey || event.metaKey) {
+			if (hasModifier(event)) {
 				return;
 			}
 

@@ -49,9 +49,7 @@ struct NowPageTests {
 
 	@Test(arguments: [
 		(counts: [3, 0, 2, 5, 1], streak: 3),
-		// Today has no contributions yet, so the streak ends yesterday.
-		(counts: [3, 0, 2, 5, 0], streak: 2),
-		(counts: [3, 4, 0, 0], streak: 0),
+		(counts: [3, 0, 2, 5, 0], streak: 0),
 		(counts: [1, 1, 1], streak: 3),
 		(counts: [], streak: 0),
 	])
@@ -84,14 +82,66 @@ struct NowPageTests {
 					GitHubRelease(tag: "v3.0.0", publishedAt: try Date("2021-10-07T09:00:00Z", strategy: .iso8601), notes: .empty),
 				],
 			]),
+			gitHubAccount: GitHub.Account(
+				repositoryCount: 4,
+				followerCount: 0,
+				starCount: 0,
+				maintenance: GitHub.Maintenance(closedIssueCount: 0, mergedPullRequestCount: 0),
+				appleReportCount: 0,
+				repositories: [
+					try Self.repository("sindresorhus/started", createdAt: "2015-10-07", stars: 60),
+					try Self.repository("sindresorhus/few-stars", createdAt: "2015-10-07", stars: 10),
+					try Self.repository("sindresorhus/fork", createdAt: "2015-10-07", stars: 60, isFork: true),
+					try Self.repository("chalk/organization", createdAt: "2015-10-07", stars: 60),
+				]
+			),
 			buildDate: Date(timeIntervalSince1970: 1_791_374_400)
 		)
 		let html = try NowPage(page: page, now: try #require(content.now), content: content).renderedHTML()
 		let section = try #require(html.firstMatch(of: /<h2 id="on-this-day".*?<\/section>/.dotMatchesNewlines())).output
 		let rows = section.matches(of: /<a href="[^"]*"[^>]*>([^<]*)<\/a><span[^>]*>([^<]*)<\/span>/)
 
-		#expect(rows.map(\.output.1) == ["same-day", "Test"])
-		#expect(rows.map(\.output.2) == ["posted 5 years ago", "launched 7 years ago"])
+		// The repos are after the apps and the posts, and only my own repos with 50 stars or more that are not forks.
+		#expect(rows.map(\.output.1) == ["same-day", "Test", "started"])
+		#expect(rows.map(\.output.2) == ["posted 5 years ago", "launched 7 years ago", "started 11 years ago"])
+	}
+
+	/**
+	A new organization with many repos, like `soml-lang`, has at most two of the new projects, so the newest repos of the account still show.
+	*/
+	@Test
+	func `the new projects have at most two repos of each organization`() async throws {
+		let page = try await MarkdownPage(markdown: "---\ntitle: 'Now'\n---\n\nText.", slug: "now")
+		let content = SiteContent.test(
+			pages: [page],
+			recentRepositories: [
+				try Self.repository("soml-lang/first", createdAt: "2026-10-05"),
+				try Self.repository("soml-lang/second", createdAt: "2026-10-04"),
+				try Self.repository("SOML-Lang/third", createdAt: "2026-10-03"),
+				try Self.repository("sindresorhus/own", createdAt: "2026-10-02"),
+				try Self.repository("sindresorhus/another", createdAt: "2026-10-01"),
+				try Self.repository("sindresorhus/last", createdAt: "2026-09-30"),
+				try Self.repository("sindresorhus/older", createdAt: "2026-09-29"),
+			]
+		)
+		let html = try NowPage(page: page, now: try #require(content.now), content: content).renderedHTML()
+
+		#expect(html.contains(#"href="https://github.com/soml-lang/first""#))
+		#expect(html.contains(#"href="https://github.com/soml-lang/second""#))
+		#expect(!html.contains("SOML-Lang/third"))
+		#expect(html.contains(#"href="https://github.com/sindresorhus/own""#))
+		#expect(html.contains(#"href="https://github.com/sindresorhus/last""#))
+		#expect(!html.contains("sindresorhus/older"))
+	}
+
+	private static func repository(
+		_ nameWithOwner: String,
+		createdAt: String,
+		stars: Int = 1,
+		isFork: Bool = false
+	) throws -> GitHubRepository {
+		let name = nameWithOwner.split(separator: "/").last ?? ""
+		return try GitHubRepository(json: #"{"name": "\#(name)", "description": null, "full_name": "\#(nameWithOwner)", "html_url": "https://github.com/\#(nameWithOwner)", "created_at": "\#(createdAt)T12:00:00Z", "archived": false, "fork": \#(isFork), "stargazers_count": \#(stars), "language": "JavaScript"}"#)
 	}
 
 	/**
@@ -239,7 +289,7 @@ struct NowPageTests {
 		}
 		"""#
 		let calendar = try ContributionCalendar(json: json)
-		let buildDate = try Date("2026-01-04T12:00:00Z", strategy: .iso8601)
+		let buildDate = try Date("2026-01-05T12:00:00Z", strategy: .iso8601)
 		let page = try await MarkdownPage(markdown: "---\ntitle: 'Now'\n---\n\nText.", slug: "now")
 		let totals = try ContributionYear.Totals(json: #"""
 		{
@@ -361,6 +411,20 @@ struct NowPageTests {
 		#expect(updates.contains(">Updated</a>"))
 		#expect(updates.contains(">2.1</span>"))
 		#expect(!updates.contains(">Launched</a>"))
+		#expect(content.updatedAppCountThisYear == 1)
+	}
+
+	@Test
+	func `the annual update count includes apps distributed outside the App Store`() async throws {
+		let app = try await App(publicationDate: "2025-01-01", frontmatter: "releasesRepository: 'sindresorhus/test'")
+		let release = GitHubRelease(tag: "v2.0", publishedAt: Date(year: 2026, month: 1, day: 1), notes: .empty)
+		let content = SiteContent.test(
+			apps: [app],
+			appData: SiteContent.AppData(releases: [#repository("sindresorhus/test"): [release]]),
+			buildDate: Date(year: 2026, month: 2, day: 1)
+		)
+
+		#expect(content.updatedAppCountThisYear == 1)
 	}
 
 	/**
@@ -453,23 +517,34 @@ struct NowPageTests {
 		#expect(openSource.contains(">2</span> <span class=\"\(StatCard.Styles.label.className)\">npm packages updated</span>"))
 	}
 
+	@Test
+	func `only complete weeks determine the quietest and busiest weeks`() async throws {
+		let days = (1...7).map { #"{"date": "2026-11-0\#($0)", "contributionCount": 1}"# }
+		let calendar = try ContributionCalendar(json: #"""
+		{"totalContributions": 17, "weeks": [
+			{"contributionDays": [{"date": "2026-10-31", "contributionCount": 10}]},
+			{"contributionDays": [\#(days.joined(separator: ","))]},
+			{"contributionDays": [{"date": "2026-11-08", "contributionCount": 0}]}
+		]}
+		"""#)
+		let page = try await MarkdownPage(markdown: "---\ntitle: 'Now'\n---\n\nText.", slug: "now")
+		let activity = RecentActivity(profile: GitHub.Profile(contributions: calendar, sponsorCount: 0, commentCount: 0))
+		let content = SiteContent.test(pages: [page], recentActivity: activity, buildDate: try Date("2026-11-08T12:00:00Z", strategy: .iso8601))
+		let html = try NowPage(page: page, now: try #require(content.now), content: content).renderedHTML()
+
+		#expect(calendar.weeklyCounts == [10, 7, 0])
+		#expect(html.contains("7 in the quietest week, 7 in the busiest week, and 0 in the latest week"))
+	}
+
 	/**
-	Each week is 7 days up to the last day, so the last week is whole. The days before the first whole week are left out. The count of each day is its day of the month.
+	Each count is the sum of a week of the calendar, so it is the sum of a column of squares. The first and the last week can have fewer days.
 	*/
-	@Test(arguments: [
-		(dayCount: 6, weeklyCounts: []),
-		(dayCount: 7, weeklyCounts: [28]),
-		// 2 to 8.
-		(dayCount: 8, weeklyCounts: [35]),
-		// 3 to 9, and 10 to 16.
-		(dayCount: 16, weeklyCounts: [42, 91]),
-	])
-	func `the weekly contributions are the sums of each 7 days up to the last day`(dayCount: Int, weeklyCounts: [Int]) throws {
-		let days = (1...dayCount).map { #"{"date": "2026-10-\#($0.formatted(.number.precision(.integerLength(2))))", "contributionCount": \#($0)}"# }
-		let json = #"{"totalContributions": 0, "weeks": [{"contributionDays": [\#(days.joined(separator: ","))]}]}"#
+	@Test
+	func `the weekly contributions are the sums of the weeks of the calendar`() throws {
+		let json = #"{"totalContributions": 0, "weeks": [{"contributionDays": [{"date": "2026-10-02", "contributionCount": 2}, {"date": "2026-10-03", "contributionCount": 3}]}, {"contributionDays": [{"date": "2026-10-04", "contributionCount": 4}]}]}"#
 		let calendar = try ContributionCalendar(json: json)
 
-		#expect(calendar.weeklyCounts == weeklyCounts)
+		#expect(calendar.weeklyCounts == [5, 4])
 	}
 
 	@Test

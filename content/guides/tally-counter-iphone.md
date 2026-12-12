@@ -2,6 +2,7 @@
 title: 'How to Make a Tally Counter on iPhone'
 description: 'Make a tally counter shortcut on iPhone that adds 1 with each tap and remembers the count, with the Counter action of the free Actions app.'
 publicationDate: 2026-11-13
+updateDate: 2026-12-20
 topic: 'iphone'
 apps: [
 	'actions'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	The Shortcuts app has no action that remembers a number from one run to the next. The “Counter” action of the free [Actions](/actions) app can. Make a shortcut that adds 1 to a counter and shows the count, and put it on the Home Screen, so each tap counts one more.
+	Make a shortcut with the “Counter” action of the free [Actions](/actions) app, which adds 1 and remembers the count, and put the shortcut on the Home Screen, so each tap counts one more. [Without an app](#without-an-app), on iOS 27 or later, the “Get Stored Content”, “Calculate”, and “Store Content” actions of Shortcuts can do the same together.
 }
 
 ## With Actions
@@ -28,6 +29,16 @@ The counters are only on this device. They do not sync to your other devices wit
 
 ## Without an app
 
-The Shortcuts app has no counter. A shortcut can keep the count in a text file with the “Get File from Folder” and “Save File” actions, but it needs more actions, and you must handle the first run, when the file is not there.
+On iOS 27 or later, a shortcut can store a number and read it the next time that it runs: <source:https://support.apple.com/149045>
 
-To count with no shortcut, use a note in the Notes app, and type a mark for each count. This is fine for a few counts. Actions is faster when you count many times a day, like glasses of water.
+@Steps {
+1. Make a new shortcut with the “Number” action, set to 0, and the “Store Content” action, with a name like `count`. Run it once, and remove the two actions.
+1. In the same shortcut, add “Get Stored Content” with the name `count`.
+1. Add “Calculate”, and add 1 to the stored content.
+1. Add “Store Content” with the result and the name `count`, which replaces the old count.
+1. Add “Show Notification” with the result.
+}
+
+The “Counter” action does all of this in one action, and also works on iOS 26.
+
+To count with no shortcut, type a mark for each count in a note in the Notes app. This is fine for a few counts.

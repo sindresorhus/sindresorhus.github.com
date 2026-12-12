@@ -48,7 +48,7 @@ extension ProseStyles {
 			$0.verticalAlign(.baseline)
 		}
 		// The column of the shortcuts has the same width in each table of shortcuts, so the descriptions line up from one table to the next, like the groups of shortcuts of an app. A longer shortcut still makes its column wider. A table is a table of shortcuts when a first cell of a row with more than one cell has a shortcut, so other tables should not start such a row with one.
-		.descendants("table:has(td:first-child:not(:last-child) > kbd) td:first-child") {
+		.descendants("table:has(td:first-child:not(:last-child) kbd) td:first-child") {
 			$0.frame(width: .percent(40))
 		}
 

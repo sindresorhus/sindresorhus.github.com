@@ -43,6 +43,24 @@ The primary transition steps are:
 - Stop using `Buffer`-specific methods.
 - Replace `Buffer` reading/writing methods, like [`Buffer#readInt32BE()`](https://nodejs.org/api/buffer.html#bufreadint32beoffset), with [`DataView`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/DataView).
 
+### What to Write Instead
+
+| `Buffer` | `Uint8Array` |
+| --- | --- |
+| `Buffer.from(string)` | `new TextEncoder().encode(string)` |
+| `buffer.toString()` | `new TextDecoder('utf-8', {ignoreBOM: true}).decode(array)` |
+| `buffer.toString('hex')` | `array.toHex()` |
+| `Buffer.from(string, 'hex')` | `Uint8Array.fromHex(string)` |
+| `Buffer.alloc(size)` | `new Uint8Array(size)` |
+| `buffer.slice()` | `array.subarray()` |
+| `Buffer.concat([a, b])` | `await new Blob([a, b]).bytes()` |
+| `buffer.readInt32BE(0)` | `new DataView(array.buffer, array.byteOffset, array.byteLength).getInt32(0)` |
+| `Buffer.isBuffer(value)` | `value instanceof Uint8Array` |
+
+The `ignoreBOM: true` option preserves a leading UTF-8 byte order mark, just like `buffer.toString()`. By default, `TextDecoder` removes it.
+
+`Uint8Array.fromHex()` throws a `SyntaxError` for an odd number of digits or an invalid character. `Buffer.from(string, 'hex')` keeps only the complete bytes before the error. For example, both `'abc'` and `'abzz'` give you the single byte `0xab` with `Buffer`.
+
 ## Questions
 
 ### Why did `Buffer` exist in the first place?
@@ -95,7 +113,7 @@ Most Node.js APIs accept `Uint8Array` too, so no extra work was required. Ideall
 
 ### TypeScript
 
-```diff
+```diff-ts
 -import {Buffer} from 'node:buffer';
 
 -export function getSize(input: string | Buffer): number { … }

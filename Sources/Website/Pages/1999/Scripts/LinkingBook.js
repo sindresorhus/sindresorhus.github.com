@@ -1,18 +1,12 @@
-// My linking book on the 1999 page, an extra of the adventure games: a linking book to the Brunost Age, like Myst. The picture in the book moves like a flyby, and touching it links to the Age, a few still views to click through. The edges of a view turn, the middle walks on, and the things in it can be clicked. Three marker switches open the tower, and a red page and a blue page wake up who is trapped in the two books of the library. It makes its sounds when the sound button of Sindre’s Quest is on, which tells it with the `geocities-adventure-sound` event.
+// My linking book on the 1999 page, an extra of the adventure games: a linking book to the Brunost Age, like Myst. The picture in the book moves like a flyby, and touching it links to the Age, a few still views to click through. The edges of a view turn, the middle walks on, and the things in it can be clicked. Three marker switches open the tower, and a red page and a blue page wake up who is trapped in the two books of the library. It makes its sounds when the sound button of Sindre’s Quest is on.
 import GeoCitiesElement from '/scripts/geocities-element.js';
-import {canvasPoint, fillEllipse, fillPolygon, makeCanvas} from '/scripts/geocities-canvas.js';
+import {canvasPoint, fillEllipse, fillPolygon, makeCanvas, linearGradient} from '/scripts/geocities-canvas.js';
 import {beep} from '/scripts/geocities-adventure.js';
 
 class GeoCitiesLinkingBook extends GeoCitiesElement {
-	#isSoundOn = false;
 	#panelLoop;
 
 	connected() {
-		// The sound button of Sindre’s Quest turns the sound on and off for all the adventure games of the page.
-		this.on(document, 'geocities-adventure-sound', event => {
-			this.#isSoundOn = event.detail.isOn;
-		});
-
 		const {pages: bookPages, panel, panelCanvas, view, canvas, flash} = this.parts;
 		const panelContext = panelCanvas.getContext('2d');
 		const context = canvas.getContext('2d');
@@ -30,20 +24,11 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 
 		let age = newAge();
 
-		const gradientFill = (target, x0, y0, x1, y1, stops) => {
-			const gradient = target.createLinearGradient(x0, y0, x1, y1);
-			for (const [offset, color] of stops) {
-				gradient.addColorStop(offset, color);
-			}
-
-			return gradient;
-		};
-
 		// The sky and the sea of the Age, rendered smooth, like the pictures of Myst that were made on a Mac with a 3D program.
 		const skyAndSea = (target, horizon = 150) => {
-			target.fillStyle = gradientFill(target, 0, 0, 0, horizon, [[0, '#1a2a5a'], [0.6, '#8a5a7a'], [1, '#f0a868']]);
+			target.fillStyle = linearGradient(target, 0, 0, 0, horizon, [[0, '#1a2a5a'], [0.6, '#8a5a7a'], [1, '#f0a868']]);
 			target.fillRect(0, 0, width, horizon);
-			target.fillStyle = gradientFill(target, 0, horizon, 0, height, [[0, '#6a4a3a'], [1, '#2a1a12']]);
+			target.fillStyle = linearGradient(target, 0, horizon, 0, height, [[0, '#6a4a3a'], [1, '#2a1a12']]);
 			target.fillRect(0, horizon, width, height - horizon);
 			target.fillStyle = 'rgba(255, 200, 140, 0.25)';
 			for (let y = horizon + 4; y < height; y += 7) {
@@ -52,7 +37,7 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 		};
 
 		const cheeseTower = (target, x, base, towerWidth, towerHeight, isOpen) => {
-			target.fillStyle = gradientFill(target, x - (towerWidth / 2), 0, x + (towerWidth / 2), 0, [[0, '#5a2a0a'], [0.35, '#d08040'], [0.6, '#b0602a'], [1, '#4a2008']]);
+			target.fillStyle = linearGradient(target, x - (towerWidth / 2), 0, x + (towerWidth / 2), 0, [[0, '#5a2a0a'], [0.35, '#d08040'], [0.6, '#b0602a'], [1, '#4a2008']]);
 			target.fillRect(x - (towerWidth / 2), base - towerHeight, towerWidth, towerHeight);
 			fillEllipse(target, '#e0a060', x, base - towerHeight, towerWidth / 2, towerWidth / 8);
 			fillEllipse(target, '#5a2a0a', x, base, towerWidth / 2, towerWidth / 10);
@@ -84,7 +69,7 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 		};
 
 		const markerSwitch = (target, x, y, isOn) => {
-			target.fillStyle = gradientFill(target, x - 10, 0, x + 10, 0, [[0, '#5a5a5a'], [0.5, '#c0c0c0'], [1, '#4a4a4a']]);
+			target.fillStyle = linearGradient(target, x - 10, 0, x + 10, 0, [[0, '#5a5a5a'], [0.5, '#c0c0c0'], [1, '#4a4a4a']]);
 			target.fillRect(x - 10, y - 30, 20, 30);
 			fillEllipse(target, isOn ? '#ffe070' : '#3a3a3a', x, y - 36, 5, 5);
 			target.strokeStyle = '#d0d0d0';
@@ -132,9 +117,9 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 				text: 'A stony path climbs the hill. To the left is a dark forest. To the right is the cheese tower. Ahead is a small library with columns. A marker switch stands by the path.',
 				exits: {forward: 'library', left: 'forest', right: 'tower', back: 'dock'},
 				draw(target) {
-					target.fillStyle = gradientFill(target, 0, 0, 0, 140, [[0, '#1a2a5a'], [1, '#e0a070']]);
+					target.fillStyle = linearGradient(target, 0, 0, 0, 140, [[0, '#1a2a5a'], [1, '#e0a070']]);
 					target.fillRect(0, 0, width, 140);
-					target.fillStyle = gradientFill(target, 0, 120, 0, height, [[0, '#4a5a3a'], [1, '#1a2012']]);
+					target.fillStyle = linearGradient(target, 0, 120, 0, height, [[0, '#4a5a3a'], [1, '#1a2012']]);
 					target.fillRect(0, 120, width, height - 120);
 					for (let index = 0; index < 9; index++) {
 						pine(target, 10 + (index * 14), 200 + ((index * 7) % 20), 120 + ((index * 23) % 40));
@@ -142,7 +127,7 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 
 					cheeseTower(target, 400, 190, 70, 120, false);
 					fillPolygon(target, '#8a7a6a', [[200, 300], [300, 300], [252, 150], [232, 150]]);
-					target.fillStyle = gradientFill(target, 210, 0, 270, 0, [[0, '#a09080'], [0.5, '#f0e8d8'], [1, '#807060']]);
+					target.fillStyle = linearGradient(target, 210, 0, 270, 0, [[0, '#a09080'], [0.5, '#f0e8d8'], [1, '#807060']]);
 					target.fillRect(212, 104, 56, 46);
 					fillPolygon(target, '#c0b0a0', [[206, 106], [240, 86], [274, 106]]);
 					target.fillStyle = '#3a2a1a';
@@ -155,16 +140,16 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 				text: () => `A forest of tall pines that smell of brown cheese. ${age.red === 'forest' ? 'A red page lies on a tree stump.' : 'There is an empty tree stump.'} A marker switch stands among the roots.`,
 				exits: {back: 'path'},
 				draw(target) {
-					target.fillStyle = gradientFill(target, 0, 0, 0, height, [[0, '#0a1a12'], [0.6, '#1a3a22'], [1, '#0a120a']]);
+					target.fillStyle = linearGradient(target, 0, 0, 0, height, [[0, '#0a1a12'], [0.6, '#1a3a22'], [1, '#0a120a']]);
 					target.fillRect(0, 0, width, height);
 					for (let index = 0; index < 14; index++) {
 						const x = (index * 37) % width;
-						target.fillStyle = gradientFill(target, x, 0, x + 18, 0, [[0, '#1a0e06'], [0.5, '#5a3a20'], [1, '#1a0e06']]);
+						target.fillStyle = linearGradient(target, x, 0, x + 18, 0, [[0, '#1a0e06'], [0.5, '#5a3a20'], [1, '#1a0e06']]);
 						target.fillRect(x, 0, 14 + (index % 3) * 4, 260);
 					}
 
 					fillEllipse(target, '#2a1a0a', 240, 262, 200, 30);
-					target.fillStyle = gradientFill(target, 210, 0, 270, 0, [[0, '#3a2210'], [0.5, '#9a6a3a'], [1, '#3a2210']]);
+					target.fillStyle = linearGradient(target, 210, 0, 270, 0, [[0, '#3a2210'], [0.5, '#9a6a3a'], [1, '#3a2210']]);
 					target.fillRect(212, 220, 56, 40);
 					fillEllipse(target, '#c09060', 240, 220, 28, 8);
 					if (age.red === 'forest') {
@@ -185,9 +170,9 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 				},
 				exits: {back: 'path', forward: 'inside'},
 				draw(target) {
-					target.fillStyle = gradientFill(target, 0, 0, 0, 200, [[0, '#1a2a5a'], [1, '#e0a070']]);
+					target.fillStyle = linearGradient(target, 0, 0, 0, 200, [[0, '#1a2a5a'], [1, '#e0a070']]);
 					target.fillRect(0, 0, width, 200);
-					target.fillStyle = gradientFill(target, 0, 200, 0, height, [[0, '#4a5a3a'], [1, '#1a2012']]);
+					target.fillStyle = linearGradient(target, 0, 200, 0, height, [[0, '#4a5a3a'], [1, '#1a2012']]);
 					target.fillRect(0, 200, width, height - 200);
 					cheeseTower(target, 240, 270, 260, 250, Object.values(age.switches).every(Boolean));
 				},
@@ -197,7 +182,7 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 				text: () => `Inside the tower, it smells of a thousand breakfasts. A great wooden gear stands still in the wall. ${age.blue === 'tower' ? 'On a pedestal lies a blue page.' : 'The pedestal is empty.'}`,
 				exits: {back: 'tower'},
 				draw(target) {
-					target.fillStyle = gradientFill(target, 0, 0, width, 0, [[0, '#3a1a06'], [0.5, '#b06a30'], [1, '#3a1a06']]);
+					target.fillStyle = linearGradient(target, 0, 0, width, 0, [[0, '#3a1a06'], [0.5, '#b06a30'], [1, '#3a1a06']]);
 					target.fillRect(0, 0, width, height);
 					target.fillStyle = '#5a3010';
 					for (let index = 0; index < 16; index++) {
@@ -207,7 +192,7 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 
 					fillEllipse(target, '#7a4418', 240, 110, 68, 68);
 					fillEllipse(target, '#3a1a06', 240, 110, 16, 16);
-					target.fillStyle = gradientFill(target, 220, 0, 260, 0, [[0, '#4a4a4a'], [0.5, '#c0c0c0'], [1, '#4a4a4a']]);
+					target.fillStyle = linearGradient(target, 220, 0, 260, 0, [[0, '#4a4a4a'], [0.5, '#c0c0c0'], [1, '#4a4a4a']]);
 					target.fillRect(222, 220, 36, 80);
 					fillEllipse(target, '#d0d0d0', 240, 220, 26, 6);
 					if (age.blue === 'tower') {
@@ -220,7 +205,7 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 				text: 'A small library. Shelves of burned books line the walls. On the left stands a red book, on the right a blue book, and in the middle, on a pedestal, a linking book back home.',
 				exits: {back: 'path'},
 				draw(target) {
-					target.fillStyle = gradientFill(target, 0, 0, 0, height, [[0, '#2a1a10'], [1, '#0a0604']]);
+					target.fillStyle = linearGradient(target, 0, 0, 0, height, [[0, '#2a1a10'], [1, '#0a0604']]);
 					target.fillRect(0, 0, width, height);
 					for (const shelf of [40, 90, 140]) {
 						for (let x = 0; x < width; x += 9) {
@@ -233,12 +218,12 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 					}
 
 					for (const [x, color] of [[90, '#a01818'], [390, '#1830a0'], [240, '#5a3a1a']]) {
-						target.fillStyle = gradientFill(target, x - 10, 0, x + 10, 0, [[0, '#3a2a1a'], [0.5, '#8a6a4a'], [1, '#3a2a1a']]);
+						target.fillStyle = linearGradient(target, x - 10, 0, x + 10, 0, [[0, '#3a2a1a'], [0.5, '#8a6a4a'], [1, '#3a2a1a']]);
 						target.fillRect(x - 8, 220, 16, 80);
 						fillPolygon(target, color, [[x - 34, 222], [x + 34, 222], [x + 26, 200], [x - 26, 200]]);
 					}
 
-					target.fillStyle = gradientFill(target, 0, 196, 0, 214, [[0, '#ffe8a0'], [1, '#c08040']]);
+					target.fillStyle = linearGradient(target, 0, 196, 0, 214, [[0, '#ffe8a0'], [1, '#c08040']]);
 					target.fillRect(250, 202, 18, 12);
 					if (age.red === 'book') {
 						fillEllipse(target, 'rgba(255, 220, 200, 0.6)', 90, 208, 14, 6);
@@ -302,7 +287,7 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 				return;
 			}
 
-			this.#beep(180, 0.08, {type: 'triangle', volume: 0.03});
+			beep(this, 180, 0.08, {type: 'triangle', volume: 0.03});
 			show(target);
 		};
 
@@ -318,8 +303,8 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 			const isDone = age.red === 'book' && age.blue === 'book';
 			const hadFocus = document.activeElement;
 			flash.dataset.state = this.reducedMotion ? '' : 'on';
-			this.#beep(220, 0.6, {type: 'sine', volume: 0.04});
-			this.#beep(330, 0.6, {type: 'sine', volume: 0.03, when: 0.1});
+			beep(this, 220, 0.6, {type: 'sine', volume: 0.04});
+			beep(this, 330, 0.6, {type: 'sine', volume: 0.03, when: 0.1});
 			await this.wait(this.reducedMotion ? 0 : 650);
 			bookPages.hidden = toAge;
 			view.hidden = !toAge;
@@ -365,7 +350,7 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 
 		const toggle = name => {
 			age.switches[name] = !age.switches[name];
-			this.#beep(age.switches[name] ? 660 : 330, 0.08);
+			beep(this, age.switches[name] ? 660 : 330, 0.08);
 			const count = Object.values(age.switches).filter(Boolean).length;
 			tell(`Clunk. The marker switch is now ${age.switches[name] ? 'up, and its light glows' : 'down'}. Somewhere far away, something clicks. ${count} of 3.`);
 		};
@@ -474,13 +459,6 @@ class GeoCitiesLinkingBook extends GeoCitiesElement {
 
 	reducedMotionChanged() {
 		this.#panelLoop.requestStep();
-	}
-
-	// The audio is made at the first sound, in the click or the key press that makes it, as browsers only let audio start then.
-	#beep(...options) {
-		if (this.#isSoundOn) {
-			beep(this.sound(), ...options);
-		}
 	}
 }
 

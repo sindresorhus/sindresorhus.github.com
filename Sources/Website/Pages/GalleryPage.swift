@@ -243,7 +243,8 @@ struct GalleryPage: Page {
 							dependentCount: nil,
 							repository: nil
 						),
-					]
+					],
+					ranks: ["ky": 640]
 				)
 			}
 
@@ -384,6 +385,12 @@ struct GalleryPage: Page {
 		A small app without a page of its own, with the placeholder icon.
 	}
 
+	@Bundle(apps: "/dato /velja /supercharge", link: "https://example.com/bundle") {
+		Three apps together for less, with their icons and a button.
+	}
+
+	@PromoCode(code: "EXAMPLE1")
+
 	@Cards {
 	- A card
 		- A point below its title.
@@ -412,6 +419,13 @@ struct GalleryPage: Page {
 	@LiveFact(kind: "week-number")
 
 	@LiveFact(kind: "utc-time")
+
+	@BadgePreview(title: "New", kind: "new")
+
+	@ShortcutsActions {
+	- Do something with `Input`
+	- Open `Item` in `View`
+	}
 
 	### A collapsible question
 

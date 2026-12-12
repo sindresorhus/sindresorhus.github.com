@@ -1,5 +1,6 @@
 import Elementary
 import Foundation
+import SOML
 import SiteKit
 
 /**
@@ -19,7 +20,7 @@ struct AboutPage: DocumentPage {
 
 	var body: some HTML {
 		// The name has a no-break space, so a phone shows “About” above the whole name, not the last name alone on the second line.
-		ProsePage(title: "About \(Site.name.replacing(" ", with: "\u{00A0}"))", photo: page.frontmatter.photo ?? .path(Site.author.smallPhotoPath)) {
+		ProsePage(title: "About \(Site.name.withNoBreakSpaces)", photo: page.frontmatter.photo ?? .path(Site.author.smallPhotoPath)) {
 			// Close to the title, like the intro below the title of other pages, and set apart from the text below. The margin of the header above is 2.5rem. Not on phones, where it is several lines between the title and the text, and the same numbers are in the numbers section.
 			StatList(stats: stats)
 				.style {
@@ -176,18 +177,29 @@ struct AboutPage: DocumentPage {
 					.style {
 						$0.widerThanProse()
 					}
+
+				if let note = group.note {
+					p {
+						note
+					}
+					.style {
+						$0
+							.margin(top: .rootEm(0.75), horizontal: .zero, bottom: .zero)
+							.secondaryText()
+					}
+				}
 			}
 		}
 	}
 
 	/**
-	The numbers of all the years in groups, each with its title, for the page and its Markdown copy (``numbersMarkdown``). The apps, the open-source work, and npm are apart, so it is clear what the users are of.
+	The numbers of all the years in groups, each with its title and an optional line below the numbers, for the page and its Markdown copy (``numbersMarkdown``). The apps, the open-source work, and npm are apart, so it is clear what the users are of.
 	*/
-	private var statGroups: [(title: String, stats: [Stat])] {
-		let groups: [(title: String, stats: [Stat])] = [
-			("Apps", appStats),
-			("Open Source", openSourceStats),
-			("npm", npmStats),
+	private var statGroups: [(title: String, stats: [Stat], note: String?)] {
+		let groups: [(title: String, stats: [Stat], note: String?)] = [
+			("Apps", appStats, nil),
+			("Open Source", openSourceStats, nil),
+			("npm", npmStats, npmDownloadsPerPerson),
 		]
 
 		// Without the network, there are no npm numbers.
@@ -195,16 +207,18 @@ struct AboutPage: DocumentPage {
 	}
 
 	/**
-	The numbers of the apps of all the years, like “64 apps”, the free apps, “6M+ users”, “12 years of craft”, the ratings on the App Store, the support emails, and the reports to Apple in public, which link to the reports. The reports are left out when their count is unavailable.
+	The numbers of the apps of all the years, like “64 apps”, the free apps, the apps updated in the year of the build, which is left out when there are none, like in early January, “6M+ users”, “12 years of craft”, the ratings on the App Store, the support emails, and the reports to Apple in public, which link to the reports. The reports are left out when their count is unavailable.
 	*/
 	private var appStats: [Stat] {
 		// All the apps on the App Store, also the archived ones, as their ratings are part of all the years.
 		let rating = content.appStoreInfo.combinedRating
+		let updatedAppCount = content.updatedAppCountThisYear
 
 		let stats: [Stat?] = [
 			// All the apps that were made, also the archived ones, like the years of craft.
 			Stat(count: content.listedApps.count, noun: "app"),
 			Stat(count: AppCategory.free.apps(in: content).count, noun: "free app"),
+			updatedAppCount > 0 ? Stat(count: updatedAppCount, noun: "app", suffix: "updated this year") : nil,
 			Stat(count: content.settings.appUserCount, noun: "user", isApproximate: true),
 			content.yearsOfCraft.map { Stat(count: $0, noun: "year", suffix: "of craft") },
 			rating.map { Stat(count: $0.count, noun: "App Store rating", isApproximate: true) },
@@ -222,7 +236,7 @@ struct AboutPage: DocumentPage {
 	}
 
 	/**
-	The numbers of the open-source work on GitHub: the years of open source, the repos and their stars, the followers, the issues closed, the pull requests merged from others, and of all the years of the career quilt, since ``ContributionYear/firstYear``, the contributions, the commits, the pull requests, the code reviews, the comments, the longest streak, the busiest day, and the busiest weekday. The contributions and the comments need a GitHub token.
+	The numbers of the open-source work on GitHub: the years of open source, the repos and their stars, the followers, the issues closed, the pull requests merged from others, and of all the years of the career quilt, since ``ContributionYear/firstYear``, the contributions, the commits, the pull requests, the code reviews, the comments, the days with contributions, the longest streak, the busiest day, and the busiest weekday. The contributions and the comments need a GitHub token.
 	*/
 	private var openSourceStats: [Stat] {
 		let account = content.gitHubAccount
@@ -260,6 +274,7 @@ struct AboutPage: DocumentPage {
 			),
 			Stat(count: years.total(\.reviewCount), noun: "code review", isApproximate: true),
 			content.recentActivity.profile.map { Stat(count: $0.commentCount, noun: "comment", isApproximate: true) },
+			Stat(count: years.map(\.activeDayCount).sum, noun: "day", suffix: "with contributions", isApproximate: true),
 			Stat(count: years.longestStreak, noun: "day", suffix: "in my longest streak"),
 			years.busiestDay.map { Stat(busiestDay: $0, format: .siteDay) },
 			// Limitation: on small phones, a longer name than “Friday” goes into the padding of the card, and “Wednesday”, the workday with the fewest contributions, out of it.
@@ -297,6 +312,28 @@ struct AboutPage: DocumentPage {
 
 		return stats.compactMap(\.self).filter(\.hasValue)
 	}
+
+	/**
+	The weekly npm downloads for each person on Earth, rounded down, like “That is about 3 downloads a week for each person on Earth.”, as nobody can picture billions. Left out below 2, and without the downloads.
+	*/
+	private var npmDownloadsPerPerson: String? {
+		guard let weeklyDownloads = content.npmStatistics.weeklyDownloads else {
+			return nil
+		}
+
+		let perPerson = Int(Double(weeklyDownloads) / Self.worldPopulation)
+
+		guard perPerson >= 2 else {
+			return nil
+		}
+
+		return "That is about \(perPerson.formatted(counting: "download")) a week for each person on Earth."
+	}
+
+	/**
+	The number of people on Earth in 2026, about 8.3 billion, like the estimate of the United Nations.
+	*/
+	private static let worldPopulation = 8.3e9
 
 	/**
 	The most popular repos as cards, which the build gets, so they do not go stale. A repo of the open source page has its name and summary there (``OpenSourceCatalog``), so the two pages name a project the same way, like “XO”, and the others have the name and description on GitHub.
@@ -385,7 +422,8 @@ extension AboutPage {
 	var numbersMarkdown: String {
 		let groups = statGroups.map { group in
 			let stats = group.stats.compactMap(\.plainText).map { "- \($0)" }
-			return "### \(group.title)\n\n\(stats.joined(separator: "\n"))"
+			let note = group.note.map { "\n\n\($0)" } ?? ""
+			return "### \(group.title)\n\n\(stats.joined(separator: "\n"))\(note)"
 		}
 
 		return "## \(Self.numbersTitle)\n\n\(groups.joined(separator: "\n\n"))"

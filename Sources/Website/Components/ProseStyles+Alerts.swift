@@ -12,9 +12,9 @@ extension ProseStyles {
 	static let alertFill = StyleVariable<Color>("alert-fill")
 
 	/**
-	The width of the colored line at the leading edge of an alert.
+	The width of the colored line at the leading edge of an alert, and of the crash note of the feedback page, which has the look of a warning (``FAQSuggestions``).
 	*/
-	private static let alertBorderWidth = Length.rootEm(0.25)
+	static let alertBorderWidth = Length.rootEm(0.25)
 
 	/**
 	The size of the icon of the title, and the space after it.
@@ -30,7 +30,7 @@ extension ProseStyles {
 		.padding(.trailing, .boxInset)
 
 	/**
-	GitHub alerts, like `> [!NOTE]`. Where there is space at the sides of the text (``Breakpoint/proseWithGutters``), an alert is a box that hangs into it, so its icon and text start where the paragraphs start. Below tablets, an alert directly in prose is as wide as the screen, for the same reason.
+	GitHub alerts, like `> [!NOTE]`. Where there is space at the sides of the text (``Breakpoint/proseWithGutters``), an alert is a box that hangs into it, so its icon and text start where the paragraphs start. On phones, an alert directly in prose is as wide as the screen, for the same reason.
 	*/
 	static let alertStyle = Style()
 		.proseBlockMargin()
@@ -38,7 +38,7 @@ extension ProseStyles {
 		.directlyAfter("p, ul, ol, :where(\(StepListStyles.root.selector))") {
 			$0
 				.margin(.top, .em(3.5))
-				.nested("&:has(+ :is(p, ul, ol))") {
+				.directlyBefore("p, ul, ol") {
 					$0.margin(.bottom, .em(3.5))
 				}
 		}
@@ -48,11 +48,11 @@ extension ProseStyles {
 		.from(.proseWithGutters) {
 			$0.combined(with: alertInsetPadding)
 		}
-		// Directly in prose below tablets, as wide as the screen, like the Quick Answer of a guide, with the colored line at the edge of the screen, so its text starts where the paragraphs start. An alert in another box, like an answer of an FAQ, keeps the space at its sides.
+		// Directly in prose on phones, as wide as the screen, like the Quick Answer of a guide, with the colored line at the edge of the screen, so its text starts where the paragraphs start. An alert in another box, like an answer of an FAQ, keeps the space at its sides.
 		.directlyInside(ProseStyles.root.selector) {
 			$0
-				.screenWideBelowTablet()
-				.below(.tablet) {
+				.screenWideOnPhones()
+				.below(.smallTablet) {
 					$0.combined(with: alertInsetPadding)
 				}
 		}
@@ -83,12 +83,12 @@ extension ProseStyles {
 					}
 				}
 		}
-		// Important, as the hover style of links in the prose is more specific, and would replace the color of the alert. So the underline is thicker under the pointer and with the focus of the keyboard instead, like the links of blog posts.
+		// Important, as the hover style of links in the prose is more specific, and would replace the color of the alert. Like the other links (``Style/textLink()``), the underline is in half the strength of the color, and in its full strength under the pointer and with the focus of the keyboard, with the same thickness.
 		.nested("a") {
 			$0
-				.declaration(raw: .textDecorationColor, alertLinkColor.value, isImportant: true)
+				.declaration(raw: .textDecorationColor, alertLinkColor.value.opacity(0.5), isImportant: true)
 				.hoverOrFocusVisible {
-					$0.underlineThickness(.pixels(4))
+					$0.declaration(raw: .textDecorationColor, alertLinkColor.value, isImportant: true)
 				}
 		}
 

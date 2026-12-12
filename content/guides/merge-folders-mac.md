@@ -3,6 +3,7 @@ title: 'How to Merge Two Folders on Mac'
 description: 'Merge two folders with the same name with the Option key in Finder, or combine folders with different names from the right-click menu with Supercharge.'
 publicationDate: 2026-11-17
 topic: 'finder-and-desktop'
+isForWindowsUsers: true
 apps: [
 	'supercharge'
 ]

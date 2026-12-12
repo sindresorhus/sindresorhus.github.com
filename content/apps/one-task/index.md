@@ -47,6 +47,17 @@ The optimal workflow in One Task is to add only the tasks you’re committed to 
 
 It syncs tasks over iCloud.
 
+@Cards {
+- Mac
+	- The widget on the desktop, or the task in the menu bar
+- iPhone and iPad
+	- The widget on the Home Screen and the Lock Screen
+- Apple Watch
+	- The widget in the Smart Stack, where a double tap completes the task
+- Apple Vision Pro
+	- The task in a window of its own
+}
+
 > You can achieve almost anything in life — as long as you focus on achieving one thing at a time. It’s a time-tested strategy that’s been shared by many successful people.
 
 — [Darius Foroux](https://dariusforoux.com/one-thing/)
@@ -72,10 +83,14 @@ When the One Task widget is in the Smart Stack, double tap (tap your index finge
 
 You can control One Task from other apps and tools, like Shortcuts and Raycast:
 
-- `one-task://add?title=Buy%20milk` adds a task. Each line of the title becomes a task.
-- `one-task://add?title=Buy%20milk&position=top` adds the task at the top of the list, where the widget shows it by default.
-- `one-task://add` opens the app with the new task field focused.
-- `one-task://focus` opens Focus mode. On Apple Vision Pro, it opens the single task window.
+- `one-task://add?title=Buy%20milk`
+	:: Add a task. Each line of the title becomes a task.
+- `one-task://add?title=Buy%20milk&position=top`
+	:: Add the task at the top of the list, where the widget shows it by default. `position=bottom` is the default.
+- `one-task://add`
+	:: Open the app with the new task field focused.
+- `one-task://focus`
+	:: Open Focus mode. On Apple Vision Pro, it opens the single task window.
 
 In the title, write a space as `%20` or `+`, and a plus sign as `%2B`.
 

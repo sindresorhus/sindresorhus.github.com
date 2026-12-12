@@ -3,7 +3,7 @@ import Foundation
 import SiteKit
 
 /**
-All the npm packages, most downloaded first, each as a row with its name, which links to the package on npm, its description, and its weekly downloads (only the number, below one label above the list), with a field above them that filters the rows by name and description, and stays below the site header while the list scrolls. JavaScript shows the first 20, with a button that says how many more it shows, twice as many each time, and filtering searches the whole list, with the packages whose name has the words first, and marks the words in the names and the descriptions that show. After a reload, the list shows as many rows as before, so the visitor is back at the package they read. The matching rows that the list does not show yet are hidden “until found”, so find in page also finds them. When no package matches, the package with the closest name shows, so a small typo still finds the package, and Enter opens the first package that shows. All the rows are in the HTML, so search engines and visitors without JavaScript see the whole list. Without JavaScript, there is no filter.
+All the npm packages, most downloaded first, each as a row with its name, which links to the package on npm, its description, its place among the 1000 most downloaded packages on npm, like “No. 3 on npm”, and its weekly downloads (only the number, below one label above the list), with a field above them that filters the rows by name and description, and stays below the site header while the list scrolls. JavaScript shows the first 20, with a button that says how many more it shows, twice as many each time, and filtering searches the whole list, with the packages whose name has the words first, and marks the words in the names and the descriptions that show. After a reload, the list shows as many rows as before, so the visitor is back at the package they read. The matching rows that the list does not show yet are hidden “until found”, so find in page also finds them. When no package matches, the package with the closest name shows, so a small typo still finds the package, and Enter opens the first package that shows. All the rows are in the HTML, so search engines and visitors without JavaScript see the whole list. Without JavaScript, there is no filter.
 */
 struct NPMPackageList: ScriptedElement {
 	static let script = ElementScript()
@@ -22,10 +22,10 @@ struct NPMPackageList: ScriptedElement {
 	*/
 	let packages: [NPMStatistics.Package]
 
-	init(packages: [NPMStatistics.Package]) {
-		// A package without the downloads goes last, as its number is not known.
-		self.packages = packages.sorted(using: [KeyPathComparator(\.weeklyDownloads, order: .reverse), KeyPathComparator(\.name, comparator: .localizedStandard)])
-	}
+	/**
+	The places of the most downloaded packages on npm, by name (``NPMStatistics/mostDownloadedRanks``).
+	*/
+	let ranks: [String: Int]
 
 	var content: some HTML {
 		// The field stays below the site header while the list scrolls, so a visitor far down the list can change the words without scrolling back.
@@ -97,6 +97,14 @@ struct NPMPackageList: ScriptedElement {
 						$0.display(.contents)
 					}
 
+					// Not a part of the text that the filter reads, as “npm” would then match each of these packages.
+					if let rank = ranks[package.name] {
+						span {
+							Badge(NPMStatistics.rankLabel(rank))
+						}
+						.style(Styles.rank)
+					}
+
 					// Only the number, like “950M+”, as the label above the list says what it counts.
 					if
 						let downloads = package.weeklyDownloads,
@@ -144,6 +152,7 @@ struct NPMPackageList: ScriptedElement {
 		case row
 		case name
 		case description
+		case rank
 		case downloads
 
 		var style: Style {
@@ -167,12 +176,12 @@ struct NPMPackageList: ScriptedElement {
 						$0.padding(.zero)
 					}
 			case .row:
-				// The downloads are at the end of the line of the name. On phones, the description is below them at the full width, and from small tablets, next to them, so the numbers are a column of their own. The link of the name covers the row.
+				// The downloads are at the end of the line of the name. On phones, the description is below them at the full width, and from small tablets, next to them, so the numbers are a column of their own. The column between them has the place on npm (``rank``), and is empty for most packages. The link of the name covers the row.
 				Style()
 					.position(.relative)
-					.grid(columns: .flexible(), .auto)
+					.grid(columns: .flexible(), .auto, .auto)
 					.alignItems(.baseline)
-					.gap(row: .rootEm(0.25), column: .rootEm(1.5))
+					.gap(row: .rootEm(0.25), column: .rootEm(0.75))
 					.padding(.vertical, .rootEm(0.75))
 					// Before the script runs, only the first batch shows, like after it, so the page does not start with all the rows and then jump when the script hides them. The script defines the element, so the element is not defined until then. Without JavaScript, all the rows show, and also when the page marks that the script did not load (`ScriptLoadFailure`).
 					.media(!MediaCondition.scriptingDisabled) {
@@ -196,14 +205,28 @@ struct NPMPackageList: ScriptedElement {
 				// A long list without spaces, like the one of `into-stream` (“string/promise/array/…”), breaks anywhere too.
 				Style()
 					.gridRowSpan(1, from: 2)
+					.gridColumnSpan(2, from: 1)
 					.below(.smallTablet) {
 						$0.gridColumnSpanAll()
 					}
 					.secondaryText(.body)
 					.overflowWrap(.anywhere)
 					.filterMatchHighlight()
-			case .downloads:
+			case .rank:
+				// On phones, a row of its own below the description, as a long name needs the width.
 				Style()
+					.textWrap(.nowrap)
+					.below(.smallTablet) {
+						$0
+							.gridRowSpan(1, from: 3)
+							.gridColumnSpanAll()
+					}
+			case .downloads:
+				// Each row is a grid of its own, so the column has the same width for a short number, like “1B+”, and a long one, like “780M+”, and the places on npm before it end at one edge.
+				Style()
+					.gridColumnSpan(1, from: 3)
+					.frame(minWidth: .rootEm(3))
+					.textAlign(.trailing)
 					.secondaryText()
 					.monospacedDigit()
 			}

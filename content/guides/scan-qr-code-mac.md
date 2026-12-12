@@ -2,6 +2,7 @@
 title: 'How to Scan a QR Code or Barcode on Mac'
 description: 'Read a QR code or a barcode anywhere on your screen with Text Lens or Supercharge, or scan it with the camera of your iPhone.'
 publicationDate: 2026-10-31
+updateDate: 2026-12-20
 topic: 'text-and-images'
 apps: [
 	'text-lens'
@@ -41,3 +42,5 @@ For a QR code in another app, scan the screen with your iPhone:
 You can also use the Scan Code control in Control Center. <source:https://support.apple.com/guide/iphone/iphe8bda8762/ios>
 
 This opens the link on your iPhone, not on your Mac. To use it on the Mac, send it with [Hyperduck](/hyperduck) or AirDrop.
+
+For a code in an image file or a screenshot, macOS 27 or later can read it on the Mac: in the Shortcuts app, add the “Scan QR or Barcode” action, change “Scan” to “Extract”, and give it the image. <source:https://support.apple.com/149045>

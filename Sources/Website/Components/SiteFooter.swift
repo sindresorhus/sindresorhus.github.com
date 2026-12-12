@@ -109,7 +109,7 @@ struct SiteFooter: HTML {
 	}
 
 	/**
-	The unicorn of the header of the home page, the pages above the page, and the page.
+	The unicorn of the header of the home page, the pages above the page, and the page, and at the other end of the row, a link to the top of the page.
 	*/
 	private var breadcrumb: some HTML<HTMLTag.nav> {
 		nav {
@@ -141,6 +141,33 @@ struct SiteFooter: HTML {
 				.style(Styles.breadcrumbItem)
 			}
 			.style(Styles.breadcrumbItems)
+
+			// A page with a breadcrumb can be long, like the one of Supercharge, which is 74 screens on a phone. `#top` is the top of every page, without an element with the ID.
+			a(.href(.fragment("top"))) {
+				// Only the arrow on phones, so a long breadcrumb stays on one line.
+				span {
+					"Back to Top"
+				}
+				.style {
+					$0.below(.smallTablet) {
+						$0.visuallyHidden()
+					}
+				}
+			}
+			.style(Styles.link)
+			.style {
+				$0
+					.flexShrink(0)
+					.textWrap(.nowrap)
+					.trailingArrow(.topOfPage)
+					// A larger area to tap for the arrow alone, which does not move it.
+					.below(.smallTablet) {
+						$0
+							.position(.relative)
+							.padding(.rootEm(0.625))
+							.margin(.rootEm(-0.625))
+					}
+			}
 
 			// The same trail for search results, which can show it instead of the path of the URL. The home page is only on the page, as search results do not need it. The parents are pages, so the page of the link does not matter.
 			JSONScript(
@@ -302,6 +329,8 @@ struct SiteFooter: HTML {
 				// Above the groups, apart from them with the faint line of the quote (``bottom``). The space below the line is less than the space between the rows of the grid.
 				Style()
 					.gridColumnSpanAll()
+					// The link to the top is on the first line of a breadcrumb that wraps.
+					.hstack(alignment: .baseline, justification: .spaceBetween, spacing: .rootEm(1))
 					.margin(.bottom, .rootEm(-0.5))
 					.padding(.bottom, .rootEm(1.5))
 					.border(.bottom, .separator.opacity(0.6))

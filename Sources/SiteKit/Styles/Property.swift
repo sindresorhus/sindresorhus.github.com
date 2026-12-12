@@ -69,6 +69,7 @@ extension Property {
 	public static let fill = Self("fill")
 	public static let filter = Self("filter")
 	public static let flex = Self("flex")
+	public static let flexBasis = Self("flex-basis")
 	public static let flexDirection = Self("flex-direction")
 	public static let flexGrow = Self("flex-grow")
 	public static let flexShrink = Self("flex-shrink")

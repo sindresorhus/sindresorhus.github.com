@@ -7,6 +7,11 @@ extension ProseStyles {
 	static let listItemSpacing = LengthPercentage.em(0.375)
 
 	/**
+	The color of the bullets of a list. Between gray 300 and gray 400 in light mode, so the bullets have about the weight of gray 600 in dark mode.
+	*/
+	static let bulletColor = Color.lightDark(.gray(300).mix(with: .gray(400), amount: .percent(50)), .gray(600))
+
+	/**
 	The space between the items of a list with a `:: ` line below them, so each item and its description read as one unit.
 	*/
 	static let describedItemSpacing = LengthPercentage.em(0.75)
@@ -66,7 +71,7 @@ extension ProseStyles {
 				.textLink()
 				.hyphenation(false)
 		}
-		// A link with code, like “`uint8array-extras` package”, has one straight underline below the code, as the underline position of each font is different, and the underline of the code would cut through its fill.
+		// A link with code, like “`uint8array-extras` package”, has one straight underline below the code, as the underline position of each font is different. The code has no fill in a link (``inlineCode``).
 		.descendants("a:has(code)") {
 			$0.underlinePosition(.under)
 		}
@@ -135,6 +140,10 @@ extension ProseStyles {
 		.descendants("ul") {
 			$0.listStyle(.disc)
 		}
+		// A nested list has rings, like in a browser without styles, so its items read as parts of the item above them, not as more items of the list.
+		.descendants(":is(ul, ol) ul") {
+			$0.listStyle(.circle)
+		}
 		.descendants("ol") {
 			$0.listStyle(.decimal)
 		}
@@ -149,8 +158,8 @@ extension ProseStyles {
 					$0.padding(.leading, .em(0.25))
 				}
 		}
-		// In a list with `:: ` lines, like the features of an app, the items have the space of a command list (``commandListStyle``), so a description is closer to its own item than to the next one.
-		.descendants(":is(ul, ol):has(> li > \(class: ProseStyles.listDescription)) > li") {
+		// In a list where two or more items have a `:: ` line (``SiteKit/MarkdownElement/describedList``), like the features of an app, the items have the space of a command list (``commandListStyle``), so a description is closer to its own item than to the next one. One note below an item does not spread the whole list.
+		.descendants("\(class: ProseStyles.describedList) > li") {
 			$0.margin(vertical: .length(describedItemSpacing), horizontal: .zero)
 		}
 		// In a list with `: ` and `:: ` lines, like the features of an app, a nested list is details of its item, so it looks like the `:: ` lines, and not heavier than them.
@@ -161,8 +170,7 @@ extension ProseStyles {
 			$0.color(.secondaryText)
 		}
 		.nested(":where(ul > li)::marker") {
-			// Between gray 300 and gray 400 in light mode, so the bullets have about the weight of gray 600 in dark mode.
-			$0.color(.gray(300).mix(with: .gray(400), amount: .percent(50)), dark: .gray(600))
+			$0.color(bulletColor)
 		}
 		// The margins are with the element rules, so the spacing rules after them, like no space below a heading, win. Without specificity, like the element rules, also for the table container and the code block, as their margins are only for prose.
 		.descendants("blockquote, pre, img, video, picture, figure, \(class: ProseStyles.tableContainer), \(class: CodeBlock.Styles.root)") {
@@ -205,7 +213,12 @@ extension ProseStyles {
 		}
 		.descendants("blockquote p:first-of-type") {
 			$0.before {
-				$0.content(.openQuote)
+				$0
+					.content(.openQuote)
+					// The quote hangs outside the text, like in Safari, which has `hanging-punctuation`, so the lines of the quote start at one edge.
+					.supports(!.hangingPunctuation) {
+						$0.margin(.leading, .em(-0.42))
+					}
 			}
 		}
 		.descendants("blockquote p:last-of-type") {
@@ -228,6 +241,17 @@ extension ProseStyles {
 				.color(.secondaryText)
 		}
 		.combined(with: inlineCode)
+		// Code in the header of a table has no fill, as the header already has one, so it reads as the title of a column, not as a button. The padding stays, so the title starts where the code in the cells below it starts.
+		.descendants("th code") {
+			$0.background(.transparent)
+		}
+		// A platform badge, like “macOS only”, is in the middle of the capital letters of the text, like a tag (``linkTagStyle``), also in the smaller text of a `:: ` line. The badges of cards and of the hero are flex items, so it is only for prose.
+		.descendants("\(class: Badge.Styles.root)") {
+			$0.verticalAlign(.em(0.2))
+		}
+		.descendants("\(class: ProseStyles.listDescription) \(class: Badge.Styles.root)") {
+			$0.verticalAlign(.em(0.1))
+		}
 		// Strong text and code in links, quotes, headings, and table headers have the color of the text around them.
 		.descendants(":is(a, blockquote, h1, h2, h3, h4, h5, h6, th) :is(strong, code)") {
 			$0.inherits(.color)
@@ -246,7 +270,7 @@ extension ProseStyles {
 		}
 
 	/**
-	Inline code, in prose and in other text with Markdown, like the introduction of an app hero. Code is not hyphenated, also in a text that breaks long words, as a hyphen would change it. A faint fill shows the code, not a heavier weight, so a sentence or a table with much code is not a wall of bold text. Code in a link has the color of the link.
+	Inline code, in prose and in other text with Markdown, like the introduction of an app hero. Code is not hyphenated, also in a text that breaks long words, as a hyphen would change it. A faint fill shows the code, not a heavier weight, so a sentence or a table with much code is not a wall of bold text. Code in a link has the color of the link, and no fill.
 	*/
 	static let inlineCode = Style()
 		.descendants("code") {
@@ -260,8 +284,12 @@ extension ProseStyles {
 				.color(.primaryText)
 				.hyphenation(false)
 		}
+		// Code in a link has no fill and no space at its sides, so the link has one unbroken underline, and the code is still set off by its font.
 		.descendants("a code") {
-			$0.inherits(.color)
+			$0
+				.inherits(.color)
+				.padding(.horizontal, .zero)
+				.background(.transparent)
 		}
 
 	/**
@@ -305,21 +333,29 @@ extension ProseStyles {
 	static let listDescriptionStyle = Style()
 		.display(.block)
 		.listDetailText()
+		// Small text in the full width of prose has lines that are too long to read, so a description keeps a line of about 85 characters, like a side note (``sideNoteStyle``).
+		.frame(maxWidth: .em(40))
 		// Slightly more spacing when both are used.
 		.directlyAfter(ProseStyles.listSubtitle.selector) {
 			$0.margin(.top, .rootEm(0.5))
 		}
 
 	/**
-	A list where each item is code with a `:: ` line below it, like the URL scheme of an app (``SiteKit/MarkdownElement/commandList``). It is a reference, so it has no bullets and no indent, and the code starts at the edge of the text, which gives a long URL more room on a phone. The items have a little more space between them, as each has two lines. The features of an app, which start with text, keep their bullets.
+	A list where each item is code with a `:: ` line below it, like the URL scheme of an app (``SiteKit/MarkdownElement/commandList``). It is a reference, so it has no bullets and no indent, and the code starts at the edge of the text, which gives a long URL more room on a phone. On an app page, each item has a button that copies its command. The items have a little more space between them, as each has two lines. The features of an app, which start with text, keep their bullets.
 	*/
 	static let commandListStyle = Style()
 		.padding(.leading, .zero)
 		.children("li") {
 			$0
 				.display(.block)
+				// The button that copies the command is at the top of the item (``CopyButton/Look/commandIcon``).
+				.position(.relative)
 				.padding(.leading, .zero)
 				.margin(vertical: .length(describedItemSpacing), horizontal: .zero)
+		}
+		// The space at the end for the button, which only app pages have.
+		.children("li:has(> copy-button, > p > copy-button)") {
+			$0.padding(.trailing, .rootEm(2.5))
 		}
 
 	/**
@@ -380,7 +416,7 @@ extension ProseStyles {
 		.textWrap(.nowrap)
 
 	/**
-	A link that is a small tag, like “Guide ›” for `<guide:find-screenshots-mac>` after a feature (``SiteKit/MarkdownElement/linkTag``): a quiet pill in the color of secondary text, so the link reads as a side note, not as a part of the feature, and a list with many of them stays calm. It is an inline block, so “Guide ›” stays on one line, and it is a little above the baseline, so it is in the middle of the capital letters. It has one size, like a chip, also in the smaller text of a nested list and in the larger text of an introduction. The space around it is in `em`, so it follows that size.
+	A link that is a small tag, like “Guide ›” for `<guide:find-screenshots-mac>` after a feature (``SiteKit/MarkdownElement/linkTag``): a quiet pill in the color of secondary text, so the link reads as a side note, not as a part of the feature, and a list with many of them stays calm. It is an inline block, so “Guide ›” stays on one line, and it is a little above the baseline, so it is in the middle of the capital letters. It has one size, like a chip, also in the smaller text of a nested list and in the larger text of an introduction. The space around it is in `em`, so it follows that size. In a table and in a `:: ` line, it is lower, as their text is smaller.
 	*/
 	static let linkTagStyle = Style()
 		.display(.inlineBlock)
@@ -389,6 +425,13 @@ extension ProseStyles {
 		.padding(vertical: .em(0.05), horizontal: .em(0.65))
 		.margin(.leading, .em(0.25))
 		.verticalAlign(.em(0.165))
+		// Lower in the smaller text of a table and of a `:: ` line, as the middle of their capital letters is lower.
+		.inside("td, th") {
+			$0.verticalAlign(.em(0.1))
+		}
+		.inside(ProseStyles.listDescription.selector) {
+			$0.verticalAlign(.em(0.07))
+		}
 		.cornerRadius(.capsule)
 		.color(.secondaryText)
 		.background(.card)
@@ -446,8 +489,10 @@ extension ProseStyles {
 		.inset(.auto)
 		.margin(vertical: .pixels(8), horizontal: .rootEm(1))
 		.frame(maxWidth: .length(.min(.rootEm(24), .viewportWidth(100) - .rootEm(2))))
-		.padding(vertical: .rootEm(0.75), horizontal: .rootEm(1))
+		.padding(vertical: .rootEm(1), horizontal: .rootEm(1.25))
 		.popoverSurface()
+		// The corners of a box, as a note is a box of text, not a window.
+		.cornerRadius(.boxRadius)
 		.font(.callout)
 		.textAlign(.leading)
 		.color(.bodyText)
@@ -465,12 +510,12 @@ extension Style {
 	}
 
 	/**
-	A list in prose that does not look like a list of prose, like the details below a card or a step: without the space of a list, and with items that are blocks, so they have no bullets. Put it first, so the styles after it win.
+	A list in prose that does not look like a list of prose, like the details below a card or a step: without the space of a list, and with items that are blocks, so they have no bullets. Put it first, so the styles after it win. The rule of the items has the specificity of only `li` (`:where(&) > li`), so the style of an item, like a card, wins over it.
 	*/
 	func plainList() -> Self {
 		margin(.zero)
 			.padding(.zero)
-			.children("li") {
+			.nested(":where(&) > li") {
 				$0
 					.display(.block)
 					.margin(.zero)
@@ -509,6 +554,8 @@ extension Style {
 			.padding(vertical: .rootEm(1.75), horizontal: .boxInset)
 			.widerThanProse()
 			.cardSurface(isInteractive: false)
+			// The corners of the other boxes in the text, like alerts, tables, and the FAQ. The cards of a grid, like the app cards, keep their larger corners.
+			.cornerRadius(.boxRadius)
 			.trimmingChildMargins()
 			// No space below the last card, like the last block of prose (``ProseStyles/spacing``), which has no specificity, so the margin of the card would win, and add to the space at the end of a page, like the last tiny app.
 			.lastChild {

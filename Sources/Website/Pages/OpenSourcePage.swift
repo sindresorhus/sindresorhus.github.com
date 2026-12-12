@@ -3,7 +3,7 @@ import Foundation
 import SiteKit
 
 /**
-A list of my open-source projects that many people use, in groups, with links to my GitHub profile, all the repos, and the feed of new repos, and the GitHub contributions of the last year, and below the groups, all my npm packages and my blog posts about open source. The list is picked by hand and changes rarely, so its cards have no numbers that go stale, like stars. The numbers below the introduction, the contributions, and the npm packages come from GitHub and npm at each build, like on the about page and the now page, and the large numbers are rounded down, so they change the page less often. The about page has the most popular repos with their stars.
+A list of my open-source projects that many people use, in groups, with links to my GitHub profile, all the repos, and the feed of new repos, and the GitHub contributions of the last year, and below the groups, all my npm packages and my blog posts about open source. The list is picked by hand and changes rarely, so its cards have no numbers that go stale, like stars, only the year of each repo, which never changes. The command-line apps start with what their packages print, in a terminal. The numbers below the introduction, the contributions, and the npm packages come from GitHub and npm at each build, like on the about page and the now page, and the large numbers are rounded down, so they change the page less often. The about page has the most popular repos with their stars.
 */
 struct OpenSourcePage: Page {
 	let content: SiteContent
@@ -78,6 +78,8 @@ struct OpenSourcePage: Page {
 					$0.textAlign(.leading)
 				}
 
+			let repositoriesByName = repositoriesByName
+
 			for group in OpenSourceProject.Group.allCases {
 				let projects = content.openSourceProjects.projects(of: group)
 
@@ -93,10 +95,18 @@ struct OpenSourcePage: Page {
 					}
 					.style(Styles.groupSummary)
 
+					if group == .commandLineApps {
+						Terminal()
+					}
+
 					// Keep the list semantics in Safari, as the styles remove its bullets.
 					ul(.role(.list)) {
 						for project in projects {
-							ProjectCard(project: project)
+							ProjectCard(
+								project: project,
+								createdYear: repositoriesByName[project.repository]?.createdAt.siteYear,
+								output: project.output(on: content.buildDate)
+							)
 						}
 					}
 					.style(projects.count == 3 ? Styles.gridOfThree : Styles.grid)
@@ -116,7 +126,7 @@ struct OpenSourcePage: Page {
 					}
 					.style(Styles.groupSummary)
 
-					NPMPackageList(packages: packages)
+					NPMPackageList(packages: packages, ranks: content.npmStatistics.mostDownloadedRanks)
 				}
 			}
 
@@ -137,7 +147,7 @@ struct OpenSourcePage: Page {
 	}
 
 	/**
-	The numbers of the open-source work, like on the about page, which has them all: the years, the repos and their stars, and the weekly downloads and the dependents of the npm packages. A number that the build could not get is left out.
+	The numbers of the open-source work, like on the about page, which has them all: the years, the repos and their stars, and the weekly downloads of the npm packages, how many of them are in the 100 most downloaded packages on npm, and their dependents. A number that the build could not get is left out.
 	*/
 	private var stats: [String] {
 		let account = content.gitHubAccount
@@ -148,8 +158,127 @@ struct OpenSourcePage: Page {
 			account.map { $0.repositoryCount.approximateCount(counting: "repo") },
 			account.map { $0.starCount.approximateCount(counting: "star") },
 			npm.weeklyDownloads.map { "\($0.approximateCount(counting: "npm download")) a week" },
+			npm.mostDownloadedCount(of: 100).flatMap { $0 > 0 ? "\($0.formatted(.siteNumber)) of the npm top 100" : nil },
 			npm.dependentCount.map { $0.approximateCount(counting: "dependent") },
 		].compactMap(\.self)
+	}
+
+	/**
+	The repos of the account by name, for the years when they were made, on the cards. The names ignore case, like GitHub.
+	*/
+	private var repositoriesByName: [GitHubRepositoryName: GitHubRepository] {
+		content.gitHubAccount?.repositories.keyed(by: \.nameWithOwner) ?? [:]
+	}
+
+	/**
+	What the packages of the command-line apps that exist to look good print, like the colors of Chalk and a box of boxen, as text in a dark box like a terminal, so a visitor sees it before the cards. It is the real output of the packages, and it is still: the spinner of Ora is one frame. Screen readers skip it, as the cards below say what the packages do, and they would read the symbols and the lines of the box one by one.
+	*/
+	private struct Terminal: HTML {
+		var body: some HTML<HTMLTag.div> {
+			div {
+				// The name of each package, and what it prints, with the spaces of a terminal, so the outputs line up.
+				pre {
+					b {
+						"chalk"
+					}
+					"        "
+					span {
+						"red"
+					}
+					.style {
+						$0.color(.red(400))
+					}
+					" "
+					span {
+						"green"
+					}
+					.style {
+						$0.color(.emerald(400))
+					}
+					" "
+					span {
+						"blue"
+					}
+					.style {
+						$0.color(.sky(400))
+					}
+					" "
+					b {
+						"bold"
+					}
+					.style {
+						$0.color(.secondary(400))
+					}
+					" "
+					span {
+						" yellow "
+					}
+					.style {
+						$0
+							.color(.gray(900))
+							.background(.amber(300))
+					}
+					"\n"
+					b {
+						"figures"
+					}
+					"      ✔ ✘ ❯ ★ ◉ ♥ →\n"
+					b {
+						"ora"
+					}
+					"          "
+					span {
+						"⠋"
+					}
+					.style {
+						$0.color(.sky(300))
+					}
+					" Loading unicorns\n"
+					b {
+						"cli-truncate"
+					}
+					" unicorns ra…"
+				}
+				.style {
+					$0.margin(.zero)
+				}
+
+				// The border and the title are in the color of the border of boxen.
+				pre {
+					"╭ boxen ──────╮\n│             │\n│   "
+					span {
+						"unicorn"
+					}
+					.style {
+						$0.color(.gray(200))
+					}
+					"   │\n│             │\n╰─────────────╯"
+				}
+				.style {
+					$0
+						.margin(.zero)
+						// The lines of the box touch, like in a terminal.
+						.font(size: .em(1), lineHeight: 1.2)
+						.color(.secondary(400))
+				}
+			}
+			.accessibilityHidden()
+			// The box is next to the lines, and below them where they do not fit next to each other. On phones, a smaller font, so the longest line fits.
+			.style {
+				$0
+					.codeSurface()
+					// Not a scroll container, which a browser can make focusable inside a part that screen readers skip. On a very narrow screen, the end of the longest line is cut.
+					.overflow(horizontal: .hidden)
+					.hstack(alignment: .center, justification: .spaceBetween)
+					.gap(row: .rootEm(1), column: .rootEm(2))
+					.flexWrap()
+					.margin(.bottom, .length(.cardSpacing))
+					.fontFamily(.monospace)
+					.below(.smallTablet) {
+						$0.font(.extraSmall)
+					}
+			}
+		}
 	}
 
 	/**
@@ -164,8 +293,12 @@ struct OpenSourcePage: Page {
 					.width(64),
 					.height(64)
 				)
+					// A thin, still ring in the colors of the brand, like the photo of the about page and the home page, so the photo looks the same in each place. The padding shows the background around the photo, and is thinner than on the larger photos.
 					.style {
-						$0.cornerRadius(.circle)
+						$0
+							.cornerRadius(.circle)
+							.padding(.pixels(2))
+							.backgroundImage(.brandRing)
 					}
 
 				div {
@@ -275,12 +408,22 @@ struct OpenSourcePage: Page {
 	])
 
 	/**
-	A card that links to the repo of a project, with its name, the repo below the name when it is not of my account, like `chalk/chalk`, as the owner is then news, what it does, and its language. The glow of the card and the dot of the language have the color of the language.
+	A card that links to the repo of a project, with its name, the repo below the name when it is not of my account, like `chalk/chalk`, as the owner is then news, what it does, an example or a result of the day, its language, and the year of the repo, like “Since 2014”. The glow of the card and the dot of the language have the color of the language.
 
 	The name is a heading with the link, which covers the whole card, like on an app card (``AppCard``), so the link has a short name, like “Got”, not the text of the whole card, and screen readers can move from project to project by the headings.
 	*/
 	private struct ProjectCard: HTML {
 		let project: OpenSourceProject
+
+		/**
+		The year when the repo was made on GitHub, like 2014, so a visitor sees that the project is maintained for a long time. The year never changes, so it does not go stale. Limitation: a repo that moved to GitHub or was made again has the year of the repo, not of the first version. `nil` without the data of GitHub.
+		*/
+		let createdYear: Int?
+
+		/**
+		The result of the day of the project, like a cat name (``OpenSourceProject/output(on:)``).
+		*/
+		let output: String?
 
 		var body: some HTML<HTMLTag.li> {
 			li {
@@ -311,12 +454,60 @@ struct OpenSourcePage: Page {
 					}
 					.style(Styles.summary)
 
-					// A project without code, like an Awesome list, has none.
-					if let language = project.language {
-						span {
-							language.rawValue
+					if let example = project.example {
+						p {
+							span {
+								example.input
+							}
+
+							// The arrow is only for the eye, and screen readers read “gives”.
+							span {
+								span {
+									"→ "
+								}
+								.accessibilityHidden()
+								VisuallyHidden("gives ")
+								example.output
+							}
+							.style(Styles.exampleOutput)
 						}
-						.style(Styles.language)
+						.style(Styles.example)
+					}
+
+					if let output {
+						// ASCII art, like a cow, has more than one line. It is only for the eye, as screen readers would read each character.
+						if output.contains("\n") {
+							pre {
+								output
+							}
+							.accessibilityHidden()
+							.style(Styles.art)
+						} else {
+							p {
+								output
+							}
+							.style(Styles.output)
+						}
+					}
+
+					// A project without code, like an Awesome list, has no language.
+					if project.language != nil || createdYear != nil {
+						div {
+							if let language = project.language {
+								span {
+									language.rawValue
+								}
+								.style(Styles.language)
+							}
+
+							// At the end of the row, or at its start without a language.
+							if let createdYear {
+								span {
+									"Since \(String(createdYear))"
+								}
+							}
+						}
+						.style(Styles.details)
 					}
 				}
 				.tint(project.language?.color ?? .gray(500))
@@ -340,7 +531,7 @@ extension OpenSourcePage {
 	var plainMarkdown: String {
 		var sections = OpenSourceProject.Group.allCases.map { group in
 			let projects = content.openSourceProjects.projects(of: group).map { project in
-				"- \(project.repository.url.markdownLink(project.name)): \(project.summary.escapingHTMLTags)\(project.language.map { " (\($0.rawValue))" } ?? "")"
+				"- \(project.repository.url.markdownLink(project.name)): \(project.summary.escapingHTMLTags)\(project.example.map { " `\($0.input)` → `\($0.output)`" } ?? "")\(project.language.map { " (\($0.rawValue))" } ?? "")"
 			}
 
 			return "## \(group.title)\n\n\(group.summary)\n\n\(projects.joined(separator: "\n"))"
@@ -348,15 +539,17 @@ extension OpenSourcePage {
 
 		// Like on the page, without the npm search there is no list.
 		if let packages = content.npmStatistics.listedPackages?.nilIfEmpty {
-			let lines = NPMPackageList(packages: packages).packages.map { package in
-				let details = [package.description?.escapingHTMLTags, package.weeklyDownloadsLabel.map { "(\($0))" }].compactMap(\.self).joined(separator: " ")
+			let ranks = content.npmStatistics.mostDownloadedRanks
+			let lines = packages.map { package in
+				let numbers = [package.weeklyDownloadsLabel, ranks[package.name].map(NPMStatistics.rankLabel)].compactMap(\.self)
+				let details = [package.description?.escapingHTMLTags, numbers.isEmpty ? nil : "(\(numbers.joined(separator: ", ")))"].compactMap(\.self).joined(separator: " ")
 				return "- \(package.url.markdownLink(package.name))\(details.isEmpty ? "" : ": \(details)")"
 			}
 
 			sections.append("## All npm Packages\n\n\(Self.npmPackagesSummary(count: packages.count))\n\n\(lines.joined(separator: "\n"))")
 		}
 
-		return "# \(metadata.title)\n\nURL: \(path.absoluteURL.absoluteString)\n\n\(metadata.description ?? "")\n\n\(sections.joined(separator: "\n\n"))"
+		return markdownCopyText(metadata.description, sections.joined(separator: "\n\n"))
 	}
 }
 
@@ -378,6 +571,11 @@ extension OpenSourcePage {
 		case name
 		case link
 		case summary
+		case example
+		case exampleOutput
+		case output
+		case art
+		case details
 		case language
 		case repository
 
@@ -433,14 +631,48 @@ extension OpenSourcePage {
 				Style()
 					.secondaryText(.body)
 					.textWrap(.balance)
-			case .language:
-				// A dot in the color of the language, like on GitHub. At the bottom of the card, so the languages of the cards in a row line up.
+			case .example:
+				// The input, and below it the output after an arrow, in the code font, like a line in a terminal.
 				Style()
-					.hstack(alignment: .center, spacing: .rootEm(0.4))
+					.vstack(alignment: .start)
+					.margin(top: .rootEm(0.5), horizontal: .zero, bottom: .zero)
+					.font(.callout)
+					.fontFamily(.monospace)
+					.color(.bodyText)
+					.overflowWrap(.anywhere)
+			case .exampleOutput:
+				Style()
+					.fontWeight(.semibold)
+					.color(.primaryText)
+			case .output:
+				// A word, like a cat name, large, as it is the fun of the card.
+				Style()
+					.margin(top: .rootEm(0.5), horizontal: .zero, bottom: .zero)
+					.textStyle(.title3)
+					.color(.primaryText)
+			case .art:
+				// Small, so a cow fits in a narrow card. Without the box of a code block.
+				Style()
+					.margin(top: .rootEm(0.5), horizontal: .zero, bottom: .zero)
+					.font(.extraSmall)
+					.fontFamily(.monospace)
+					.color(.primaryText)
+					.overflow(horizontal: .auto)
+			case .details:
+				// The language and the year at the bottom of the card, so the rows of the cards in a row line up. The year wraps below the language in a narrow card.
+				Style()
+					.hstack(alignment: .center, spacing: .rootEm(0.75))
+					.flexWrap()
 					.margin(.top, .auto)
 					.padding(.top, .rootEm(0.75))
 					.secondaryText()
 					.fontWeight(.medium)
+			case .language:
+				// A dot in the color of the language, like on GitHub.
+				Style()
+					.hstack(alignment: .center, spacing: .rootEm(0.4))
+					// The year is at the other end of the row.
+					.margin(.trailing, .auto)
 					.before {
 						$0
 							.content("")
@@ -660,7 +892,7 @@ struct OpenSourceProject {
 			case .lists:
 				"Lists of good things about a topic, like Node.js packages and sci-fi."
 			case .fun:
-				"Small packages that make code more fun."
+				"Small packages that make code more fun. Each card shows what its package gives today."
 			}
 		}
 	}
@@ -680,7 +912,43 @@ struct OpenSourceProject {
 	*/
 	@PlainText var summary: String
 
+	/**
+	An input of the project and what the project gives for it, like `I ♥ Dogs` and `i-love-dogs` for slugify, which the card shows below the summary, so a developer sees what the project does in one look. The projects of a group have one each, or none, so the cards stay even (``OpenSourceCatalog/validate(into:)``).
+	*/
+	var example: Example?
+
+	/**
+	What the project gives, like the names of cat-names or the cows of cows, which the card shows one of below the summary, another one on each day of the build (``output(on:)``), so the fun of the project is on the page without a script. A text with more than one line is ASCII art, like a cow, which the card shows in the code font. The projects of a group have them each, or none, like an example.
+	*/
+	var outputs: [String]?
+
 	var language: Language?
+
+	func validate(into problems: inout FrontmatterProblems<Self>) {
+		if
+			let outputs,
+			outputs.isEmpty || outputs.contains(where: { $0.allSatisfy(\.isWhitespace) })
+		{
+			problems.add("Each project with `outputs` needs at least one output, and each output must have text.", at: .outputs)
+		}
+	}
+
+	/**
+	An input of a project and what the project gives for it, like `{input: 'I ♥ Dogs', output: 'i-love-dogs'}` for slugify.
+	*/
+	@Frontmatter
+	struct Example {
+		var input: String
+		var output: String
+	}
+
+	/**
+	The output of the project on the day, the same for everyone on a day, like the project of the day of the about page. `nil` for a project without outputs.
+	*/
+	func output(on date: Date) -> String? {
+		var generator = SeededRandomNumberGenerator.daily(repository.description, on: date)
+		return outputs?.randomElement(using: &generator)
+	}
 }
 
 /**
@@ -737,7 +1005,17 @@ struct OpenSourceCatalog: Frontmatter {
 
 	func validate(into problems: inout FrontmatterProblems<Self>) {
 		for group in OpenSourceProject.Group.allCases {
-			let count = projects(of: group).count
+			let projects = self.projects(of: group)
+			let count = projects.count
+			problems.validate(projects, at: group)
+
+			// The cards of a group have the same parts, so they stay even.
+			for (key, projectCount) in [
+				(OpenSourceProject.CodingKeys.example, projects.count { $0.example != nil }),
+				(OpenSourceProject.CodingKeys.outputs, projects.count { $0.outputs != nil }),
+			] where ![0, count].contains(projectCount) {
+				problems.add("Only some projects of the group have `\(key.stringValue)`. The projects of a group have it each, or none, so the cards stay even.", at: group)
+			}
 
 			// The cards of a group fill the rows of the grid, which has two or four columns, or three for a group of three. A group of two keeps two columns on wide screens.
 			guard !((2...3).contains(count) || (count > 0 && count.isMultiple(of: 4))) else {

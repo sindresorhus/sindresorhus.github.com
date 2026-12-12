@@ -246,24 +246,40 @@ text: [
 		name: 'slugify'
 		repository: 'sindresorhus/slugify'
 		summary: 'Slugify a string.'
+		example: {
+			input: 'I ♥ Dogs'
+			output: 'i-love-dogs'
+		}
 		language: 'JavaScript'
 	}
 	{
 		name: 'camelcase'
 		repository: 'sindresorhus/camelcase'
 		summary: 'Convert a dash, dot, underscore, or space separated string to camelCase.'
+		example: {
+			input: 'foo-bar'
+			output: 'fooBar'
+		}
 		language: 'JavaScript'
 	}
 	{
 		name: 'pretty-bytes'
 		repository: 'sindresorhus/pretty-bytes'
-		summary: 'Convert bytes to a human-readable string: 1337 → 1.34 kB.'
+		summary: 'Convert bytes to a human-readable string.'
+		example: {
+			input: '1337'
+			output: '1.34 kB'
+		}
 		language: 'JavaScript'
 	}
 	{
 		name: 'pretty-ms'
 		repository: 'sindresorhus/pretty-ms'
-		summary: 'Convert milliseconds to a human-readable string: 1337000000 → 15d 11h 23m 20s.'
+		summary: 'Convert milliseconds to a human-readable string.'
+		example: {
+			input: '1337000000'
+			output: '15d 11h 23m 20s'
+		}
 		language: 'JavaScript'
 	}
 ]
@@ -571,24 +587,448 @@ fun: [
 		name: 'cat-names'
 		repository: 'sindresorhus/cat-names'
 		summary: 'Get popular cat names.'
+		outputs: [
+			'Abby'
+			'Baby'
+			'Bear'
+			'Boo'
+			'Buddy'
+			'Callie'
+			'Chester'
+			'Coco'
+			'Daisy'
+			'Fluffy'
+			'Ginger'
+			'Harley'
+			'Jasper'
+			'Leo'
+			'Loki'
+			'Lucy'
+			'Max'
+			'Milo'
+			'Missy'
+			'Molly'
+			'Oliver'
+			'Patches'
+			'Precious'
+			'Rascal'
+			'Salem'
+			'Sammy'
+			'Scooter'
+			'Simba'
+			'Snickers'
+			'Socks'
+		]
 		language: 'JavaScript'
 	}
 	{
 		name: 'dog-names'
 		repository: 'sindresorhus/dog-names'
 		summary: 'Get popular dog names.'
+		outputs: [
+			'Bella'
+			'Max'
+			'Lucy'
+			'Buddy'
+			'Daisy'
+			'Charlie'
+			'Molly'
+			'Jack'
+			'Lola'
+			'Cooper'
+			'Sophie'
+			'Rocky'
+			'Sadie'
+			'Toby'
+			'Maggie'
+			'Tucker'
+			'Chloe'
+			'Jake'
+			'Bailey'
+			'Bear'
+			'Roxy'
+			'Duke'
+			'Zoey'
+			'Teddy'
+			'Lily'
+			'Oliver'
+			'Luna'
+			'Riley'
+			'Coco'
+		]
 		language: 'JavaScript'
 	}
 	{
 		name: 'cows'
 		repository: 'sindresorhus/cows'
 		summary: 'ASCII cows.'
+		outputs: [
+			'''
+			          O__O
+			          (oo)
+			   /-------\/
+			  / |     ||
+			 *  ||----||
+			    ~~    ~~
+			Cow at Disneyland
+			'''
+			'''
+			       \ (__)
+			       \\(oo)
+			  /-----\\\/
+			 / |    (##)
+			*  ||----||"
+			   ~~    ~~
+			This cow plays bagpipes
+			'''
+			'''
+			            (__)
+			            ($$)
+			     /-------\/
+			    / |=====||
+			   *  ||----||
+			      ~~    ~~
+			This cow is a Yuppie
+			'''
+			'''
+			         (__)
+			         (**)
+			  /-------\/
+			 / |     ||
+			*  ||----||
+			   ~~    ~~
+			 Cow in love
+			'''
+			'''
+			          (__)
+			          (oo)
+			   /-------\/
+			  / |     ||
+			~~~~~~~~~~~~~~
+			 Cow in water
+			'''
+			'''
+			           (__)
+			           (oo)
+			~~~~~~~~~~~~~~~~~~~~~
+			    Cow in trouble
+			'''
+			'''
+			            U
+			        /---V
+			       * |--|
+			Cow at 100 meters.
+			'''
+			'''
+			          .
+			Cow at 10,000 meters.
+			'''
+			'''
+			      vv    vv
+			      ||----||  *
+			      ||     | /
+			     /\-------/
+			    (oo)
+			    (~~)
+			Australian Cow
+			'''
+			'''
+			      vv    vv
+			   *  ||----||
+			    \ ||     |
+			     \-------/\
+			            (oo)
+			            (~~)
+			New Zealand Cow
+			'''
+			'''
+			         (__)
+			         (OO)
+			  /-------\/
+			 / |     ||
+			*  ||----||
+			   ^^    ^^
+			Cow who drank Jolt
+			'''
+			'''
+			      ?  (__)  ?
+			     ?   (oo)   ?
+			  /-------\/
+			 / |     ||
+			*  ||----||
+			   ^^    ^^
+			  Where Cow
+			'''
+			'''
+			         (__)
+			     |\/|(oo)
+			  /--| \--\/
+			 / |     ||
+			*  ||----||
+			   ^^    ^^
+			   Cow bird
+			'''
+			'''
+			             (__)
+			    /--------(00)
+			   / |      |(  )
+			  *  ||---- ||()
+			     ||     ||
+			     ^^     ^^
+			Cow Chewing Marbles
+			'''
+			'''
+			         (__)
+			         (oo)
+			  /-------\/
+			 / |     ||
+			*  OO----OO
+			low rider cow
+			'''
+			'''
+			         (__)
+			         (oo)
+			  /-------\/
+			 / |     ||
+			*  ||----||
+			   OO    OO
+			Detroit cow
+			'''
+			'''
+			        (__)
+			        (oo)
+			*+-------\/
+			||______||
+			  ||----||
+			  OO    OO
+			 pickup cow
+			'''
+			'''
+			                 (__)
+			                 (oo)
+			  /---------------\/
+			 / |             ||
+			*  ||------------||
+			   OO            OO
+			      li-moo-cow
+			'''
+			'''
+			*        (__)
+			 \       (oo)
+			  \-------\/
+			 8-|     ||
+			   ||----||
+			   ^^    ^^
+			  Flying Cow
+			'''
+			'''
+			        (__)
+			        (00)
+			  /------\/
+			 /|     ||
+			* ||----||
+			Cow w/ Glasses
+			'''
+			'''
+			*        (__)
+			 \       (oo)
+			  \-------\/
+			  /|      |\
+			 //||----||\\
+			 ^ ^^    ^^ ^
+			Cow walking
+			'''
+			'''
+			         (__)
+			         (oo)
+			  /-------\/
+			 / /      \
+			* //------\\
+			  ^        ^
+			  Cow jogging
+			'''
+			'''
+			         (__)
+			         (oo)
+			  /-------\/
+			 / \      \
+			*   \\----\\
+			     ^     ^
+			 Cow braking
+			'''
+			'''
+			       \(:)/
+			       (o|o)
+			  /-----\_/
+			 /|      |
+			^ ||----||
+			  ^^    ^^
+			 Klingon Cow
+			'''
+			'''
+			          _/\_
+			   _______(oo)
+			  /|       \/
+			 / |______||
+			*  ||     ||
+			   ^^     ^^
+			Mayflower cows
+			'''
+			'''
+			*        (__)
+			 \       (oo)
+			  \-------\/
+			   |     ||
+			   ||----||
+			  (oo)  (oo)
+			rollerskating cow
+			'''
+			'''
+			         (___)
+			         (o o)
+			  /$$$$$$$\ /
+			 / $$$$$$$|O
+			*  ||w---||
+			   ^^    ^^
+			   Cash Cow
+			'''
+			'''
+			         -- (__)
+			  *---    - (QQ)
+			  -   \------\/
+			---   |      |
+			  -   ||()--||
+			      oo    oo
+			     Roller Cow
+			'''
+			'''
+			         (__)
+			         (oo)
+			   __[_]__\/
+			 / |     ||
+			*  ||----||
+			   ^^    ^^
+			 Portable Cow
+			'''
+			'''
+			         |\/|
+			         (oo)
+			  /-------VV
+			 / |     ||
+			*  ||----||
+			   ^^    ^^
+			  Lycownthropy
+			'''
+			'''
+			         (__)
+			        >(==)
+			  /-------\/
+			 / |     ||
+			*  ||----||
+			   ~~    ~~
+			 Cow-a-bunga
+			'''
+			'''
+			         (__)
+			         (00)
+			  /-------\/
+			 / |     ||
+			*  ||----||
+			   ^^    ^^
+			Norwegian cow
+			'''
+			'''
+			` `_______ ` `
+			 `/_/_|_\_\ `
+			`     |(__)  `
+			 `    |(oo)  `
+			`  `  J \/  `
+			Cow in Bergen, Norway
+			(Rains 300+ days a year)
+			'''
+			'''
+			          (__)
+			          (--)
+			  /--------\/
+			 / \ |      \__
+			*  /__-------__|
+			      ~     ~
+			 Cow resting
+			'''
+			'''
+			         (__)
+			    /\/\_(oo)
+			  //      ==
+			 / | /\/\||
+			*  ||    ||
+			   ^^    ^^
+			    Camel cow
+			'''
+			'''
+			      __  (__)
+			     /  \ (oo)
+			  /--    --\/
+			 / |      ||
+			*  ||-----||
+			   ^^     ^^
+			  cowsimodo
+			'''
+			'''
+			               o  o
+			               \__/
+			     _____     (oo)
+			    / /-\ \   /-\/
+			   | | --  |-/   |
+			    \_\___/_____/
+			Cow Snail
+			'''
+			'''
+			               o  o
+			               \__/
+			               (oo)
+			              /-\/
+			  /\---------    |
+			  \_____________/
+			Cow Slug
+			'''
+		]
 		language: 'JavaScript'
 	}
 	{
 		name: 'superb'
 		repository: 'sindresorhus/superb'
 		summary: 'Get superb-like words.'
+		outputs: [
+			'amazing'
+			'astonishing'
+			'breathtaking'
+			'brilliant'
+			'dazzling'
+			'delightful'
+			'epic'
+			'exquisite'
+			'fabulous'
+			'fantabulous'
+			'flawless'
+			'funkadelic'
+			'glorious'
+			'groovy'
+			'hunky-dory'
+			'legendary'
+			'luminous'
+			'magnificent'
+			'majestic'
+			'marvelous'
+			'peachy'
+			'phenomenal'
+			'sensational'
+			'splendiferous'
+			'stellar'
+			'stupendous'
+			'super-duper'
+			'tiptop'
+			'wondrous'
+		]
 		language: 'JavaScript'
 	}
 ]

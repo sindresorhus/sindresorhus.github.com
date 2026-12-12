@@ -1,7 +1,8 @@
 ---
 title: 'How to Shut Down Your Mac from iPhone'
-description: 'iPhone cannot shut down a Mac. With Hyperduck, a shortcut on your iPhone runs a shortcut on your Mac that shuts it down, restarts it, or puts it to sleep.'
+description: 'Shut down, restart, or sleep your Mac with a shortcut on your iPhone: from anywhere with Hyperduck, or on the same network with SSH.'
 publicationDate: 2026-11-11
+updateDate: 2026-12-20
 topic: 'iphone'
 apps: [
 	'hyperduck'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	iPhone has no simple built-in way to shut down a Mac. With [Hyperduck](/hyperduck) on both devices, a shortcut on your iPhone runs a shortcut on your Mac, and that shortcut shuts it down. It works from anywhere, as it uses iCloud.
+	With [Hyperduck](/hyperduck) on your iPhone and your Mac, a shortcut on the iPhone runs a shortcut on the Mac that has the “Shut Down” action. It works from anywhere, as it uses iCloud. [Without an app](#without-an-app), the “Run Script Over SSH” action of Shortcuts on the iPhone can run a shutdown command on the Mac, when the two are on the same network.
 }
 
 ## With Hyperduck

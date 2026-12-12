@@ -28,7 +28,7 @@ For an event with a call link, press ++Return++ to join the call. Press ++Esc++ 
 @Steps {
 1. In Calendar, give the event an alert, like 5 minutes before.
 1. Open “[System Settings › Notifications](x-apple.systempreferences:com.apple.Notifications-Settings.extension)”, and click “Calendar”.
-1. Set the alert style to “Persistent”. The notification then stays until you close it, instead of going away after a while.
+1. Set the alert style to “Persistent”. The notification then stays until you close it, instead of going away after a while. <source:https://support.apple.com/guide/mac-help/change-notifications-settings-mh40583/mac>
 }
 
-[Apple’s instructions.](https://support.apple.com/guide/mac-help/change-notifications-settings-mh40583/mac) This is enough when you are at the Mac and only need the notification to stay. Dato is for when you miss it anyway, like while you work in a fullscreen app.
+This is enough when you are at the Mac and only need the notification to stay. Dato is for when you miss it anyway, like while you work in a fullscreen app.

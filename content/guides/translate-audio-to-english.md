@@ -38,9 +38,7 @@ The Translate app on iPhone translates what you say, phrase by phrase:
 @Steps {
 1. Open the Translate app.
 1. Tap the languages to choose what to translate from and to.
-1. Tap the microphone button, and say a phrase.
+1. Tap the microphone button, and say a phrase. <source:https://support.apple.com/guide/iphone/translate-text-voice-and-conversations-iphd74cb450f/ios>
 }
-
-[Apple: Translate words and phrases on iPhone](https://support.apple.com/guide/iphone/translate-text-voice-and-conversations-iphd74cb450f/ios)
 
 This is good for a short phrase or a conversation. For a recording or a video that you already have, use Aiko.

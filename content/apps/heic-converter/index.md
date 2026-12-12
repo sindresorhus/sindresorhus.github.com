@@ -106,7 +106,7 @@ I expect JPEG XL to gain more widespread support and become the preferred format
 
 ### Can it convert the photos in a folder automatically? {#watch-folder}
 
-Not by itself. However, the Shortcuts app can: make an automation with the “Folder” trigger, and let it run a shortcut that uses the built-in “Convert Image” action on the added files.
+Not by itself. However, the Shortcuts app can: make a shortcut that uses the built-in “Convert Image” action on the added files, and add an automation with the “Folder” trigger to it.
 
 ### What’s the benefit of this app over the built-in Quick Actions converter? {#whats-the-benefit-of-this-app-over-the-built-in-quick-actions-converter}
 <!-- @faq.compares Quick Actions -->

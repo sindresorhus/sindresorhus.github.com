@@ -1,13 +1,9 @@
-import Foundation
-import SiteKit
-import Subprocess
-import System
 import Testing
 
 struct BrowserRegressionTests {
 	@Test
 	func `Internet Explorer stops retired page actions from changing its current state`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -120,7 +116,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `the feedback form accepts a trailing hyphen before the email domain`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -170,7 +166,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `only the latest section link copy can update the page`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -283,7 +279,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `contact pointer updates share one animation frame`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -374,7 +370,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `only the current section navigation can scroll after a transition`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import {setImmediate} from 'node:timers/promises';
@@ -486,7 +482,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `only the current audio attempt can open the fallback player`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import {setImmediate} from 'node:timers/promises';
@@ -595,7 +591,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `latest commits stop waiting when GitHub sends an invalid commit`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -703,7 +699,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `not found suggestions skip impossible edit distances for long paths`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -750,7 +746,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `demo videos pause when their tab is hidden`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -918,7 +914,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `the Print Shop cancels a fold when another action takes over`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 
@@ -1015,7 +1011,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `the teletext decoder owns the request until it finishes or the viewer changes page`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import vm from 'node:vm';
@@ -1096,7 +1092,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `a pending keygen copy cannot select text from a newer generation`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import vm from 'node:vm';
@@ -1181,7 +1177,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `the neon sign cancels its ambient flicker during a kick or when hidden`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import vm from 'node:vm';
@@ -1252,7 +1248,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `a camera PNG keeps the number of the photo it captured`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import vm from 'node:vm';
@@ -1302,7 +1298,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `Handheld Camera restarts music with a fresh playback clock`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import vm from 'node:vm';
@@ -1397,7 +1393,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `minute displays refresh on restoration and stop when disconnected`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import vm from 'node:vm';
@@ -1473,7 +1469,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `the app navigation updates its section offset when the window changes size`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -1555,7 +1551,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `hidden feedback suggestions clear their announced count`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -1624,7 +1620,8 @@ struct BrowserRegressionTests {
 				},
 			};
 			new Function(...Object.keys(browser), source)(...Object.values(browser));
-			new Suggestions().connectedCallback();
+			const suggestions = new Suggestions();
+			suggestions.connectedCallback();
 
 			const type = text => {
 				message.value = text;
@@ -1664,13 +1661,24 @@ struct BrowserRegressionTests {
 			form.dispatchEvent(new Event('change'));
 			pending();
 			assert.equal(parts.crashWarning.hidden, true);
+
+			type('Synchronize');
+			suggestions.disconnectedCallback();
+			assert.equal(pending, undefined);
+			type('Refund');
+			form.dispatchEvent(new Event('change'));
+			browser.window.dispatchEvent(new Event('pageshow'));
+			assert.equal(pending, undefined);
+			suggestions.connectedCallback();
+			type('Refund');
+			assert.equal(typeof pending, 'function');
 		});
 		"""#)
 	}
 
 	@Test
 	func `the physical Mac power button does not queue another shutdown alert`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -1718,7 +1726,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `leaving the 1999 page cancels a pending jukebox play`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -1778,7 +1786,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `the Windows startup screen gives input to the current operation`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import {getEventListeners} from 'node:events';
 		import fs from 'node:fs';
@@ -1856,7 +1864,7 @@ struct BrowserRegressionTests {
 
 	@Test
 	func `the 1999 download status stays current when an animation frame is delayed`() async throws {
-		try await Self.runNode(#"""
+		try await runNode(#"""
 		import assert from 'node:assert/strict';
 		import fs from 'node:fs';
 		import test from 'node:test';
@@ -1925,25 +1933,5 @@ struct BrowserRegressionTests {
 			assert.match(page.status.textContent, /^Saving glitter\.exe/);
 		});
 		"""#)
-	}
-
-	/**
-	Runs a Node harness against the original browser scripts. Local Swift-only runs can skip it when Node is absent.
-	*/
-	private static func runNode(_ harness: String) async throws {
-		do {
-			let result = try await Subprocess.run(
-				.name("node"),
-				arguments: Arguments(["--input-type=module"]),
-				workingDirectory: FilePath(Project.website.root.path(percentEncoded: false)),
-				input: .string(harness),
-				output: .string(limit: 100_000),
-				error: .string(limit: 100_000)
-			)
-			let diagnostics = [result.standardOutput, result.standardError].compactMap(\.self).joined(separator: "\n")
-			#expect(result.terminationStatus.isSuccess, "\(diagnostics)")
-		} catch let error as SubprocessError where error.code == .executableNotFound && ProcessInfo.processInfo.environment["CI"] == nil {
-			return
-		}
 	}
 }

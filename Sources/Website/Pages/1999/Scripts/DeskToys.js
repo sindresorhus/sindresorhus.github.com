@@ -1,8 +1,8 @@
 // Pappa’s Desk Toys on the 1999 page: the Newton’s cradle, the plasma ball, the pin art, the drinking bird, the Zen garden, the magnet sculpture, the stress ball, the Executive Decision Maker, and the perpetual motion machine, each drawn on its own canvas. A canvas runs only while it is on the screen and the tab is visible. With reduced motion, nothing moves by itself: the toys take one step for each press. Nothing makes a sound until the visitor turns on the sound.
 //
 // Each toy is set up by its own function, with the desk (the element, for its helpers, like `say()`, `on()`, and `loop()`), its canvas, and the sound of the desk.
-import GeoCitiesElement, {clamp, randomItem, hash} from '/scripts/geocities-element.js';
-import {canvasPoint} from '/scripts/geocities-canvas.js';
+import GeoCitiesElement, {clamp, randomItem, hash, hasModifier, whiteNoise, playToyTone} from '/scripts/geocities-element.js';
+import {angleChange, canvasPoint} from '/scripts/geocities-canvas.js';
 
 // A stored count can be broken or changed by hand, so anything that is not a whole number from 0 is a count of 0.
 const loadCount = (desk, key) => Math.max(0, Math.round(Number(desk.stored(key, 0)) || 0));
@@ -23,7 +23,7 @@ const onButton = (desk, id, action) => {
 // The keys that a toy handles do not scroll the page.
 const onKeys = (desk, canvas, handler) => {
 	desk.on(canvas, 'keydown', event => {
-		if (event.altKey || event.ctrlKey || event.metaKey) {
+		if (hasModifier(event)) {
 			return;
 		}
 
@@ -52,11 +52,7 @@ const makeSounds = () => ({
 
 		if (!this.noise) {
 			const context = this.context;
-			this.noise = new AudioBuffer({length: context.sampleRate * 2, sampleRate: context.sampleRate});
-			const samples = this.noise.getChannelData(0);
-			for (let index = 0; index < samples.length; index++) {
-				samples[index] = (Math.random() * 2) - 1;
-			}
+			this.noise = whiteNoise(context, 2);
 
 			// The buzz of the plasma ball: the hum of the transformer in the base, and the hiss of the sparks.
 			this.buzz = new GainNode(context, {gain: 0});
@@ -79,24 +75,10 @@ const makeSounds = () => ({
 			node.gain.setTargetAtTime(this.isOn ? value : 0, this.context.currentTime, 0.06);
 		}
 	},
-	tone(frequency, duration, {type = 'square', volume = 0.06, when = 0, slide} = {}) {
-		if (!this.isRunning) {
-			return;
+	tone(frequency, duration, options) {
+		if (this.isRunning) {
+			playToyTone(this, frequency, duration, options, 0.004);
 		}
-
-		const start = this.context.currentTime + when;
-		const oscillator = new OscillatorNode(this.context, {type, frequency});
-		const gain = new GainNode(this.context, {gain: 0});
-		if (slide) {
-			oscillator.frequency.exponentialRampToValueAtTime(slide, start + duration);
-		}
-
-		gain.gain.setValueAtTime(0, start);
-		gain.gain.linearRampToValueAtTime(volume, start + 0.004);
-		gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-		oscillator.connect(gain).connect(this.output);
-		oscillator.start(start);
-		oscillator.stop(start + duration + 0.02);
 	},
 	burst(duration, {volume = 0.2, frequency = 800, type = 'lowpass', when = 0, quality = 1} = {}) {
 		if (!this.isRunning) {
@@ -3253,12 +3235,7 @@ const setupSpinner = (desk, canvas, sound) => {
 		}
 
 		const angle = pointerAngle(event);
-		let change = angle - drag.angle;
-		if (change > Math.PI) {
-			change -= turn;
-		} else if (change < -Math.PI) {
-			change += turn;
-		}
+		const change = angleChange(drag.angle, angle);
 
 		drag.angle = angle;
 		rotation += change;

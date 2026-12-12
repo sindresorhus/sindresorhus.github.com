@@ -49,7 +49,7 @@ The reasons for the main choices are in [`meta.md`](meta.md).
 
 Pushes to `main`, manual runs, and the nightly run build, test, and publish the site to GitHub Pages in one workflow (`ci.yml`). A deploy is skipped when the site did not change.
 
-After a deploy that is not the nightly one, the workflow sends the URLs in the sitemap to [IndexNow](https://www.indexnow.org) (Bing and other search engines), with the key in `public/indexnow.txt`.
+After each deploy, the workflow sends the URLs of the pages whose `lastmod` in the sitemap changed, and of the new and removed pages, to [IndexNow](https://www.indexnow.org) (Bing and other search engines), with the key in `public/indexnow.txt`.
 
 Cloudflare can cache the HTML too, with a cache rule for `sindresorhus.com/*` (“Cache everything”). The workflow purges the changed files from the cache after each deploy (`build-files.txt` has the hash of each file) when the `CLOUDFLARE_API_TOKEN` (with the “Cache Purge” permission) and `CLOUDFLARE_ZONE_ID` secrets are set.
 

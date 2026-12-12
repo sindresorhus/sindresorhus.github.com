@@ -26,6 +26,6 @@ apps: [
 ## Without an app
 
 - **Volume:** Hold ++Option+Shift++, and press the volume up or down key.
-- **Brightness:** Hold ++Option+Shift++, and press the brightness up or down key.
+- **Brightness:** Hold ++Option+Shift++, and press the brightness up or down key. <source:https://support.apple.com/102650>
 
-[Apple’s keyboard shortcuts.](https://support.apple.com/102650) This is enough when you only sometimes need a small change. Supercharge is for when you want small steps each time, like with headphones, where a normal step is loud.
+This is enough when you only sometimes need a small change. Supercharge is for when you want small steps each time, like with headphones, where a normal step is loud.

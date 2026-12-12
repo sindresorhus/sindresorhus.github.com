@@ -1,7 +1,7 @@
 ---
 title: 'Supercharge'
 subtitle: 'Elevate your Mac experience'
-description: 'Dozens of fixes for macOS: cut and paste files in Finder, close apps in Mission Control, make the green button fill the window, and more. Each one is opt-in.'
+description: 'More than 200 fixes for macOS: cut and paste files in Finder, close apps in Mission Control, make the green button fill the window, and more. Each is opt-in.'
 publicationDate: 2024-09-29
 platforms: [
 	'macOS'
@@ -24,8 +24,8 @@ relatedApps: [
 	'pure-paste'
 ]
 trial: {
-	url: 'https://www.dropbox.com/scl/fi/mc4x8hv0fmlwjz82b4fic/Supercharge-1.31.0-trial-1794849814.zip?rlkey=49q7pvg4tbu0g389h14kn5xcu&raw=1'
-	limitations: 'The keyboard shortcut inspector and the export and import of app settings work 4 times each.'
+	url: 'https://www.dropbox.com/scl/fi/d8f4e0u5u3gzbqkuyzz2e/Supercharge-1.32.0-trial-1796946970.zip?rlkey=lqbb2w6qiotvuq9ts5x654d2p&raw=1'
+	limitations: 'The keyboard shortcut inspector and the export and import of app settings work 4 times each'
 }
 announcement: {
 	text: 'Save 30% with the Power User Bundle: Default Browser, Shortcutie, and Supercharge'
@@ -118,7 +118,7 @@ feedbackNote:
 	'''
 ---
 
-Cut and paste files in Finder, close apps in Mission Control, and make the green button fill the window. Dozens of small fixes, each off until you want it.
+Cut and paste files in Finder, close apps in Mission Control, and make the green button fill the window. More than 200 small fixes, each off until you want it.
 
 Supercharge has fixes like these for Finder, the Dock, windows, and more.
 
@@ -187,8 +187,8 @@ Supercharge has fixes like these for Finder, the Dock, windows, and more.
 	:: Works for tabs closed with ++Command+W++. Similar to “Reopen Closed Tab” in browsers.
 - Create new text file with ++Option+N++ *([video](https://github.com/user-attachments/assets/cb2c4606-12eb-4915-a64c-9b8ac3e123cf))* or from the [context menu](#finder-context-menu) <guide:create-text-file-mac>
 	:: Set default extension, auto-open after naming, and choose app.
-- Move files to the trash with ++⌫++ (Delete) instead of ++Command+⌫++ <guide:delete-files-delete-key-mac>
-- Go back to the previous folder with ++⌫++ (Delete)
+- Move files to the trash with ++⌫++ instead of ++Command+⌫++ <guide:delete-files-delete-key-mac>
+- Go back to the previous folder with ++⌫++
 	:: This has a bonus feature of highlighting the folder you came from.
 - Adds many useful actions to the context menu <section:finder-context-menu>
 	:: Copy path, move to, open folder with, AirDrop, folder colors, and more.
@@ -219,11 +219,13 @@ Supercharge has fixes like these for Finder, the Dock, windows, and more.
 
 #### Windows {#windows}
 
+- Focus window on scroll <guide:focus-follows-mouse-mac>
+	:: Scroll over a regular window in another app to bring it forward and type there. Scroll without holding a modifier key.
 - Close & minimize windows and hide & quit apps directly from Mission Control <section:mission-control-improvements> <guide:close-window-mission-control-mac>
-- Unminimizes an app’s windows (all or one) when activated (e.g., via ++Command+Tab++) <guide:command-tab-minimized-windows-mac>
+- Unminimizes an app’s windows (all or one) when activated, for example via ++Command+Tab++ <guide:command-tab-minimized-windows-mac>
 	:: Finder stays minimized when it becomes active because another app quits or hides.
 - Hide all windows (aka. boss mode)
-- Isolate window <section:isolate-window>
+- Isolate window <section:isolate-window> <guide:hide-all-windows-except-current-mac>
 - Prevent accidental ++Command+W++ window closes <guide:prevent-accidental-command-w-mac>
 	:: Adds a safety layer to ++Command+W++ so you don’t nuke the wrong window (perfect for Safari web apps and standalone sites). Pick your gesture: ++Shift+Command+W++, press ++W++ twice while holding ++Command++, or press-and-hold ++Command+W++ with a visual timer. Works per-app with an inclusion filter, so you can guard only the apps that matter.
 - Clicking green traffic light button fills window instead of entering fullscreen <section:green-traffic-light-button-fill> <guide:maximize-window-mac>
@@ -232,27 +234,25 @@ Supercharge has fixes like these for Finder, the Dock, windows, and more.
 	:: Works only when you close the window with the red traffic light button or ++Command+W++. Menu bar apps are ignored.
 - Prevent accidental window closing for certain apps <section:prevent-accidental-window-closing>
 - Clicking red traffic light button hides app instead of closing its last window for certain apps <section:red-traffic-light-button-hide>
-- Minimize all windows or just all except frontmost with keyboard shortcuts and from the menu. <guide:minimize-all-windows-mac>
-- Minimize all windows of the active app except frontmost with keyboard shortcuts and from the menu.
-- Unminimize all windows across all apps, or all/first window of active app, with keyboard shortcut and from the menu.
+- Minimize all windows or just all except frontmost with keyboard shortcuts and from the menu <guide:minimize-all-windows-mac>
+- Minimize all windows of the active app except frontmost with keyboard shortcuts and from the menu
+- Unminimize all windows across all apps, or all/first window of active app, with keyboard shortcut and from the menu <guide:unminimize-all-windows-mac>
 - Show desktop (menu action)
 - Switch to next or previous Space without animation (keyboard shortcut)
 	:: Instantly jumps to an adjacent Space without the macOS slide animation.
 - Show [poof animation](https://substack.techreflect.org/p/origin-on-macos-cloud-poof-animation) when closing a window by clicking the red traffic light button
-- Move and resize windows with modifier keys (similar to Moves and Easy Move+Resize)
-	:: Hold the modifier keys (for example, Control and Command) and move the pointer to move the window under it, without clicking or finding the title bar. Also hold Shift to resize the window from the corner closest to the pointer. Choose the modifier keys, exclude apps, and optionally bring the window to the front.
 
 #### Dock {#dock}
 
-- Clicking an active app’s Dock icon hides the app, minimizes its windows, or cycles through its windows <section:dock-icon-click-behavior> <guide:click-dock-icon-to-minimize-mac>
-	- You can also middle-click any running app for the same actions, plus quit.
-- Swipe down on an app’s Dock icon to show its windows in App Exposé, not only the frontmost app’s
+- Clicking an active app’s Dock icon hides the app, [minimizes its windows](guide:click-dock-icon-to-minimize-mac), or [cycles through its windows](guide:switch-windows-of-same-app-mac) <section:dock-icon-click-behavior>
+	:: You can also middle-click any running app for the same actions, plus quit.
+- Swipe down on an app’s Dock icon to show its windows in App Exposé, not only the frontmost app’s <guide:show-all-windows-of-app-mac>
 - Prevent Dock from showing when moving the mouse pointer to screen edge <guide:hide-dock-completely-mac>
 	:: Useful if you want to hide the Dock entirely or only show it with a keyboard shortcut. Does not apply to fullscreen.
 - Open new window by Shift+clicking a running app in the Dock <guide:open-new-window-from-dock-mac>
 	:: Makes it easy to open a new window for an app, similar to Windows. Works by simulating ++Command+N++ in the app, so it may not work correctly in all apps.
-- Launch alternative app when clicking Finder icon in the Dock (like Bloom, QSpace, Path Finder).
-- Disable delay when showing Dock. <guide:remove-dock-delay-mac>
+- Launch alternative app when clicking Finder icon in the Dock (like Bloom, QSpace, Path Finder) <guide:change-default-file-manager-mac>
+- Disable delay when showing Dock <guide:remove-dock-delay-mac>
 	:: Does not apply to fullscreen.
 - Clicking a Dock folder reveals it in Finder instead of showing its contents <section:dock-folder-click> <guide:dock-folder-open-in-finder-mac>
 - Add [Dock spacers](#dock-spacers) <guide:add-space-to-dock-mac>
@@ -302,20 +302,22 @@ Supercharge has fixes like these for Finder, the Dock, windows, and more.
 
 #### Screenshots {#screenshots}
 
-- Auto-copy screenshots to clipboard. <guide:screenshot-save-and-copy-mac>
+- Name screenshots with AI <section:name-screenshots-with-ai> <guide:change-screenshot-name-mac>
+	:: Gives new screenshots a descriptive name, like “Kyoto hotel reservation”, using Apple Intelligence on your Mac.
+- Auto-copy screenshots to clipboard <guide:screenshot-save-and-copy-mac>
 	:: Useful if you want screenshots saved and also instantly available to paste. Renaming an older screenshot does not copy it again. Works with the built-in screenshot tool, and with CleanShot X when it saves to the same folder, including with custom filenames.
 - [Show markup tools by default in screenshot preview](https://github.com/user-attachments/assets/20b0cfe8-d588-4329-9132-9120b32da7ff)
 	:: Opens drawing and annotation tools automatically in the built-in screenshot preview.
-- Auto-open screenshot preview after capturing
-- Open the latest screenshot with a keyboard shortcut, from the menu, or using Shortcuts.
+- Auto-open screenshot preview after capturing <guide:edit-screenshot-automatically-mac>
+- Open the latest screenshot with a keyboard shortcut, from the menu, or using Shortcuts
 	:: Opens your most recent screenshot for markup, Quick Look, or in the app of your choice. Also includes a Shortcuts action to get the latest screenshots.
-- Show or hide mouse pointer in screenshots
+- Show or hide mouse pointer in screenshots <guide:show-mouse-pointer-in-screenshot-mac>
 - Archive old screenshots automatically <guide:clean-up-old-screenshots-mac>
 	:: Keeps your screenshots folder tidy by moving old screenshots to a separate location. Works with third-party screenshot apps too.
 
 #### Audio {#audio}
 
-- Prevent the Music app from auto-opening when you don’t want to. <guide:stop-music-opening-mac>
+- Prevent the Music app from auto-opening when you don’t want to <guide:stop-music-opening-mac>
 	:: For example, when pressing Play/Pause on your keyboard or AirPods. You can also have it launch another app like Spotify instead. Similar to apps like noTunes and Overkill.
 - Send media keys to app <guide:media-keys-control-spotify-mac>
 	:: Routes play/pause and next/previous track to Music, Podcasts, or Spotify. Useful when macOS keeps sending media keys to the wrong app.
@@ -351,11 +353,10 @@ Supercharge has fixes like these for Finder, the Dock, windows, and more.
 - Cat Mode
 	:: Disables keyboard and mouse to prevent cats and other cute creatures from interfering with your computer. Similar to Cleaning Mode but without blacking out the screen. [Video of Cat Mode.](https://www.dropbox.com/scl/fi/tpxsx5i9r1vkjlf2recad/Cat-Mode-1756829427.mp4?rlkey=wfyu7192971mnu19p3i2mmqs4&raw=1)
 - Run shortcuts from the menu <section:run-shortcuts>
-	:: Show your favorite shortcuts from the Shortcuts app in the menu.
-	- Also available in [Short Run](/short-run) and [Super Menu](/super-menu).
+	:: Show your favorite shortcuts from the Shortcuts app in the menu. Also available in [Short Run](/short-run) and [Super Menu](/super-menu).
 - Keep computer awake <section:keep-awake>
 - [Change default browser](https://github.com/user-attachments/assets/b58a04da-2bdc-4bd0-bed4-ba62ba456491) (without a prompt)
-	- Also available as an [independent app](/default-browser).
+	:: Also available as an [independent app](/default-browser).
 - Shortcuts actions
 
 #### Mouse and trackpad {#mouse-and-trackpad}
@@ -367,12 +368,12 @@ Supercharge has fixes like these for Finder, the Dock, windows, and more.
 - Center mouse pointer on primary display when waking and unlocking <guide:find-mouse-pointer-mac>
 	:: Helps you quickly locate the mouse pointer after returning to your Mac. Also available via keyboard shortcut.
 - Hide mouse pointer automatically after a period of inactivity or with keyboard shortcut (like Cursorcerer) <guide:hide-mouse-pointer-mac>
-	:: Reappears on movement or when the shortcut is pressed again.
+	:: After the pointer hides from inactivity, it reappears when you move the mouse, including while dragging, or release a mouse button. If you hide it with the shortcut, move the mouse or press the shortcut again.
 
 #### Menu bar {#menu-bar}
 
 - Show the [menu bar window](https://github.com/user-attachments/assets/1b8e2e12-187a-4d32-8ba3-c13f154de9e0) for the Passwords app with a keyboard shortcut
-- Show the [menu bar window](https://github.com/user-attachments/assets/567bbbf5-12a1-45be-8ffa-93712574d4a0) for the Weather app with a keyboard shortcut
+- Show the [menu bar window](https://github.com/user-attachments/assets/567bbbf5-12a1-45be-8ffa-93712574d4a0) for the Weather app with a keyboard shortcut <guide:weather-menu-bar-mac>
 - Show the window for the “Now Playing” menu bar item with a keyboard shortcut
 <!-- - Replace the Apple logo in the menu bar with the classic six-color Apple logo
 	:: Shows the original rainbow-striped Apple logo from the classic Mac era across all connected displays. -->
@@ -393,8 +394,8 @@ Supercharge has fixes like these for Finder, the Dock, windows, and more.
 	:: Automatically move files from the Downloads folder as soon as they are received.
 - Prevent Finder window from opening when receiving through AirDrop
 	:: Stops Finder from opening a new window and stealing focus when you receive AirDropped files.
-- Exclude AirDrop, Mail, and Messages from the system Share menu
-	:: These are usually forced to be shown by macOS.
+- Exclude AirDrop, Mail, and Messages from the system Share menu <guide:remove-airdrop-from-share-menu-mac>
+	:: macOS usually shows these items by default. Each checkbox is briefly unavailable while Supercharge checks or saves its setting.
 
 #### Files {#files}
 
@@ -426,7 +427,7 @@ Supercharge has fixes like these for Finder, the Dock, windows, and more.
 
 - Mail: Copy message link <section:mail-copy-message-link> <guide:copy-link-to-email-mac>
 - Notes: Copy note link <section:notes-copy-note-link> <guide:copy-link-to-note-mac>
-- Safari: Use ++Delete++ and ++Shift+Delete++ to navigate back and forward
+- Safari: Use ++⌫++ and ++Shift+⌫++ to navigate back and forward
 - TextEdit: Open a blank document instead of file picker on launch <guide:textedit-new-document-mac>
 - Override Maps app language <guide:change-apple-maps-language-mac>
 	:: macOS doesn’t allow changing the Maps app language in System Settings. This fixes that. Useful when search doesn’t work well with your system language.
@@ -616,7 +617,7 @@ Adds the following actions (can be customized) directly in the right-click menu 
 	:: Shown only when right-clicking an empty area in Finder.
 - New From Template <guide:file-templates-finder-mac>
 	:: Creates new files from templates. For example, a Markdown or Excel file. Templates can be organized in subfolders. Click a folder to copy its entire structure, or navigate into it to select individual files. Shown only when right-clicking an empty area in Finder, not a file. Supports dynamic placeholders in filenames (like `Diary {datetime-fixed}` → `Diary 2025-02-14 15.30`). And you can even have the file automatically open after naming it. [Screenshot of New From Template.](https://github.com/user-attachments/assets/cb401a0e-2e40-4714-9493-b91563a7b387)
-- Open in New Window
+- Open in New Window <guide:open-folder-in-new-window-mac>
 	:: Opens the folder in a new window instead of a tab, even if you have set new windows to open as tabs. This action also shows up in the context menu for sidebar items. Useful when you want to view multiple folders side by side or drag items between locations.
 - Image/Video Dimensions
 - File Size
@@ -628,7 +629,7 @@ Adds the following actions (can be customized) directly in the right-click menu 
 	:: Shows when the file was added to the current folder. Click to copy.
 - Copy Path
 - Copy Filename <guide:copy-file-names-mac>
-- Copy File URL
+- Copy File URL <guide:link-to-file-or-folder-mac>
 	:: Useful for deep links. Clicking such link reveals it in Finder.
 - Copy Markdown Link
 	:: Useful for deep links. Clicking such link reveals it in Finder.
@@ -638,8 +639,10 @@ Adds the following actions (can be customized) directly in the right-click menu 
 	:: [Missing apps?](/supercharge#add-app-open-folder-with)
 - Make Symlink <guide:create-symlink-mac>
 - Cut & Paste
-	:: Adds Windows-style “Cut” and “Paste” to move files: right-click files and choose “Cut”, then right-click the destination folder and choose “Paste”. A new Cut remains ready to paste when an earlier move finishes.
-- Move To…
+	:: Adds Windows-style “Cut” and “Paste” to move files: right-click files and choose “Cut”, then right-click the destination folder and choose “Paste”.
+- Paste Here
+	:: No empty space to click in a full Finder window? Right-click a file and choose “Paste Here” to paste copied items into its folder. This works on its own. If you used “Cut” in Supercharge’s context menu, it moves the items instead.
+- Move To… <guide:move-files-instead-of-copying-mac>
 	:: Moves files and folders to a destination you choose each time.
 - Move To <guide:move-to-folder-right-click-mac>
 	:: Moves files and folders to a saved destination folder or a direct child folder nested under a saved destination.
@@ -670,11 +673,11 @@ Adds the following actions (can be customized) directly in the right-click menu 
 - Run Shortcut
 	:: Shares files with a shortcut from the Shortcuts app.
 - Update Modified Date
-- Folder Color
+- Folder Color <guide:change-folder-color-mac>
 	:: Changes the color of folders. [Screenshot of Folder Color.](https://github.com/user-attachments/assets/0687455b-61d3-4fdd-a863-1e378a3701d5)
 - Toggle Hidden Files <guide:show-hidden-files-mac>
 	:: Toggles visibility of hidden files.
-- New Folder Inside
+- New Folder Inside <guide:create-new-folder-mac>
 	:: Creates a new folder inside the selected folder and automatically opens it for renaming. Only shown when selecting a single folder.
 - Flatten Folder <guide:flatten-folder-mac>
 	:: Moves all files from subfolders to the folder’s root, eliminating nesting. Useful for cleaning up messy downloads or simplifying complicated folder structures. Handles duplicate names automatically.
@@ -690,7 +693,11 @@ Adds the following actions (can be customized) directly in the right-click menu 
 	:: Removes the quarantine flag that macOS adds to downloaded files and apps. This removes [security prompts](https://github.com/user-attachments/assets/adbf3c7e-8fee-4cd9-9a90-3958badfa94e) and restrictions for trusted items.
 - Scan QR Code
 	:: Scans QR codes in images and copies the content to the clipboard. Only shown when right-clicking image files.
-- Print
+- Rename with AI
+	:: Gives images, like screenshots, and PDFs a [descriptive name](#name-screenshots-with-ai) using Apple Intelligence on your Mac. Only shown when right-clicking images or PDFs.
+- Restore Original Name
+	:: Gives files renamed with AI back the name they had before. Only shown for files renamed with AI.
+- Print <guide:print-multiple-files-mac>
 	:: Prints files directly with the default printer without showing any dialog.
 - Remove Location Metadata
 	:: Removes GPS location metadata from images to protect your privacy.
@@ -704,7 +711,7 @@ Adds the following actions (can be customized) directly in the right-click menu 
 	:: Opens the selected file or folder on GitHub at the current commit. Only shown when inside a GitHub repository with an “origin” or “upstream” remote pointing to GitHub.
 - App: Bundle Identifier <guide:find-app-bundle-id-mac>
 	:: Shows the app’s bundle identifier. Only shown when selecting a single app. Click to copy.
-- App: Version
+- App: Version <guide:check-app-version-mac>
 	:: Shows the app’s version. Only shown when selecting a single app. Click to copy.
 - App: Show on App Store
 	:: Opens the app’s page in the App Store app. Only shown when selecting a single app.
@@ -741,6 +748,10 @@ Adds the following actions (can be customized) directly in the right-click menu 
 	:: Shares files with a shortcut from the Shortcuts app.
 - Scan QR Code
 	:: Scans QR codes from images and copies their content to the clipboard.
+- Rename with AI
+	:: Gives images, like screenshots, and PDFs a [descriptive name](#name-screenshots-with-ai) using Apple Intelligence on your Mac.
+- Restore Original Name
+	:: Gives files renamed with AI back the name they had before.
 - Email
 	:: Creates a new email message in the default email app with the selected files as attachments. Works with Mail, Outlook, Spark, Mimestream, Airmail, Canary Mail, and maybe other apps. Not Thunderbird.
 - Open URLs
@@ -824,6 +835,24 @@ Select any region of your screen or use an image from your clipboard to instantl
 - [Screenshot of scanning a QR code](https://github.com/user-attachments/assets/caa5aed9-5db2-460e-bbbb-15fae45a5195)
 - [Supported barcodes](https://developer.apple.com/documentation/vision/vnbarcodesymbology#Supported-Symbologies)
 
+#### Name screenshots with AI {#name-screenshots-with-ai}
+
+Gives new screenshots a descriptive name, for example, “Kyoto hotel reservation” instead of “Screenshot 2026-07-28 at 13.24.13”. It uses Apple Intelligence on your Mac, so your screenshots never leave it.
+
+It also adds a one-sentence description of the screenshot, which Spotlight can search and Finder shows in “Get Info”. So you can find a screenshot later by what is in it.
+
+You can choose the style of the name (“Kyoto hotel reservation”, “Kyoto Hotel Reservation”, or “kyoto-hotel-reservation”) and whether to add the file’s creation date at the start or end. “Style” and “Date in name” also apply to “Rename with AI” in Finder and Services, even when automatic screenshot naming is off. Long names are shortened to fit the filename limit, keeping the file extension. If a name is taken, a number is added to it.
+
+When “Copy screenshots to clipboard” is enabled, each new screenshot is copied at once while AI names screenshots in order. If nothing has replaced the clipboard copy, Supercharge updates its file path after naming. If you rename a screenshot while it waits for AI, your name is kept.
+
+It works with the built-in screenshot tool, and with CleanShot X when it saves to the same folder, including with custom filenames.
+
+To name other images and PDFs, or screenshots you already have, use “Rename with AI” in the [Finder context menu](#finder-context-menu), the [Services menu](#macos-services) (also works in iCloud folders), or the “Rename Files with AI” Shortcuts action.
+
+The app a screenshot was taken in is added as a Spotlight keyword, so searching for “Safari” finds the screenshots taken in Safari.
+
+Requires Apple Intelligence.
+
 #### Copy message link in Mail {#mail-copy-message-link}
 
 When you are in the Mail app, you can [open the Supercharge menu](https://github.com/user-attachments/assets/5cce205b-6743-4a60-958c-074a308ccc68) to copy a direct link to one or more selected messages. You can also set up a keyboard shortcut for this. Copying a message link can be useful if you want to refer to specific emails in other contexts. The link will look like this: `message://%3c66e85e1db33c7_961cfc499cd@lowworker-c6756b946-4rskj.mail%3e`.
@@ -870,24 +899,40 @@ Back up and restore settings for Mac apps. Export to `.app-settings` files, then
 
 Just moved to macOS from Windows? Supercharge helps you feel at home:
 
-- Use ++Command+X++ and ++Command+V++ to move files in Finder — just like Cut and Paste in Windows Explorer.
-- Fill windows to screen size instead of entering fullscreen — matches Windows maximize behavior. <guide:maximize-window-mac>
-- Hide apps by clicking their Dock icon — like minimizing to the taskbar in Windows. <guide:click-dock-icon-to-minimize-mac>
-- Press ++Return++ to open files in Finder (rename with ++F2++ or ++Shift+Return++). <guide:open-files-with-enter-finder-mac>
-- ++⌫++ moves files to the trash (no need for ++Command+⌫++). <guide:delete-files-delete-key-mac>
-- Create new text files in Finder with ++Option+N++ or from the right-click menu — just like in Windows Explorer. <guide:create-text-file-mac>
-- Add “Move To” and “Copy To” to Finder’s right-click menu — like in Windows. <guide:move-to-folder-right-click-mac>
-- Open Terminal from Finder — like “Open in Terminal” in Windows Explorer. <guide:open-terminal-in-folder-mac>
-- Restore all app windows when focusing an app — like taskbar behavior in Windows. <guide:command-tab-minimized-windows-mac>
-- “Delete Immediately” in Finder’s right-click menu — like ++Shift+Delete++ in Windows. <guide:delete-files-without-trash-mac>
-- Minimize all windows or all but the frontmost — same as ++Win+M++ or ++Win+Home++. <guide:minimize-all-windows-mac>
-- ++Shift++-click Dock icons to open a new window, just like ++Shift++-clicking taskbar icons. <guide:open-new-window-from-dock-mac>
-- ++Command+Q++ (kinda) quits Finder — like closing Explorer in Windows.
-- Finder shows a new window when activated with no windows open — Windows Explorer always shows a window when launched.
-- Click Dock folders to open them in Finder — like clicking taskbar folders in Windows, which opens Explorer. <guide:dock-folder-open-in-finder-mac>
-- Use ++⌫++ / ++Shift+⌫++ in Safari to go back/forward — just like in Windows browsers.
-- Invert selection in Finder — matches “Invert Selection” in Windows Explorer. <guide:invert-selection-finder-mac>
-- Print files from Finder’s right-click menu — like Windows’ right-click “Print”. <guide:print-multiple-files-mac>
+- Use ++Command+X++ and ++Command+V++ to move files in Finder
+	:: Like Cut and Paste in Windows Explorer.
+- Fill windows to screen size instead of entering fullscreen <guide:maximize-window-mac>
+	:: Like Maximize in Windows.
+- Hide apps by clicking their Dock icon <guide:click-dock-icon-to-minimize-mac>
+	:: Like minimizing to the taskbar in Windows.
+- Press ++Return++ to open files in Finder (rename with ++F2++ or ++Shift+Return++) <guide:open-files-with-enter-finder-mac>
+- ++⌫++ moves files to the trash (no need for ++Command+⌫++) <guide:delete-files-delete-key-mac>
+- Create new text files in Finder with ++Option+N++ or from the right-click menu <guide:create-text-file-mac>
+	:: Like in Windows Explorer.
+- Add “Move To” and “Copy To” to Finder’s right-click menu <guide:move-to-folder-right-click-mac>
+	:: Like in Windows.
+- Open Terminal from Finder <guide:open-terminal-in-folder-mac>
+	:: Like “Open in Terminal” in Windows Explorer.
+- Restore all app windows when focusing an app <guide:command-tab-minimized-windows-mac>
+	:: Like the taskbar in Windows.
+- “Delete Immediately” in Finder’s right-click menu <guide:delete-files-without-trash-mac>
+	:: Like ++Shift+Delete++ in Windows.
+- Minimize all windows or all but the frontmost <guide:minimize-all-windows-mac>
+	:: Like ++Win+M++ or ++Win+Home++.
+- ++Shift++-click Dock icons to open a new window <guide:open-new-window-from-dock-mac>
+	:: Like ++Shift++-clicking taskbar icons.
+- ++Command+Q++ (kinda) quits Finder
+	:: Like closing Explorer in Windows.
+- Finder shows a new window when activated with no windows open
+	:: Windows Explorer always shows a window when launched.
+- Click Dock folders to open them in Finder <guide:dock-folder-open-in-finder-mac>
+	:: Like clicking taskbar folders in Windows, which opens Explorer.
+- Use ++⌫++ / ++Shift+⌫++ in Safari to go back/forward
+	:: Like in Windows browsers.
+- Invert selection in Finder <guide:invert-selection-finder-mac>
+	:: Like “Invert Selection” in Windows Explorer.
+- Print files from Finder’s right-click menu <guide:print-multiple-files-mac>
+	:: Like “Print” in the right-click menu of Windows.
 
 Make macOS feel less foreign — and more powerful.
 
@@ -1039,6 +1084,7 @@ Some features change hidden settings of other apps (Safari, TextEdit, Maps) or r
 Try the [trial](#trial) and see for yourself.
 
 ### I can already do this with the command line, BetterTouchTool, Keyboard Maestro, etc. {#i-can-already-do-this-with-the-command-line-bettertouchtool-keyboard-maestro-etc}
+<!-- @faq.compares BetterTouchTool and Keyboard Maestro -->
 
 Supercharge offers a simpler, more user-friendly approach. It’s designed for users who want quick access to useful features without the complexity of scripting or configuring advanced tools. Supercharge provides a curated set of enhancements that work right out of the box, saving you time and effort in setup and maintenance. If you prefer more granular control and don’t mind the setup process, those other tools might be a better fit for you.
 
@@ -1165,6 +1211,7 @@ There is some overlap, but [Shortcutie](/shortcutie) includes many more actions.
 Supercharge has the following Shortcuts actions that Shortcutie does not have:
 
 - Pick Color
+- Rename Files with AI
 - Scan QR Code (Interactive)
 - Capture Text (Interactive)
 - Capture & Translate Text (Interactive)

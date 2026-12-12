@@ -2,6 +2,7 @@
 title: 'How to Make Subtitles for a Video on Mac'
 description: 'Make an SRT or WebVTT subtitle file from the speech in a video on your Mac with Aiko, which transcribes 100 languages offline.'
 publicationDate: 2026-11-07
+updateDate: 2026-12-20
 topic: 'audio-and-video'
 apps: [
 	'aiko'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	Drop the video on the window of [Aiko](/aiko). When the transcription is done, click the export button in the toolbar, and choose “SRT (Subtitles)”. macOS cannot make a subtitle file from speech: Live Captions only shows captions while the audio plays.
+	Drop the video on the window of [Aiko](/aiko). When the transcription is done, click the export button in the toolbar, and choose “SRT (Subtitles)”. [Without an app](#without-an-app), macOS 27 can show generated English subtitles while a video plays, like in Photos. To get a file, write it by hand.
 }
 
 ## With Aiko
@@ -27,14 +28,16 @@ Aiko opens MP4, MOV, and the other video formats of macOS. It finds the language
 
 ## Without an app
 
-macOS has Live Captions, which shows the speech of any app as text while it plays:
+To only read along, you do not need a subtitle file. On macOS 27, a Mac with Apple silicon can generate English subtitles for a video that has none, in supported apps, like Photos and Messages. They can show by themselves, like when the Mac is muted. <source:https://support.apple.com/guide/mac-help/mchlc1cb8d54/mac>
+
+For the sound of any app, use Live Captions:
 
 @Steps {
 1. Open “[System Settings › Accessibility › Live Captions](x-apple.systempreferences:com.apple.Accessibility-Settings.extension)”, and turn on “Live Captions”.
 1. Play the video. The captions show in the Live Captions window.
 }
 
-Live Captions needs a Mac with Apple silicon, and it is not in all languages, countries, or regions. It cannot save the captions as a subtitle file. You can write an SRT file by hand in a plain text editor: a number, the time, and the text for each subtitle:
+Live Captions needs a Mac with Apple silicon, and it is not in all languages, countries, or regions. Both show the text while the video plays. To make a subtitle file without an app, write an SRT file by hand in a plain text editor: a number, the time, and the text for each subtitle:
 
 ```
 1

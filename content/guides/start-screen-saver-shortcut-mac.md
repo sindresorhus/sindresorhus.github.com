@@ -1,7 +1,8 @@
 ---
 title: 'How to Start the Screen Saver with a Keyboard Shortcut on Mac'
-description: 'macOS has no keyboard shortcut for the screen saver. Set one in Supercharge, or start the screen saver with a hot corner.'
+description: 'macOS has no keyboard shortcut for the screen saver by default. Set one in Supercharge or in the Shortcuts app, or start the screen saver with a hot corner.'
 publicationDate: 2026-11-10
+updateDate: 2026-12-20
 topic: 'keyboard-and-trackpad'
 apps: [
 	'supercharge'
@@ -9,7 +10,7 @@ apps: [
 ---
 
 @QuickAnswer {
-	macOS has no keyboard shortcut to start the screen saver. It can start it when you move the pointer into a corner of the screen. With [Supercharge](/supercharge), you can set a keyboard shortcut for it.
+	macOS has no keyboard shortcut to start the screen saver by default. In the “Shortcuts” settings of [Supercharge](/supercharge), set one for “Start screen saver”. [Without an app](#without-an-app), make a shortcut with the “Start Screen Saver” action in the Shortcuts app and give it a keyboard shortcut, or use a hot corner.
 }
 
 ## With Supercharge
@@ -24,6 +25,7 @@ Supercharge starts the screen saver that you chose in System Settings.
 
 ## Without an app
 
+- **Keyboard:** In the Shortcuts app, make a new shortcut with the “Start Screen Saver” action. Click the details button in the sidebar, click “Add Keyboard Shortcut”, and press the keys.
 - **Hot corner:** In “[System Settings › Desktop & Dock](x-apple.systempreferences:com.apple.Desktop-Settings.extension)”, click “Hot Corners…”, and choose “Start Screen Saver” for a corner. Then move the pointer into that corner.
 - **Terminal:** Run this command:
 
@@ -31,4 +33,4 @@ Supercharge starts the screen saver that you chose in System Settings.
 	open -a ScreenSaverEngine
 	```
 
-The hot corner is enough if you like to use the mouse. Supercharge is for when you want to start the screen saver from the keyboard.
+The Shortcuts app is enough for this one keyboard shortcut. Supercharge is simpler when you already use it, as you only press the keys in its settings.

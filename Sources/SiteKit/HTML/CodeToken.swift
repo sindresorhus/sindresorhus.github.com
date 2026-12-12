@@ -4,7 +4,7 @@ import SwiftParser
 import SwiftSyntax
 
 /**
-A kind of token that highlighted code colors, like a keyword. See ``Swift/String/swiftCodeParts``, ``Swift/String/somlCodeParts``, ``Swift/String/javaScriptCodeParts``, and ``Swift/String/shellCodeParts``.
+A kind of token that highlighted code colors, like a keyword. See ``Swift/String/swiftCodeParts``, ``Swift/String/somlCodeParts``, ``Swift/String/javaScriptCodeParts``, ``Swift/String/shellCodeParts``, ``Swift/String/cssCodeParts``, ``Swift/String/appleScriptCodeParts``, and ``Swift/String/pythonCodeParts``.
 */
 public enum CodeToken: String, CaseIterable, Sendable {
 	case keyword
@@ -266,20 +266,155 @@ extension String {
 	A small lexer colors comments, strings, numbers, and keywords, and the other code is plain. Limitations: a regex literal is plain, and the interpolations of a template literal have the color of the string.
 	*/
 	public var javaScriptCodeParts: [CodePart] {
-		codeParts(colored: matches(of: Self.javaScriptToken).compactMap { match -> (range: Range<Index>, token: CodeToken)? in
+		codeParts(lexer: Self.javaScriptToken, keywords: Self.javaScriptKeywords)
+	}
+
+	/**
+	A comment, a string, a number, or a word of AppleScript, for ``appleScriptCodeParts``. A comment starts with `--` or `#`, or is in `(*` and `*)`.
+	*/
+	nonisolated(unsafe) private static let appleScriptToken = #/(?<comment>--[^\n]*|\#[^\n]*|\(\*[\s\S]*?\*\))|(?<string>"(?:[^"\\\n]|\\.)*")|(?<number>\d+(?:\.\d+)?)|[A-Za-z_]\w*/#
+
+	/**
+	The words of AppleScript that ``appleScriptCodeParts`` colors as keywords, like the commands of the examples, such as `do shell script` and `tell`.
+	*/
+	private static let appleScriptKeywords: Set = [
+		"alert",
+		"as",
+		"display",
+		"do",
+		"else",
+		"end",
+		"false",
+		"framework",
+		"if",
+		"of",
+		"on",
+		"repeat",
+		"return",
+		"run",
+		"script",
+		"set",
+		"shell",
+		"tell",
+		"then",
+		"to",
+		"true",
+		"try",
+		"use",
+	]
+
+	/**
+	The parts of AppleScript code for syntax highlighting, like ``javaScriptCodeParts``: comments, strings, numbers, and the keywords of ``appleScriptKeywords``. Other words, like the names of apps and their classes, are plain.
+	*/
+	public var appleScriptCodeParts: [CodePart] {
+		codeParts(lexer: Self.appleScriptToken, keywords: Self.appleScriptKeywords)
+	}
+
+	/**
+	A comment, a string, a number, or a word of Python, for ``pythonCodeParts``. A string is in single or double quotes, with escapes, or in three of them.
+	*/
+	nonisolated(unsafe) private static let pythonToken = #/(?<comment>\#[^\n]*)|(?<string>'''[\s\S]*?'''|"""[\s\S]*?"""|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")|(?<number>\d+(?:\.\d+)?)|[A-Za-z_]\w*/#
+
+	/**
+	The words of Python that ``pythonCodeParts`` colors as keywords.
+	*/
+	private static let pythonKeywords: Set = [
+		"and",
+		"as",
+		"assert",
+		"async",
+		"await",
+		"break",
+		"class",
+		"continue",
+		"def",
+		"del",
+		"elif",
+		"else",
+		"except",
+		"False",
+		"finally",
+		"for",
+		"from",
+		"global",
+		"if",
+		"import",
+		"in",
+		"is",
+		"lambda",
+		"None",
+		"nonlocal",
+		"not",
+		"or",
+		"pass",
+		"raise",
+		"return",
+		"True",
+		"try",
+		"while",
+		"with",
+		"yield",
+	]
+
+	/**
+	The parts of Python code for syntax highlighting, like ``javaScriptCodeParts``: comments, strings, numbers, and keywords. Limitation: a string with a prefix, like `f"…"`, has the prefix in plain text.
+	*/
+	public var pythonCodeParts: [CodePart] {
+		codeParts(lexer: Self.pythonToken, keywords: Self.pythonKeywords)
+	}
+
+	/**
+	A comment, a string, an at-rule or `!important`, a selector, a property, a number with its unit or a hex color, like `#1a2b3c`, or a word of CSS, for ``cssCodeParts``. A selector is the text before a `{` on its line, without parentheses, so the condition of `@media (…)` is not a selector, and a property is a word before a `:`.
+	*/
+	nonisolated(unsafe) private static let cssToken = #/(?<comment>/\*[\s\S]*?\*/)|(?<string>'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")|(?<keyword>@[\w-]+|!important)|(?<selector>[^\s{};@()!][^{};()\n]*?)(?=\s*\{)|(?<property>[\w-]+)(?=\s*:)|(?<number>#[0-9a-fA-F]{3,8}\b|\d+(?:\.\d+)?(?:%|[A-Za-z]+)?)|[\w-]+/#
+
+	/**
+	The parts of CSS code for syntax highlighting, like ``javaScriptCodeParts``: comments, strings, at-rules and `!important` as keywords, selectors as types, properties as members, and numbers with their units and hex colors as numbers. Values that are words, like `none`, are plain.
+	*/
+	public var cssCodeParts: [CodePart] {
+		codeParts(colored: matches(of: Self.cssToken).compactMap { match -> (range: Range<Index>, token: CodeToken)? in
+			let output = match.output
+			let token: CodeToken? = if output.comment != nil {
+				.comment
+			} else if output.string != nil {
+				.string
+			} else if output.keyword != nil {
+				.keyword
+			} else if output.selector != nil {
+				.type
+			} else if output.property != nil {
+				.member
+			} else if output.number != nil {
+				.number
+			} else {
+				nil
+			}
+
+			// Other words stay in the plain text around them.
+			return token.map { (range: match.range, token: $0) }
+		})
+	}
+
+	/**
+	The parts of code from a lexer of comments, strings, numbers, and words, where a word in the keywords is a keyword, and other words stay in the plain text around them.
+	*/
+	private func codeParts(
+		lexer: Regex<(Substring, comment: Substring?, string: Substring?, number: Substring?)>,
+		keywords: Set<String>
+	) -> [CodePart] {
+		codeParts(colored: matches(of: lexer).compactMap { match -> (range: Range<Index>, token: CodeToken)? in
 			let token: CodeToken? = if match.output.comment != nil {
 				.comment
 			} else if match.output.string != nil {
 				.string
 			} else if match.output.number != nil {
 				.number
-			} else if Self.javaScriptKeywords.contains(String(match.output.0)) {
+			} else if keywords.contains(String(match.output.0)) {
 				.keyword
 			} else {
 				nil
 			}
 
-			// Other words stay in the plain text around them.
 			return token.map { (range: match.range, token: $0) }
 		})
 	}
