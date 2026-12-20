@@ -27,7 +27,7 @@ Type an item and press return. It goes into the right store section automaticall
 
 The app is intentionally simple. No accounts, settings, ads, recipes, meal plans, or prices. Nothing to set up. It does one thing well: your shopping list.
 
-Available in English, Norwegian, German, French, Spanish, Brazilian Portuguese, Swedish, Danish, Italian, and Dutch. Automatic categorization likely also works in other languages that [support Apple Intelligence](https://support.apple.com/en-is/121115#supportedlanguages).
+Available in English, Norwegian, German, French, Spanish, Brazilian Portuguese, Swedish, Danish, Italian, and Dutch. Automatic categorization likely also works in other languages that [support Apple Intelligence](https://support.apple.com/121115#supportedlanguages).
 
 **Highlights**
 
@@ -371,7 +371,7 @@ Yes, on iPhone, iPad, and Mac. Drag a list in the lists screen. The order syncs 
 ### Can you localize the app into my language? {#localize}
 <!-- @faq.keywords translate translating translation localization -->
 
-I may add more languages, but no promises. I will only add support for languages that [support Apple Intelligence](https://support.apple.com/en-is/121115#supportedlanguages).
+I may add more languages, but no promises. I will only add support for languages that [support Apple Intelligence](https://support.apple.com/121115#supportedlanguages).
 
 ### Can you add prices, barcode scanning, recipes, or meal plans? {#feature-requests}
 
